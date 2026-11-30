@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 .env
 .env.*.local
+# Borrower API bundle (server/)
+dist-server/

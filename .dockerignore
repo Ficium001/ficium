@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-server
+android
+ios
+resources
+public
+docs
+database
+supabase
+.git
+.github
+.env*
+*.md
