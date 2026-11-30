@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { openExternal } from "@/shared/platform";
+import { config } from "@/shared/platform/config";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "../features/auth/context/AuthContext";
@@ -13,7 +14,7 @@ import { useAuth } from "../features/auth/context/AuthContext";
  * falling back to the production Portal URL.
  */
 const PORTAL_URL =
-  (import.meta.env.VITE_PORTAL_URL as string | undefined) || "https://portal.ficium.net";
+  config.portalUrl || "https://portal.ficium.net";
 
 /** Full-page redirect out to the Portal for bank/admin roles. */
 function PortalRedirect() {
