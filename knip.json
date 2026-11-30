@@ -4,7 +4,12 @@
     "src/app/**/*.{ts,tsx}",
     "api/**/*.ts",
     "supabase/functions/**/index.ts",
-    "src/test/**/*.{ts,tsx}"
+    "src/test/**/*.{ts,tsx}",
+    "server/**/*.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "api/**/*.ts"]
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "api/**/*.ts",
+    "server/**/*.ts"
+  ]
 }
