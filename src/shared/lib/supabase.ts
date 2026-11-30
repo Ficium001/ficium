@@ -12,12 +12,13 @@ import { createClient } from "@supabase/supabase-js";
 import type { User as AuthUser } from "@supabase/supabase-js";
 import { isNativeApp } from "@/shared/platform/runtime";
 import { secureAuthStorage } from "@/shared/platform/secureStorage";
+import { config } from "@/shared/platform/config";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyClient = ReturnType<typeof createClient<any, any, any>>;
 
-const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+const URL = config.supabaseUrl;
+const KEY = config.supabasePublishableKey;
 
 if (!URL || !KEY) {
   const msg = "Missing VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY";

@@ -1,0 +1,28 @@
+// Borrower app frontend on Cloudflare Workers (static assets only, no code).
+// Deploy: npm run deploy:uat | deploy:prd  (see docs/BORROWER_API_SERVER.md)
+//
+// The Worker is attached by ROUTE, not custom domain, so that
+// app.ficium.net/api/* can be routed past it to the borrower API through the
+// Tunnel (ficium-infra terraform/cloudflare). The page and its API stay on
+// one origin: no CORS, same CSP 'self', no frontend URL changes.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ficium-app",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "env": {
+    "uat": {
+      "name": "ficium-app-uat",
+      "routes": [{ "pattern": "app-uat.ficium.net/*", "zone_name": "ficium.net" }]
+    },
+    "prd": {
+      "name": "ficium-app-prd",
+      "routes": [{ "pattern": "app.ficium.net/*", "zone_name": "ficium.net" }]
+    }
+  }
+}

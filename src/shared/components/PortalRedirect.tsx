@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { openExternal } from "@/shared/platform";
+import { config } from "@/shared/platform/config";
 
 /**
  * Sends the visitor to the Ficium Portal (separate app for institutions).
@@ -10,7 +11,7 @@ import { openExternal } from "@/shared/platform";
  *   VITE_PORTAL_URL=https://ficium-portal.vercel.app
  */
 export default function PortalRedirect({ to = "" }: { to?: string }) {
-  const base = import.meta.env.VITE_PORTAL_URL ?? "https://ficium-portal.vercel.app";
+  const base = config.portalUrl ?? "https://ficium-portal.vercel.app";
 
   useEffect(() => {
     void openExternal(`${base}${to}`, { replace: true });
