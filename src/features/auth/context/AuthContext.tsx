@@ -46,6 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Role resolution (get_my_role RPC) happens async and does NOT block rendering.
   const [isLoading, setIsLoading] = useState(true);
   const cachedUserId = useRef<string | null>(null);
+  // getSession() and the INITIAL_SESSION / TOKEN_REFRESHED events all report
+  // the same user: resolve the role once per user, not once per event.
+  const roleUserId = useRef<string | null>(null);
 
   function resetCacheForUser(nextUserId: string | null): void {
     if (cachedUserId.current !== nextUserId) {
@@ -56,9 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Resolves role in the background — never blocks the loading gate.
   function resolveRole(userId: string): void {
-    void userId;
+    if (roleUserId.current === userId) return;
+    roleUserId.current = userId;
     supabase.rpc("get_my_role").then(({ data: roleData }) => {
+      if (roleUserId.current !== userId) return; // signed out or switched user meanwhile
       if (!roleData) {
+        roleUserId.current = null; // let the next auth event retry
         // RPC returned null — keep the optimistic 'client' default.
         // Don't force sign-out on a transient RPC failure.
         return;
@@ -75,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       // Unblock the app immediately — role resolves in background
       setIsLoading(false);
-      if (data.session?.user) {
+      if (data.session?.user && roleUserId.current !== data.session.user.id) {
         setRole("client"); // optimistic default so nav renders immediately
         resolveRole(data.session.user.id);
       }
@@ -85,9 +91,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resetCacheForUser(newSession?.user?.id ?? null);
       setSession(newSession);
       if (newSession?.user) {
-        setRole("client"); // optimistic default
+        if (roleUserId.current !== newSession.user.id) setRole("client"); // optimistic default
         resolveRole(newSession.user.id);
       } else {
+        roleUserId.current = null;
         setRole(null);
       }
     });
