@@ -51,6 +51,26 @@ function legacyViteName(key: string): string {
   return v;
 }
 
+const DEFAULT_KYC_REGION = "ap-south-1";
+const DEFAULT_FACE_COLLECTION = "ficium-kyc-faces";
+
+/** An AWS region name, or the KYC default. A malformed value fails closed rather than calling a
+ *  region nobody chose. */
+function awsRegion(key: string): string {
+  const v = getEnv(key).trim();
+  if (!v) return DEFAULT_KYC_REGION;
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(v)) throw new Error(`${key} is not an AWS region: "${v}"`);
+  return v;
+}
+
+/** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
+function faceCollectionId(): string {
+  const v = getEnv("KYC_FACE_COLLECTION_ID").trim();
+  if (!v) return DEFAULT_FACE_COLLECTION;
+  if (!/^[a-zA-Z0-9_.-]{1,255}$/.test(v)) throw new Error(`KYC_FACE_COLLECTION_ID is invalid: "${v}"`);
+  return v;
+}
+
 export const Env = {
   anthropicApiKey:    () => getEnv("ANTHROPIC_API_KEY"),
   supabaseUrl:        () => getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
@@ -62,6 +82,12 @@ export const Env = {
   resendApiKey:       () => getEnv("RESEND_API_KEY"),
   awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID")     || legacyViteName("VITE_AWS_ACCESS_KEY_ID"),
   awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY") || legacyViteName("VITE_AWS_SECRET_ACCESS_KEY"),
+  // KYC on AWS Rekognition, set per environment so UAT and production never share a face collection
+  // or a region by accident. Defaults are today's values (UAT). Face Liveness is offered in fewer
+  // regions than the rest of Rekognition (not Singapore), hence its own setting.
+  kycAwsRegion:        () => awsRegion("KYC_AWS_REGION"),
+  kycLivenessRegion:   () => awsRegion("KYC_LIVENESS_REGION"),
+  kycFaceCollectionId: () => faceCollectionId(),
   internalApiSecret:  () => getEnv("INTERNAL_API_SECRET"),
   appServiceSecret:   () => getEnv("APP_SERVICE_SECRET"),
   isProduction:       () => getEnv("NODE_ENV") === "production",

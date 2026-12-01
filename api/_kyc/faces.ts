@@ -13,8 +13,6 @@ import { createHmac, createHash } from "crypto";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 
-const AWS_REGION    = "ap-south-1";
-const COLLECTION_ID = "ficium-kyc-faces";
 
 function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
@@ -32,16 +30,17 @@ async function awsPost(target: string, body: object): Promise<unknown> {
   const now       = new Date();
   const amzDate   = now.toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
   const dateStamp = amzDate.slice(0, 8);
-  const host      = `rekognition.${AWS_REGION}.amazonaws.com`;
+  const region    = Env.kycAwsRegion();
+  const host      = `rekognition.${region}.amazonaws.com`;
   const bodyStr   = JSON.stringify(body);
   const bodyHash  = hashHex(bodyStr);
   const canonicalHeaders =
     `content-type:application/x-amz-json-1.1\nhost:${host}\nx-amz-date:${amzDate}\nx-amz-target:${target}\n`;
   const signedHeaders    = "content-type;host;x-amz-date;x-amz-target";
   const canonicalRequest = ["POST", "/", "", canonicalHeaders, signedHeaders, bodyHash].join("\n");
-  const credentialScope  = `${dateStamp}/${AWS_REGION}/rekognition/aws4_request`;
+  const credentialScope  = `${dateStamp}/${region}/rekognition/aws4_request`;
   const stringToSign     = ["AWS4-HMAC-SHA256", amzDate, credentialScope, hashHex(canonicalRequest)].join("\n");
-  const signature        = hmac(getSigningKey(secretKey, dateStamp, AWS_REGION, "rekognition"), stringToSign).toString("hex");
+  const signature        = hmac(getSigningKey(secretKey, dateStamp, region, "rekognition"), stringToSign).toString("hex");
   const authHeader       = `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   const res = await traffic.fetch("kyc.aws_out")(`https://${host}/`, {
     method: "POST",
@@ -63,14 +62,14 @@ export async function facesHandler(req: any, res: any) {
   try {
     if (action === "create") {
       // Initialise collection — call once
-      await awsPost("RekognitionService.CreateCollection", { CollectionId: COLLECTION_ID });
+      await awsPost("RekognitionService.CreateCollection", { CollectionId: Env.kycFaceCollectionId() });
       return res.status(200).json({ ok: true, message: "Collection created" });
 
     } else if (action === "search") {
       if (!imageB64) return res.status(400).json({ error: "imageB64 required" });
 
       const data = await awsPost("RekognitionService.SearchFacesByImage", {
-        CollectionId:        COLLECTION_ID,
+        CollectionId:        Env.kycFaceCollectionId(),
         Image:               { Bytes: imageB64 },
         MaxFaces:            5,
         FaceMatchThreshold:  90,
@@ -90,7 +89,7 @@ export async function facesHandler(req: any, res: any) {
       if (!imageB64 || !clientId) return res.status(400).json({ error: "imageB64 and clientId required" });
 
       await awsPost("RekognitionService.IndexFaces", {
-        CollectionId:    COLLECTION_ID,
+        CollectionId:    Env.kycFaceCollectionId(),
         Image:           { Bytes: imageB64 },
         ExternalImageId: clientId,   // store clientId so we can identify who it is
         MaxFaces:        1,
