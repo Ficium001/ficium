@@ -27,6 +27,9 @@ describe("offers api helpers", () => {
 
   it("renders images only from the approved blob host", () => {
     expect(safeImageUrl("https://abc123.public.blob.vercel-storage.com/offers/x.webp")).not.toBeNull();
+    expect(safeImageUrl("https://media-uat.ficium.net/offers/x.webp")).not.toBeNull();
+    expect(safeImageUrl("https://media.ficium.net.evil.com/offers/x.png")).toBeNull();
+    expect(safeImageUrl("https://media.ficium.net/other/x.png")).toBeNull();
     expect(safeImageUrl("https://evil.example.com/x.png")).toBeNull();
     expect(safeImageUrl("http://abc.public.blob.vercel-storage.com/x.png")).toBeNull();
     expect(safeImageUrl("https://abc.public.blob.vercel-storage.com.evil.com/x.png")).toBeNull();
