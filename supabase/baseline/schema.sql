@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261202150000_app_db_jobs_cf_access. Regenerate with the schema-baseline workflow on a
+-- Through 20261202190000_internal_actions_url. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 --
@@ -3917,7 +3917,7 @@ $$;
 CREATE FUNCTION public.notify_expiring_requests() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'vault'
-    AS $$
+    AS $_$
 declare
   v_url    text;
   v_secret text;
@@ -3929,6 +3929,9 @@ begin
     raise warning 'notify_expiring_requests: integration_dispatch_url or app_service_secret missing; nothing sent';
     return;
   end if;
+  -- The shared URL carries ?op=dispatch for the integration dispatcher; these calls are the
+  -- legacy X-Service-Secret actions on the same endpoint, so drop the query string.
+  v_url := regexp_replace(v_url, '\?.*$', '');
 
   for v_row in
     select r.id, r.client_id, r.product_type, r.decision_deadline, r.amount
@@ -3951,7 +3954,7 @@ begin
         'product_type', v_row.product_type, 'amount', v_row.amount, 'deadline', v_row.decision_deadline),
       timeout_milliseconds := 10000);
   end loop;
-end; $$;
+end; $_$;
 
 --
 -- Name: on_bid_accepted(); Type: FUNCTION; Schema: public; Owner: -
@@ -4961,7 +4964,7 @@ END; $$;
 CREATE FUNCTION vault_extract.dispatch(p_document_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'vault_extract', 'public', 'extensions', 'vault'
-    AS $$
+    AS $_$
 declare v_url text; v_secret text;
 begin
   select decrypted_secret into v_url    from vault.decrypted_secrets where name = 'integration_dispatch_url';
@@ -4970,6 +4973,9 @@ begin
     raise warning 'vault_extract.dispatch: integration_dispatch_url or app_service_secret missing; skipping';
     return;
   end if;
+  -- The shared URL carries ?op=dispatch for the integration dispatcher; these calls are the
+  -- legacy X-Service-Secret actions on the same endpoint, so drop the query string.
+  v_url := regexp_replace(v_url, '\?.*$', '');
 
   update public.client_vault_document
      set extract_status = 'processing', updated_at = now()
@@ -4981,7 +4987,7 @@ begin
                || integration.cf_access_headers(),
     body    := jsonb_build_object('action', 'vault-extract', 'document_id', p_document_id),
     timeout_milliseconds := 25000);
-end; $$;
+end; $_$;
 
 --
 -- Name: on_document_upload(); Type: FUNCTION; Schema: vault_extract; Owner: -
@@ -5108,6 +5114,24 @@ CREATE TABLE admin.audit_events (
 );
 
 --
+-- Name: COLUMN audit_events.institution_id; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON COLUMN admin.audit_events.institution_id IS 'Dormant legacy table (admin audit lives in the Neon admin DB). Opaque.';
+
+--
+-- Name: COLUMN audit_events.actor_id; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON COLUMN admin.audit_events.actor_id IS 'Dormant legacy table (admin audit lives in the Neon admin DB). Opaque.';
+
+--
+-- Name: COLUMN audit_events.resource_id; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON COLUMN admin.audit_events.resource_id IS 'Dormant legacy table (admin audit lives in the Neon admin DB). Opaque.';
+
+--
 -- Name: kyc_settings_change; Type: TABLE; Schema: admin; Owner: -
 --
 
@@ -5186,6 +5210,12 @@ CREATE TABLE admin.sync_log (
 ALTER TABLE ONLY admin.sync_log FORCE ROW LEVEL SECURITY;
 
 --
+-- Name: COLUMN sync_log.event_id; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON COLUMN admin.sync_log.event_id IS 'Admin DB outbox event id. Opaque: other database.';
+
+--
 -- Name: sync_state; Type: TABLE; Schema: admin; Owner: -
 --
 
@@ -5198,6 +5228,12 @@ CREATE TABLE admin.sync_state (
 );
 
 ALTER TABLE ONLY admin.sync_state FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN sync_state.last_event_id; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON COLUMN admin.sync_state.last_event_id IS 'Last admin DB outbox event applied here. Opaque: other database.';
 
 --
 -- Name: conversation; Type: TABLE; Schema: fico; Owner: -
@@ -5318,6 +5354,18 @@ CREATE TABLE integration.bid_shadow (
 );
 
 --
+-- Name: COLUMN bid_shadow.bid_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.bid_shadow.bid_id IS 'Contract id of the bid (Portal DB). Opaque: integration boundary.';
+
+--
+-- Name: COLUMN bid_shadow.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.bid_shadow.request_id IS 'Contract id of the request. Opaque: integration boundary.';
+
+--
 -- Name: chat_refused; Type: TABLE; Schema: integration; Owner: -
 --
 
@@ -5329,6 +5377,24 @@ CREATE TABLE integration.chat_refused (
     reason text NOT NULL,
     refused_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+--
+-- Name: COLUMN chat_refused.message_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.chat_refused.message_id IS 'Contract id of the refused message. Opaque: error log.';
+
+--
+-- Name: COLUMN chat_refused.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.chat_refused.request_id IS 'Contract id of the request. Opaque: error log.';
+
+--
+-- Name: COLUMN chat_refused.institution_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.chat_refused.institution_id IS 'Bank id on the Portal DB. Opaque: error log.';
 
 --
 -- Name: deal_documents; Type: TABLE; Schema: integration; Owner: -
@@ -5346,6 +5412,30 @@ CREATE TABLE integration.deal_documents (
 );
 
 --
+-- Name: COLUMN deal_documents.pipeline_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_documents.pipeline_id IS 'Deal id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN deal_documents.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_documents.request_id IS 'Contract id of the request. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_documents.bid_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_documents.bid_id IS 'Contract id of the bid. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_documents.client_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_documents.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
+
+--
 -- Name: deal_progress; Type: TABLE; Schema: integration; Owner: -
 --
 
@@ -5359,6 +5449,30 @@ CREATE TABLE integration.deal_progress (
     last_sequence bigint NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+--
+-- Name: COLUMN deal_progress.pipeline_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.pipeline_id IS 'Deal id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN deal_progress.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.request_id IS 'Contract id of the request. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_progress.bid_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.bid_id IS 'Contract id of the bid. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_progress.client_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
 
 --
 -- Name: document_submission; Type: TABLE; Schema: integration; Owner: -
@@ -5385,6 +5499,30 @@ CREATE TABLE integration.document_submission (
 );
 
 --
+-- Name: COLUMN document_submission.pipeline_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.document_submission.pipeline_id IS 'Deal id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN document_submission.requirement_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.document_submission.requirement_id IS 'Contract id of the document requirement. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN document_submission.client_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.document_submission.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN document_submission.upload_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.document_submission.upload_id IS 'Upload id as carried in the contract. Opaque: integration boundary.';
+
+--
 -- Name: emit_error; Type: TABLE; Schema: integration; Owner: -
 --
 
@@ -5395,6 +5533,12 @@ CREATE TABLE integration.emit_error (
     stage text,
     error text
 );
+
+--
+-- Name: COLUMN emit_error.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.emit_error.request_id IS 'Request whose event failed to emit. Opaque: error log outlives the request.';
 
 --
 -- Name: emit_error_id_seq; Type: SEQUENCE; Schema: integration; Owner: -
@@ -5431,6 +5575,36 @@ CREATE TABLE integration.identity_release (
     released_identity jsonb,
     CONSTRAINT identity_release_outcome_check CHECK ((outcome = ANY (ARRAY['prepared'::text, 'accepted'::text, 'refused'::text, 'failed'::text])))
 );
+
+--
+-- Name: COLUMN identity_release.client_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.identity_release.client_id IS 'Client whose identity is released, as named in the contract. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN identity_release.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.identity_release.request_id IS 'Contract id of the request. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN identity_release.bid_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.identity_release.bid_id IS 'Contract id of the accepted bid. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN identity_release.institution_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.identity_release.institution_id IS 'Bank id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN identity_release.anon_borrower_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.identity_release.anon_borrower_id IS 'Pseudonymous borrower id (salted hash). Opaque by design.';
 
 --
 -- Name: inbox; Type: TABLE; Schema: integration; Owner: -
@@ -5506,6 +5680,12 @@ CREATE TABLE public.account_closures (
 );
 
 --
+-- Name: COLUMN account_closures.client_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.account_closures.client_id IS 'Client whose account was closed. Opaque on purpose: the closure record proves the retention date and must outlive a later purge.';
+
+--
 -- Name: account_closures_due_for_erasure; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -5534,6 +5714,12 @@ CREATE TABLE public.activity_events (
 );
 
 ALTER TABLE ONLY public.activity_events FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN activity_events.goal_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.activity_events.goal_id IS 'Dead: client_goals was dropped in v2. Always NULL. To be removed (add-then-remove, see check-migrations.mjs).';
 
 --
 -- Name: advisor_messages; Type: TABLE; Schema: public; Owner: -
@@ -5684,6 +5870,24 @@ CREATE TABLE public.audit_events (
 ALTER TABLE ONLY public.audit_events FORCE ROW LEVEL SECURITY;
 
 --
+-- Name: COLUMN audit_events.pending_action_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_events.pending_action_id IS 'Four-eyes action id from the admin DB. Opaque: other database.';
+
+--
+-- Name: COLUMN audit_events.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_events.actor_id IS 'Identity subject who acted. Opaque: audit outlives the actor.';
+
+--
+-- Name: COLUMN audit_events.resource_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_events.resource_id IS 'Id of the audited record; resource_type names its table. Opaque by design.';
+
+--
 -- Name: audit_logs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5704,6 +5908,24 @@ CREATE TABLE public.audit_logs (
 ALTER TABLE ONLY public.audit_logs FORCE ROW LEVEL SECURITY;
 
 --
+-- Name: COLUMN audit_logs.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_logs.actor_id IS 'Identity subject who acted. Opaque: the append-only audit log (write_audit, trg_audit_row_change) outlives the actor.';
+
+--
+-- Name: COLUMN audit_logs.institution_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_logs.institution_id IS 'Bank id on the Portal DB, when the event concerns a bank. Opaque: other database.';
+
+--
+-- Name: COLUMN audit_logs.resource_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.audit_logs.resource_id IS 'Id of the audited row; resource_type names its table. Opaque by design.';
+
+--
 -- Name: bid_acceptances; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5721,6 +5943,18 @@ CREATE TABLE public.bid_acceptances (
 );
 
 ALTER TABLE ONLY public.bid_acceptances FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN bid_acceptances.bid_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bid_acceptances.bid_id IS 'Bid id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN bid_acceptances.institution_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bid_acceptances.institution_id IS 'Bank id on the Portal DB. Opaque: other database.';
 
 --
 -- Name: client_documents; Type: TABLE; Schema: public; Owner: -
@@ -5743,6 +5977,12 @@ CREATE TABLE public.client_documents (
 );
 
 ALTER TABLE ONLY public.client_documents FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN client_documents.journey_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_documents.journey_id IS 'Dead: client_journeys was dropped in v2. Always NULL. To be removed (add-then-remove, see check-migrations.mjs).';
 
 --
 -- Name: client_dossier; Type: TABLE; Schema: public; Owner: -
@@ -5969,6 +6209,18 @@ CREATE TABLE public.client_vault_access_log (
 );
 
 ALTER TABLE ONLY public.client_vault_access_log FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN client_vault_access_log.client_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_vault_access_log.client_id IS 'Owner of the document accessed. Opaque on purpose: the access log is evidence and outlives the client.';
+
+--
+-- Name: COLUMN client_vault_access_log.actor_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.client_vault_access_log.actor_id IS 'Identity subject who viewed or uploaded. Opaque: evidence outlives the actor.';
 
 --
 -- Name: client_vault_document; Type: TABLE; Schema: public; Owner: -
@@ -6368,6 +6620,12 @@ CREATE TABLE public.request_decisions (
 );
 
 --
+-- Name: COLUMN request_decisions.institution_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.request_decisions.institution_id IS 'Bank id on the Portal DB. Opaque: other database.';
+
+--
 -- Name: request_invitation; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6443,6 +6701,12 @@ CREATE TABLE public.request_messages (
 ALTER TABLE ONLY public.request_messages FORCE ROW LEVEL SECURITY;
 
 --
+-- Name: COLUMN request_messages.sender_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.request_messages.sender_id IS 'Identity subject of the sender (borrower or bank user). Never shown to the other side. Opaque.';
+
+--
 -- Name: COLUMN request_messages.institution_id; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -6500,6 +6764,12 @@ CREATE TABLE public.requests (
 );
 
 ALTER TABLE ONLY public.requests FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN requests.accepted_bid_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.accepted_bid_id IS 'Bid id on the Portal DB (the accepted bid). Opaque: other database.';
 
 --
 -- Name: COLUMN requests.product_answers; Type: COMMENT; Schema: public; Owner: -
@@ -8040,6 +8310,13 @@ ALTER TABLE ONLY public.bid_acceptances
     ADD CONSTRAINT bid_acceptances_client_id_fkey FOREIGN KEY (client_id) REFERENCES auth.users(id);
 
 --
+-- Name: bid_acceptances bid_acceptances_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bid_acceptances
+    ADD CONSTRAINT bid_acceptances_request_id_fkey FOREIGN KEY (request_id) REFERENCES public.requests(id) ON DELETE RESTRICT;
+
+--
 -- Name: client_documents client_documents_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8103,6 +8380,13 @@ ALTER TABLE ONLY public.client_vault_property
     ADD CONSTRAINT client_vault_property_valuation_doc_id_fkey FOREIGN KEY (valuation_doc_id) REFERENCES public.client_vault_document(id);
 
 --
+-- Name: compliance_details compliance_details_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.compliance_details
+    ADD CONSTRAINT compliance_details_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+--
 -- Name: couple_link couple_link_client_a_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8152,6 +8436,13 @@ ALTER TABLE ONLY public.couple_relationship_document
     ADD CONSTRAINT couple_relationship_document_vault_document_id_fkey FOREIGN KEY (vault_document_id) REFERENCES public.client_vault_document(id);
 
 --
+-- Name: employment_details employment_details_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.employment_details
+    ADD CONSTRAINT employment_details_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+--
 -- Name: kyc_scan_attempts kyc_scan_attempts_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8171,6 +8462,13 @@ ALTER TABLE ONLY public.kyc_submissions
 
 ALTER TABLE ONLY public.market_preferences
     ADD CONSTRAINT market_preferences_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: notifications notifications_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
 --
 -- Name: request_allocations request_allocations_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -8234,6 +8532,13 @@ ALTER TABLE ONLY public.request_participant
 
 ALTER TABLE ONLY public.request_participant
     ADD CONSTRAINT request_participant_request_id_fkey FOREIGN KEY (request_id) REFERENCES public.requests(id) ON DELETE CASCADE;
+
+--
+-- Name: requests requests_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.requests
+    ADD CONSTRAINT requests_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE RESTRICT;
 
 --
 -- Name: requests requests_relisted_from_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
