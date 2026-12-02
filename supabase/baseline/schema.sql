@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261125100000_audit_logs_append_only. Regenerate with the schema-baseline workflow on a
+-- Through 20261202150000_app_db_jobs_cf_access. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 --
@@ -819,15 +819,25 @@ CREATE FUNCTION admin.trigger_outbox_dispatch() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog'
     AS $$
-DECLARE v_url text; v_secret text;
+DECLARE v_url text; v_secret text; v_cf_id text; v_cf_secret text; v_headers jsonb;
 BEGIN
-  SELECT decrypted_secret INTO v_url    FROM vault.decrypted_secrets WHERE name = 'admin_outbox_dispatch_url';
-  SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'admin_outbox_cron_secret';
+  SELECT decrypted_secret INTO v_url       FROM vault.decrypted_secrets WHERE name = 'admin_outbox_dispatch_url';
+  SELECT decrypted_secret INTO v_secret    FROM vault.decrypted_secrets WHERE name = 'admin_outbox_cron_secret';
+  SELECT decrypted_secret INTO v_cf_id     FROM vault.decrypted_secrets WHERE name = 'admin_outbox_cf_access_id';
+  SELECT decrypted_secret INTO v_cf_secret FROM vault.decrypted_secrets WHERE name = 'admin_outbox_cf_access_secret';
   IF v_url IS NULL OR v_secret IS NULL THEN RETURN; END IF;
-  PERFORM net.http_get(
-    url := v_url,
-    headers := jsonb_build_object('Authorization', 'Bearer ' || v_secret),
-    timeout_milliseconds := 30000);
+  IF v_url !~ '^https://' THEN
+    RAISE WARNING 'admin outbox dispatch: refusing non-https URL';
+    RETURN;
+  END IF;
+
+  v_headers := jsonb_build_object('Authorization', 'Bearer ' || v_secret);
+  IF v_cf_id IS NOT NULL AND v_cf_secret IS NOT NULL THEN
+    v_headers := v_headers || jsonb_build_object('CF-Access-Client-Id', v_cf_id,
+                                                 'CF-Access-Client-Secret', v_cf_secret);
+  END IF;
+
+  PERFORM net.http_get(url := v_url, headers := v_headers, timeout_milliseconds := 30000);
 END $$;
 
 --
@@ -1463,6 +1473,22 @@ BEGIN
 END $$;
 
 --
+-- Name: cf_access_headers(); Type: FUNCTION; Schema: integration; Owner: -
+--
+
+CREATE FUNCTION integration.cf_access_headers() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog'
+    AS $$
+DECLARE v_id text; v_secret text;
+BEGIN
+  SELECT decrypted_secret INTO v_id     FROM vault.decrypted_secrets WHERE name = 'app_jobs_cf_access_id';
+  SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'app_jobs_cf_access_secret';
+  IF v_id IS NULL OR v_secret IS NULL THEN RETURN '{}'::jsonb; END IF;
+  RETURN jsonb_build_object('CF-Access-Client-Id', v_id, 'CF-Access-Client-Secret', v_secret);
+END $$;
+
+--
 -- Name: claim_batch(integer, integer); Type: FUNCTION; Schema: integration; Owner: -
 --
 
@@ -1928,10 +1954,11 @@ BEGIN
   SELECT count(*) INTO v_pending FROM integration.outbox o
    WHERE (o.status = 'pending' AND o.next_attempt_at <= now())
       OR (o.status = 'sending' AND o.lease_until < now());
-  IF v_pending = 0 THEN RETURN; END IF;   -- nothing due: don't wake Vercel
+  IF v_pending = 0 THEN RETURN; END IF;   -- nothing due: don't wake the API
   PERFORM net.http_post(
     url     := v_url,
-    headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || v_secret),
+    headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || v_secret)
+               || integration.cf_access_headers(),
     body    := '{}'::jsonb,
     timeout_milliseconds := 30000);
 END $$;
@@ -3137,17 +3164,6 @@ end;
 $$;
 
 --
--- Name: get_my_institution_id(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.get_my_institution_id() RETURNS uuid
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  select institution_id from institution_users where user_id = auth.uid() limit 1;
-$$;
-
---
 -- Name: get_my_role(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3928,7 +3944,8 @@ begin
   loop
     perform net.http_post(
       url     := v_url,
-      headers := jsonb_build_object('Content-Type', 'application/json', 'X-Service-Secret', v_secret),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'X-Service-Secret', v_secret)
+                 || integration.cf_access_headers(),
       body    := jsonb_build_object(
         'action', 'request-expiring', 'request_id', v_row.id, 'client_id', v_row.client_id,
         'product_type', v_row.product_type, 'amount', v_row.amount, 'deadline', v_row.decision_deadline),
@@ -4360,7 +4377,7 @@ BEGIN NEW.updated_at = now(); RETURN NEW; END; $$;
 
 CREATE FUNCTION public.submit_couple_relationship_document(p_couple_link_id uuid, p_vault_document_id uuid, p_uploader_client_id uuid, p_extracted_text text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
+    SET search_path TO 'public', 'extensions'
     AS $$
 declare
   v_couple public.couple_link;
@@ -4960,7 +4977,8 @@ begin
 
   perform net.http_post(
     url     := v_url,
-    headers := jsonb_build_object('Content-Type', 'application/json', 'X-Service-Secret', v_secret),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'X-Service-Secret', v_secret)
+               || integration.cf_access_headers(),
     body    := jsonb_build_object('action', 'vault-extract', 'document_id', p_document_id),
     timeout_milliseconds := 25000);
 end; $$;
@@ -8953,12 +8971,6 @@ CREATE POLICY docs_update ON public.client_documents FOR UPDATE TO authenticated
 ALTER TABLE public.employment_details ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: audit_logs inst_read_audit; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY inst_read_audit ON public.audit_logs FOR SELECT TO authenticated USING ((institution_id = public.get_my_institution_id()));
-
---
 -- Name: kyc_submissions kyc: users can read own submissions; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -9480,6 +9492,12 @@ REVOKE ALL ON FUNCTION integration.backfill_request_events() FROM PUBLIC;
 REVOKE ALL ON FUNCTION integration.build_request_published(p_request_id uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION cf_access_headers(); Type: ACL; Schema: integration; Owner: -
+--
+
+REVOKE ALL ON FUNCTION integration.cf_access_headers() FROM PUBLIC;
+
+--
 -- Name: FUNCTION claim_batch(p_limit integer, p_lease_seconds integer); Type: ACL; Schema: integration; Owner: -
 --
 
@@ -9868,15 +9886,6 @@ GRANT ALL ON FUNCTION public.finance_upsert_account(p_id uuid, p_institution_nam
 --
 
 GRANT ALL ON FUNCTION public.finance_upsert_holding(p_id uuid, p_asset_type text, p_symbol text, p_exchange text, p_quantity numeric, p_currency text, p_cost_basis numeric, p_notes text) TO postgres;
-
---
--- Name: FUNCTION get_my_institution_id(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.get_my_institution_id() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.get_my_institution_id() TO postgres;
-GRANT ALL ON FUNCTION public.get_my_institution_id() TO authenticated;
-GRANT ALL ON FUNCTION public.get_my_institution_id() TO service_role;
 
 --
 -- Name: FUNCTION get_my_role(); Type: ACL; Schema: public; Owner: -
