@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261125100000_audit_logs_append_only. Regenerate with the schema-baseline workflow on a
+-- Through 20261202150000_app_db_jobs_cf_access. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 -- Storage buckets
@@ -11,7 +11,7 @@ INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 
 CREATE POLICY "Users read own KYC docs" ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'kyc-documents'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
 CREATE POLICY "Users upload own KYC docs" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'kyc-documents'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
-CREATE POLICY documents_storage_policy ON storage.objects AS PERMISSIVE FOR ALL TO public USING (((bucket_id = 'documents'::text) AND ((auth.uid())::text = (string_to_array(name, '/'::text))[1])));
+CREATE POLICY documents_storage_policy ON storage.objects AS PERMISSIVE FOR ALL TO authenticated USING (((bucket_id = 'documents'::text) AND ((auth.uid())::text = (string_to_array(name, '/'::text))[1])));
 
 -- Triggers on Supabase-managed tables that call Ficium functions
 
@@ -56,4 +56,4 @@ SELECT cron.schedule('notify-expiring-requests', '0 * * * *', ' SELECT public.no
 ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.request_messages;
 
--- Vault secrets this database needs (names only; values come from Doppler): admin_outbox_cron_secret, admin_outbox_dispatch_url, app_service_secret, borrower_anon_key, functions_base_url, integration_cron_secret, integration_dispatch_url, market_refresh_cron_secret
+-- Vault secrets this database needs (names only; values come from Doppler): admin_outbox_cf_access_id, admin_outbox_cf_access_secret, admin_outbox_cron_secret, admin_outbox_dispatch_url, app_jobs_cf_access_id, app_jobs_cf_access_secret, app_service_secret, borrower_anon_key, functions_base_url, integration_cron_secret, integration_dispatch_url, market_refresh_cron_secret
