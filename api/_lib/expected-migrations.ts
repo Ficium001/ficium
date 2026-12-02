@@ -21,4 +21,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261126110000_drop_broken_institution_audit_policy",
   "20261201180000_admin_outbox_cf_access",
   "20261202150000_app_db_jobs_cf_access",
+  "20261202190000_internal_actions_url",
 ];
