@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261202150000_app_db_jobs_cf_access. Regenerate with the schema-baseline workflow on a
+-- Through 20261202190000_internal_actions_url. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 -- Storage buckets

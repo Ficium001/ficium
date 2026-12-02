@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261202150000_app_db_jobs_cf_access. Regenerate with the schema-baseline workflow on a
+-- Through 20261202190000_internal_actions_url. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 --
@@ -3917,7 +3917,7 @@ $$;
 CREATE FUNCTION public.notify_expiring_requests() RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'vault'
-    AS $$
+    AS $_$
 declare
   v_url    text;
   v_secret text;
@@ -3929,6 +3929,9 @@ begin
     raise warning 'notify_expiring_requests: integration_dispatch_url or app_service_secret missing; nothing sent';
     return;
   end if;
+  -- The shared URL carries ?op=dispatch for the integration dispatcher; these calls are the
+  -- legacy X-Service-Secret actions on the same endpoint, so drop the query string.
+  v_url := regexp_replace(v_url, '\?.*$', '');
 
   for v_row in
     select r.id, r.client_id, r.product_type, r.decision_deadline, r.amount
@@ -3951,7 +3954,7 @@ begin
         'product_type', v_row.product_type, 'amount', v_row.amount, 'deadline', v_row.decision_deadline),
       timeout_milliseconds := 10000);
   end loop;
-end; $$;
+end; $_$;
 
 --
 -- Name: on_bid_accepted(); Type: FUNCTION; Schema: public; Owner: -
@@ -4961,7 +4964,7 @@ END; $$;
 CREATE FUNCTION vault_extract.dispatch(p_document_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'vault_extract', 'public', 'extensions', 'vault'
-    AS $$
+    AS $_$
 declare v_url text; v_secret text;
 begin
   select decrypted_secret into v_url    from vault.decrypted_secrets where name = 'integration_dispatch_url';
@@ -4970,6 +4973,9 @@ begin
     raise warning 'vault_extract.dispatch: integration_dispatch_url or app_service_secret missing; skipping';
     return;
   end if;
+  -- The shared URL carries ?op=dispatch for the integration dispatcher; these calls are the
+  -- legacy X-Service-Secret actions on the same endpoint, so drop the query string.
+  v_url := regexp_replace(v_url, '\?.*$', '');
 
   update public.client_vault_document
      set extract_status = 'processing', updated_at = now()
@@ -4981,7 +4987,7 @@ begin
                || integration.cf_access_headers(),
     body    := jsonb_build_object('action', 'vault-extract', 'document_id', p_document_id),
     timeout_milliseconds := 25000);
-end; $$;
+end; $_$;
 
 --
 -- Name: on_document_upload(); Type: FUNCTION; Schema: vault_extract; Owner: -
