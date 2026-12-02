@@ -56,4 +56,4 @@ SELECT cron.schedule('notify-expiring-requests', '0 * * * *', ' SELECT public.no
 ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.request_messages;
 
--- Vault secrets this database needs (names only; values come from Doppler): admin_outbox_cron_secret, admin_outbox_dispatch_url, app_service_secret, borrower_anon_key, functions_base_url, integration_cron_secret, integration_dispatch_url, market_refresh_cron_secret
+-- Vault secrets this database needs (names only; values come from Doppler): admin_outbox_cf_access_id, admin_outbox_cf_access_secret, admin_outbox_cron_secret, admin_outbox_dispatch_url, app_jobs_cf_access_id, app_jobs_cf_access_secret, app_service_secret, borrower_anon_key, functions_base_url, integration_cron_secret, integration_dispatch_url, market_refresh_cron_secret
