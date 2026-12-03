@@ -21,12 +21,8 @@ const schema = z.object({
   contactRole:     z.string().trim().max(100).optional().or(z.literal("")),
   contactEmail:    z.string().trim().email("Enter a valid work email"),
   contactPhone:    z.string().trim().max(40).optional().or(z.literal("")),
-  secondAdminName:  z.string().trim().min(2, "Second administrator's name is required").max(200),
-  secondAdminEmail: z.string().trim().email("Enter the second administrator's work email"),
   message:         z.string().trim().max(2000).optional().or(z.literal("")),
   companyFax:      z.string().optional(),
-}).refine(d => d.secondAdminEmail.trim().toLowerCase() !== d.contactEmail.trim().toLowerCase(), {
-  path: ["secondAdminEmail"], message: "The second administrator must be a different person",
 });
 type Form = z.infer<typeof schema>;
 
@@ -75,7 +71,6 @@ export default function ApplyInstitution() {
       reg_number: opt(d.regNumber), regulator: opt(d.regulator), website: opt(d.website),
       contact_name: d.contactName, contact_email: d.contactEmail, contact_phone: opt(d.contactPhone),
       contact_role: opt(d.contactRole),
-      second_admin_name: d.secondAdminName, second_admin_email: d.secondAdminEmail.trim().toLowerCase(),
       message: opt(d.message), company_fax: opt(d.companyFax),
     });
     if (!r.ok) { setSubmitError(r.error); return; }
@@ -89,8 +84,8 @@ export default function ApplyInstitution() {
         <h1 className="font-display text-3xl font-bold text-ink">Application sent</h1>
         <p className="text-muted text-[15px] mt-3 leading-relaxed">
           Thank you. Your application is with the Ficium team, who will contact you
-          at <strong className="text-ink">{sent}</strong>. If it is accepted and a contract is signed, each
-          of your administrators receives an invitation by email to set their password.
+          at <strong className="text-ink">{sent}</strong>. If it is accepted and a contract is signed, we set up
+          your administrators with you and each receives an invitation by email to set their password.
         </p>
       </div>
     </RegisterShell>
@@ -148,21 +143,6 @@ export default function ApplyInstitution() {
             <input id="contactPhone" {...form.register("contactPhone")} className={inputCls()} placeholder="+230 5XXX XXXX" autoComplete="tel" />
           </Field>
         </div>
-        <div className="pt-2">
-          <p className="text-[14px] font-semibold text-ink">Second administrator</p>
-          <p className="text-[13px] text-muted">
-            Your portal needs two administrators: every change to your users is approved by a second person,
-            so one administrator can never approve their own request. You are the first.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Their name" htmlFor="secondAdminName" error={e.secondAdminName?.message}>
-            <input id="secondAdminName" {...form.register("secondAdminName")} className={inputCls(!!e.secondAdminName)} />
-          </Field>
-          <Field label="Their work email" htmlFor="secondAdminEmail" error={e.secondAdminEmail?.message}>
-            <input id="secondAdminEmail" type="email" {...form.register("secondAdminEmail")} className={inputCls(!!e.secondAdminEmail)} />
-          </Field>
-        </div>
         <Field label="Anything we should know?" htmlFor="message" optional error={e.message?.message}>
           <textarea id="message" rows={3} {...form.register("message")} className={inputCls()} />
         </Field>
@@ -179,7 +159,7 @@ export default function ApplyInstitution() {
         </Button>
         <p className="text-[12px] text-muted text-center">
           Applying does not create an account. If your institution is accepted and a contract is signed,
-          both your administrators receive an invitation by email.
+          we set up your administrators with you and each receives an invitation by email.
         </p>
       </form>
     </RegisterShell>

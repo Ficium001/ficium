@@ -33,38 +33,30 @@ async function choose(host: HTMLElement, id: string, value: string) {
   await act(async () => { setter.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); });
 }
 
-async function fill(host: HTMLElement, secondEmail: string) {
+async function fill(host: HTMLElement) {
   await type(host, "institutionName", "ZZ Bank");
   await choose(host, "institutionType", "commercial_bank");
   await type(host, "contactName", "Ada Lovelace");
   await type(host, "contactEmail", "ada@zzbank.mu");
-  await type(host, "secondAdminName", "Grace Hopper");
-  await type(host, "secondAdminEmail", secondEmail);
   const form = host.querySelector("form") as HTMLFormElement;
   await act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   for (let i = 0; i < 10; i++) await act(async () => { await new Promise(r => setTimeout(r, 10)); });
 }
 
-describe("ApplyInstitution: two administrators", () => {
+describe("ApplyInstitution", () => {
   beforeEach(() => submit.mockClear());
 
-  it("asks for a second administrator and sends both", async () => {
+  it("asks only for the applicant: Ficium sets up the administrators when the bank is created", async () => {
     const host = await render();
-    expect(host.querySelector("#secondAdminName")).not.toBeNull();
-    await fill(host, "Grace@ZZBank.mu");
+    expect(host.querySelector("#secondAdminName")).toBeNull();
+    expect(host.textContent).not.toContain("Second administrator");
+    await fill(host);
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(submit.mock.calls[0][0]).toMatchObject({
-      contact_email: "ada@zzbank.mu", second_admin_name: "Grace Hopper", second_admin_email: "grace@zzbank.mu",
-    });
-    // Straight to the Ficium team: no "confirm your email" step any more (portal-api db/085).
+    const sent = submit.mock.calls[0][0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ institution_name: "ZZ Bank", contact_name: "Ada Lovelace", contact_email: "ada@zzbank.mu" });
+    expect(sent).not.toHaveProperty("second_admin_email");
+    // Straight to the Ficium team: no "confirm your email" step (portal-api db/085).
     expect(host.textContent).toContain("Application sent");
     expect(host.textContent).not.toMatch(/check your email|confirm your application/i);
-  });
-
-  it("refuses the same person twice and sends nothing", async () => {
-    const host = await render();
-    await fill(host, "ADA@zzbank.mu");
-    expect(submit).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("must be a different person");
   });
 });
