@@ -64,6 +64,27 @@ function awsRegion(key: string): string {
 }
 
 /** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
+/**
+ * Institution portal API base URL (public applications are forwarded there). Set per environment,
+ * never defaulted, so production can never send applications to UAT. https only, except Railway
+ * private networking (http://<service>.railway.internal[:port]), which is encrypted by Railway.
+ */
+function portalApiUrl(): string {
+  const v = getEnv("PORTAL_API_URL").trim().replace(/\/+$/, "");
+  if (!v) return "";
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new Error(`PORTAL_API_URL is not a URL: "${v}"`);
+  }
+  const internal = u.protocol === "http:" && u.hostname.endsWith(".railway.internal");
+  if ((u.protocol !== "https:" && !internal) || u.username || u.password || u.search || u.hash) {
+    throw new Error(`PORTAL_API_URL must be https (or http on *.railway.internal), with no credentials: "${v}"`);
+  }
+  return v;
+}
+
 function faceCollectionId(): string {
   const v = getEnv("KYC_FACE_COLLECTION_ID").trim();
   if (!v) return DEFAULT_FACE_COLLECTION;
@@ -106,6 +127,7 @@ export const Env = {
   integrationDocumentsEnabled:  () => getEnv("INTEGRATION_DOCUMENTS_ENABLED") === "true",
   integrationDocumentsUrl:      () => getEnv("INTEGRATION_DOCUMENTS_URL"),
   cronSecret:               () => getEnv("CRON_SECRET"),
+  portalApiUrl:             () => portalApiUrl(),
   /**
    * Account closure: years regulated records are kept after an account is closed.
    * Closure is OFF unless this is a whole number of at least 7 (FIAMLA minimum).

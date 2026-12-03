@@ -11,6 +11,7 @@
 import acceptBid from "../api/accept-bid.js";
 import account from "../api/account.js";
 import chat from "../api/chat.js";
+import institutionApply from "../api/institution-apply.js";
 import intelligence from "../api/intelligence.js";
 import internal from "../api/internal.js";
 import keepalive from "../api/keepalive.js";
@@ -26,6 +27,8 @@ export const ROUTES: Readonly<Record<string, Handler>> = Object.freeze({
   "/api/accept-bid": acceptBid,
   "/api/account": account,
   "/api/chat": chat,
+  "/api/institution-apply": institutionApply,
+  "/api/institution-apply/verify": institutionApply,
   "/api/intelligence": intelligence,
   "/api/internal": internal,
   "/api/keepalive": keepalive,

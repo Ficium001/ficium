@@ -16,7 +16,7 @@ describe("institution applications", () => {
     reply(202, { status: "received", message: "Check your email" });
     expect(await submitAccessRequest(input)).toEqual({ ok: true, message: "Check your email" });
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(url).toBe("/institution-apply");   // same origin: proxied by vercel.json, no CORS
+    expect(url).toBe("/api/institution-apply");   // same origin: the borrower API forwards it, no CORS
     expect(JSON.parse(init.body).contact_email).toBe("ada@zzbank.mu");
     expect(JSON.parse(init.body).second_admin_email).toBe("grace@zzbank.mu");
   });
@@ -37,7 +37,7 @@ describe("institution applications", () => {
   it("confirms through the same-origin proxy too", async () => {
     reply(200, { status: "submitted", reference: "AB12CD34EF", institution_name: "ZZ Bank" });
     await confirmAccessRequest("t".repeat(43));
-    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe("/institution-apply/verify");
+    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe("/api/institution-apply/verify");
   });
 
   it("confirms a link once and surfaces a used or expired one", async () => {
