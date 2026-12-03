@@ -4,6 +4,7 @@ import { submitAccessRequest, confirmAccessRequest } from "./accessRequests";
 const input = {
   institution_name: "ZZ Bank", institution_type: "commercial_bank" as const, country: "MUS",
   contact_name: "Ada", contact_email: "ada@zzbank.mu",
+  second_admin_name: "Grace", second_admin_email: "grace@zzbank.mu",
 };
 const reply = (status: number, body: unknown) =>
   vi.stubGlobal("fetch", vi.fn(async () => ({ status, json: async () => body })));
@@ -17,6 +18,7 @@ describe("institution applications", () => {
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
     expect(url).toBe("/institution-apply");   // same origin: proxied by vercel.json, no CORS
     expect(JSON.parse(init.body).contact_email).toBe("ada@zzbank.mu");
+    expect(JSON.parse(init.body).second_admin_email).toBe("grace@zzbank.mu");
   });
 
   it("explains a rate limit and a validation error in plain words", async () => {

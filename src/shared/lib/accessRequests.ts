@@ -26,6 +26,8 @@ export interface AccessRequestInput {
   contact_email:    string
   contact_phone?:   string
   contact_role?:    string
+  second_admin_name:  string   // a bank needs two admins: user changes are four-eyes
+  second_admin_email: string
   message?:         string
   company_fax?:     string   // honeypot: always empty from a person
 }
