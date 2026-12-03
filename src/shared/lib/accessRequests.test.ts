@@ -4,7 +4,6 @@ import { submitAccessRequest, confirmAccessRequest } from "./accessRequests";
 const input = {
   institution_name: "ZZ Bank", institution_type: "commercial_bank" as const, country: "MUS",
   contact_name: "Ada", contact_email: "ada@zzbank.mu",
-  second_admin_name: "Grace", second_admin_email: "grace@zzbank.mu",
 };
 const reply = (status: number, body: unknown) =>
   vi.stubGlobal("fetch", vi.fn(async () => ({ status, json: async () => body })));
@@ -13,12 +12,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("institution applications", () => {
   it("posts to the portal API and returns the generic message", async () => {
-    reply(202, { status: "received", message: "Check your email" });
-    expect(await submitAccessRequest(input)).toEqual({ ok: true, message: "Check your email" });
+    reply(202, { status: "received", message: "Thank you" });
+    expect(await submitAccessRequest(input)).toEqual({ ok: true, message: "Thank you" });
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
     expect(url).toBe("/api/institution-apply");   // same origin: the borrower API forwards it, no CORS
     expect(JSON.parse(init.body).contact_email).toBe("ada@zzbank.mu");
-    expect(JSON.parse(init.body).second_admin_email).toBe("grace@zzbank.mu");
   });
 
   it("explains a rate limit and a validation error in plain words", async () => {
