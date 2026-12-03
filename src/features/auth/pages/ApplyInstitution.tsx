@@ -86,11 +86,11 @@ export default function ApplyInstitution() {
     <RegisterShell back={{ label: "Back to account types", to: "/register" }}>
       <div className="text-center">
         <MailCheck className="w-12 h-12 text-ficium mx-auto mb-4" />
-        <h1 className="font-display text-3xl font-bold text-ink">Check your email</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">Application sent</h1>
         <p className="text-muted text-[15px] mt-3 leading-relaxed">
-          If the details are valid, we have sent a link to <strong className="text-ink">{sent}</strong> to
-          confirm your application. It expires in 24 hours. Our team reviews confirmed applications and
-          will contact you.
+          Thank you. Your application is with the Ficium team, who will contact you
+          at <strong className="text-ink">{sent}</strong>. If it is accepted and a contract is signed, each
+          of your administrators receives an invitation by email to set their password.
         </p>
       </div>
     </RegisterShell>
