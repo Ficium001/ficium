@@ -24,4 +24,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261202170000_declare_missing_foreign_keys",
   "20261202190000_internal_actions_url",
   "20261203100000_ci_readonly_role",
+  "20261203140000_ci_readonly_platform_reads",
 ];
