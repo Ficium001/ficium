@@ -56,6 +56,9 @@ describe("ApplyInstitution: two administrators", () => {
     expect(submit.mock.calls[0][0]).toMatchObject({
       contact_email: "ada@zzbank.mu", second_admin_name: "Grace Hopper", second_admin_email: "grace@zzbank.mu",
     });
+    // Straight to the Ficium team: no "confirm your email" step any more (portal-api db/085).
+    expect(host.textContent).toContain("Application sent");
+    expect(host.textContent).not.toMatch(/check your email|confirm your application/i);
   });
 
   it("refuses the same person twice and sends nothing", async () => {
