@@ -20,7 +20,7 @@ export interface AccessRequestInput {
   institution_type: InstitutionType
   country:          string
   reg_number?:      string
-  regulator?:       string
+  regulator?:       string   // a code from listRegulators() (BOM, FSC, ...)
   website?:         string
   contact_name:     string
   contact_email:    string
@@ -67,4 +67,22 @@ export async function confirmAccessRequest(token: string): Promise<{ ok: true; r
   if (r.status !== 200) return { ok: false, error: errorFrom(r.status, r.data, 'This link could not be confirmed.') }
   const d = r.data as { reference: string; institution_name: string }
   return { ok: true, reference: d.reference, institution_name: d.institution_name }
+}
+
+export interface Regulator { code: string; name: string; country: string }
+
+/** The regulator picklist (portal catalog.regulator), through the same-origin proxy.
+ *  An empty list means it could not be loaded: the field is optional, so the form still works. */
+export async function listRegulators(): Promise<Regulator[]> {
+  try {
+    const res = await fetch(`${APPLY}/regulators`, { headers: { Accept: 'application/json' } })
+    if (res.status !== 200) return []
+    const data: unknown = await res.json()
+    return Array.isArray(data)
+      ? data.filter((r): r is Regulator =>
+          typeof r?.code === 'string' && typeof r?.name === 'string' && typeof r?.country === 'string')
+      : []
+  } catch {
+    return []
+  }
 }

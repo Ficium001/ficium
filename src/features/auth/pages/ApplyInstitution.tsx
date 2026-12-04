@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, MailCheck } from "lucide-react";
-import { submitAccessRequest } from "@/shared/lib/accessRequests";
+import { listRegulators, submitAccessRequest, type Regulator } from "@/shared/lib/accessRequests";
 import { RegisterShell } from "@/shared/components/RegisterShell";
 import { Button, Field } from "@/shared/ui";
 import { isNativeApp, openExternal, publicUrl } from "@/shared/platform";
@@ -15,7 +15,8 @@ const schema = z.object({
   institutionType: z.enum(["commercial_bank","fintech","micro_credit","leasing","insurance","cooperative","other"], { message: "Select a type" }),
   country:         z.string().min(2, "Country required"),
   regNumber:       z.string().trim().max(100).optional().or(z.literal("")),
-  regulator:       z.string().trim().max(100).optional().or(z.literal("")),
+  // A code from the picklist (portal catalog.regulator); empty = not listed.
+  regulator:       z.string().regex(/^[A-Z]{2,10}$/, "Choose from the list").optional().or(z.literal("")),
   website:         z.string().trim().url("Enter a valid URL, starting with https://").optional().or(z.literal("")),
   contactName:     z.string().trim().min(2, "Your name is required").max(200),
   contactRole:     z.string().trim().max(100).optional().or(z.literal("")),
@@ -58,6 +59,12 @@ const inputCls = (err?: boolean) => [
 export default function ApplyInstitution() {
   const [sent, setSent] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [regulators, setRegulators] = useState<Regulator[] | null>(null); // null = loading
+  useEffect(() => {
+    let live = true;
+    void listRegulators().then(list => { if (live) setRegulators(list); });
+    return () => { live = false; };
+  }, []);
   // The application is a web form: from the native app it opens in the browser.
   useEffect(() => { if (isNativeApp()) void openExternal(publicUrl("/register/institution")); }, []);
   const form = useForm<Form>({ resolver: zodResolver(schema), mode: "onTouched", defaultValues: { country: "MUS" } });
@@ -121,7 +128,11 @@ export default function ApplyInstitution() {
             <input id="regNumber" {...form.register("regNumber")} className={inputCls()} />
           </Field>
           <Field label="Regulator" htmlFor="regulator" optional error={e.regulator?.message}>
-            <input id="regulator" {...form.register("regulator")} className={inputCls()} placeholder="FSC / BOM" />
+            <select id="regulator" {...form.register("regulator")} className={inputCls(!!e.regulator)}
+                    disabled={regulators === null}>
+              <option value="">{regulators === null ? "Loading…" : "Not listed / not sure"}</option>
+              {(regulators ?? []).map(r => <option key={r.code} value={r.code}>{r.name} ({r.code})</option>)}
+            </select>
           </Field>
         </div>
         <Field label="Website" htmlFor="website" optional error={e.website?.message}>

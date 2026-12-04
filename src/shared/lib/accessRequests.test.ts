@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { submitAccessRequest, confirmAccessRequest } from "./accessRequests";
+import { submitAccessRequest, confirmAccessRequest, listRegulators } from "./accessRequests";
 
 const input = {
   institution_name: "ZZ Bank", institution_type: "commercial_bank" as const, country: "MUS",
@@ -44,5 +44,19 @@ describe("institution applications", () => {
     reply(400, { detail: "This link is invalid or has expired. Submit the application again." });
     const bad = await confirmAccessRequest("t".repeat(43));
     expect(bad.ok).toBe(false);
+  });
+
+  it("loads the regulator picklist through the same-origin proxy", async () => {
+    const list = [{ code: "BOM", name: "Bank of Mauritius", country: "MU" }];
+    reply(200, [...list, { code: 1 }]);
+    expect(await listRegulators()).toEqual(list);   // malformed entries dropped
+    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toBe("/api/institution-apply/regulators");
+  });
+
+  it("regulator list: any failure is an empty list, never a throw", async () => {
+    reply(503, {});
+    expect(await listRegulators()).toEqual([]);
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+    expect(await listRegulators()).toEqual([]);
   });
 });

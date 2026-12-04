@@ -4,7 +4,14 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const submit = vi.fn(async (_input: unknown) => ({ ok: true as const, message: "sent" }));
-vi.mock("@/shared/lib/accessRequests", () => ({ submitAccessRequest: (i: unknown) => submit(i) }));
+const regulators = vi.fn(async () => [
+  { code: "BOM", name: "Bank of Mauritius", country: "MU" },
+  { code: "FSC", name: "Financial Services Commission", country: "MU" },
+]);
+vi.mock("@/shared/lib/accessRequests", () => ({
+  submitAccessRequest: (i: unknown) => submit(i),
+  listRegulators: () => regulators(),
+}));
 
 import ApplyInstitution from "./ApplyInstitution";
 
@@ -33,8 +40,9 @@ async function choose(host: HTMLElement, id: string, value: string) {
   await act(async () => { setter.call(el, value); el.dispatchEvent(new Event("change", { bubbles: true })); });
 }
 
-async function fill(host: HTMLElement) {
+async function fill(host: HTMLElement, regulator?: string) {
   await type(host, "institutionName", "ZZ Bank");
+  if (regulator !== undefined) await choose(host, "regulator", regulator);
   await choose(host, "institutionType", "commercial_bank");
   await type(host, "contactName", "Ada Lovelace");
   await type(host, "contactEmail", "ada@zzbank.mu");
@@ -58,5 +66,27 @@ describe("ApplyInstitution", () => {
     // Straight to the Ficium team: no "confirm your email" step (portal-api db/085).
     expect(host.textContent).toContain("Application sent");
     expect(host.textContent).not.toMatch(/check your email|confirm your application/i);
+  });
+
+  it("offers the regulators as a list and sends the chosen code", async () => {
+    const host = await render();
+    const opts = [...host.querySelectorAll("#regulator option")].map(o => o.textContent);
+    expect(opts).toEqual(["Not listed / not sure", "Bank of Mauritius (BOM)", "Financial Services Commission (FSC)"]);
+    await fill(host, "FSC");
+    expect((submit.mock.calls[0][0] as Record<string, unknown>).regulator).toBe("FSC");
+  });
+
+  it("not listed: no regulator is sent", async () => {
+    const host = await render();
+    await fill(host, "");
+    expect(submit.mock.calls[0][0]).not.toHaveProperty("regulator", expect.anything());
+  });
+
+  it("if the list can't load, the optional field stays usable as 'not listed'", async () => {
+    regulators.mockResolvedValueOnce([]);
+    const host = await render();
+    const select = host.querySelector("#regulator") as HTMLSelectElement;
+    expect(select.disabled).toBe(false);
+    expect([...select.options].map(o => o.textContent)).toEqual(["Not listed / not sure"]);
   });
 });
