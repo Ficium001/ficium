@@ -58,8 +58,32 @@ describe("/api/institution-apply forwards to the portal API's public endpoints o
     expect((res.body as any).detail[0].msg).toMatch(/different person/);
   });
 
-  it("only POST", async () => {
-    const res = await call({ method: "GET", url: "/api/institution-apply" });
+  it("only POST for apply and verify", async () => {
+    for (const url of ["/api/institution-apply", "/api/institution-apply/verify"]) {
+      const res = await call({ method: "GET", url });
+      expect(res.statusCode).toBe(405);
+      expect(res.headers.Allow).toBe("POST");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("regulators: GET, no body, the portal's cache header passed on", async () => {
+    const list = [{ code: "BOM", name: "Bank of Mauritius", country: "MU" }];
+    fetchMock.mockResolvedValue(new globalThis.Response(JSON.stringify(list), {
+      status: 200, headers: { "Cache-Control": "public, max-age=3600" } }));
+    const res = await call({ method: "GET", url: "/api/institution-apply/regulators", headers: { cookie: "s=1" } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual(list);
+    expect(res.headers["Cache-Control"]).toBe("public, max-age=3600");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://portal.test/access-requests/regulators");
+    expect(init.method).toBe("GET");
+    expect(init.body).toBeUndefined();
+    expect(init.headers).toEqual({ Accept: "application/json" });
+  });
+
+  it("regulators: only GET", async () => {
+    const res = await call({ method: "POST", url: "/api/institution-apply/regulators" });
     expect(res.statusCode).toBe(405);
     expect(fetchMock).not.toHaveBeenCalled();
   });
