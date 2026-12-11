@@ -13,8 +13,6 @@ import { createHmac, createHash } from "crypto";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 
-export const AWS_REGION    = "ap-south-1";
-export const COLLECTION_ID = "ficium-kyc-faces";
 
 /* ── AWS Sig v4 ─────────────────────────────────────────────── */
 
@@ -34,15 +32,16 @@ export async function awsPost(service: string, target: string, body: object): Pr
   const now       = new Date();
   const amzDate   = now.toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
   const dateStamp = amzDate.slice(0, 8);
-  const host      = `${service}.${AWS_REGION}.amazonaws.com`;
+  const region    = Env.kycAwsRegion();
+  const host      = `${service}.${region}.amazonaws.com`;
   const bodyStr   = JSON.stringify(body);
   const bodyHash  = hashHex(bodyStr);
   const ch        = `content-type:application/x-amz-json-1.1\nhost:${host}\nx-amz-date:${amzDate}\nx-amz-target:${target}\n`;
   const sh        = "content-type;host;x-amz-date;x-amz-target";
   const cr        = ["POST", "/", "", ch, sh, bodyHash].join("\n");
-  const cs        = `${dateStamp}/${AWS_REGION}/${service}/aws4_request`;
+  const cs        = `${dateStamp}/${region}/${service}/aws4_request`;
   const sts       = ["AWS4-HMAC-SHA256", amzDate, cs, hashHex(cr)].join("\n");
-  const sig       = hmac(getSigningKey(secretKey, dateStamp, AWS_REGION, service), sts).toString("hex");
+  const sig       = hmac(getSigningKey(secretKey, dateStamp, region, service), sts).toString("hex");
   const auth      = `AWS4-HMAC-SHA256 Credential=${accessKey}/${cs}, SignedHeaders=${sh}, Signature=${sig}`;
   const res = await traffic.fetch("kyc.aws_out")(`https://${host}/`, {
     method: "POST",
@@ -84,7 +83,7 @@ export async function compareFaces(srcB64: string, tgtB64: string): Promise<numb
 export async function searchFaceCollection(b64: string, clientId: string): Promise<FaceCollectionResult> {
   try {
     const d = await awsPost("rekognition", "RekognitionService.SearchFacesByImage", {
-      CollectionId: COLLECTION_ID, Image: { Bytes: b64 }, MaxFaces: 5, FaceMatchThreshold: 90,
+      CollectionId: Env.kycFaceCollectionId(), Image: { Bytes: b64 }, MaxFaces: 5, FaceMatchThreshold: 90,
     }) as { FaceMatches?: Array<{ Face: { ExternalImageId: string }; Similarity: number }> };
     const matches = (d.FaceMatches ?? []).filter(m => m.Face.ExternalImageId !== clientId);
     if (matches.length > 0) {
@@ -99,7 +98,7 @@ export async function searchFaceCollection(b64: string, clientId: string): Promi
 export async function indexFace(b64: string, clientId: string): Promise<void> {
   try {
     await awsPost("rekognition", "RekognitionService.IndexFaces", {
-      CollectionId: COLLECTION_ID, Image: { Bytes: b64 },
+      CollectionId: Env.kycFaceCollectionId(), Image: { Bytes: b64 },
       ExternalImageId: clientId, MaxFaces: 1, QualityFilter: "AUTO", DetectionAttributes: [],
     });
   } catch (err) {

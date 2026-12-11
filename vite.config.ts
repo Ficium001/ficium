@@ -35,7 +35,7 @@ function nativeShell(env: Record<string, string>): Plugin {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${supabase} https://*.public.blob.vercel-storage.com`,
+    `img-src 'self' data: blob: ${supabase} https://media.ficium.net https://media-uat.ficium.net https://*.public.blob.vercel-storage.com`,
     `connect-src 'self' ${api} ${supabase} ${supabaseWs}`,
     "object-src 'none'",
     "base-uri 'self'",

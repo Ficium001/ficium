@@ -10,8 +10,6 @@ import { createHmac, createHash } from "crypto";
 import { Env } from "../_lib/env.js";
 const getEnv = (k: string) => (globalThis as any).process?.env?.[k] ?? "";
 
-const AWS_REGION    = "ap-south-1";
-const COLLECTION_ID = "ficium-kyc-faces";
 
 function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
@@ -28,15 +26,16 @@ async function awsPost(target: string, body: object): Promise<unknown> {
   const now       = new Date();
   const amzDate   = now.toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
   const dateStamp = amzDate.slice(0, 8);
-  const host      = `rekognition.${AWS_REGION}.amazonaws.com`;
+  const region    = Env.kycAwsRegion();
+  const host      = `rekognition.${region}.amazonaws.com`;
   const bodyStr   = JSON.stringify(body);
   const bodyHash  = hashHex(bodyStr);
   const ch        = `content-type:application/x-amz-json-1.1\nhost:${host}\nx-amz-date:${amzDate}\nx-amz-target:${target}\n`;
   const sh        = "content-type;host;x-amz-date;x-amz-target";
   const cr        = ["POST", "/", "", ch, sh, bodyHash].join("\n");
-  const cs        = `${dateStamp}/${AWS_REGION}/rekognition/aws4_request`;
+  const cs        = `${dateStamp}/${region}/rekognition/aws4_request`;
   const sts       = ["AWS4-HMAC-SHA256", amzDate, cs, hashHex(cr)].join("\n");
-  const sig       = hmac(getSigningKey(secretKey, dateStamp, AWS_REGION, "rekognition"), sts).toString("hex");
+  const sig       = hmac(getSigningKey(secretKey, dateStamp, region, "rekognition"), sts).toString("hex");
   const auth      = `AWS4-HMAC-SHA256 Credential=${accessKey}/${cs}, SignedHeaders=${sh}, Signature=${sig}`;
   const res = await fetch(`https://${host}/`, {
     method: "POST",
@@ -49,13 +48,14 @@ async function awsPost(target: string, body: object): Promise<unknown> {
 export async function setupHandler(req: any, res: any) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
+  // Fail closed: with KYC_SETUP_SECRET unset this endpoint used to accept anyone.
   const secret = getEnv("KYC_SETUP_SECRET");
-  if (secret && req.headers["x-setup-secret"] !== secret)
+  if (!secret || req.headers["x-setup-secret"] !== secret)
     return res.status(401).json({ error: "Unauthorized" });
 
   try {
-    await awsPost("RekognitionService.CreateCollection", { CollectionId: COLLECTION_ID });
-    return res.status(200).json({ ok: true, message: `Collection '${COLLECTION_ID}' created in ${AWS_REGION}` });
+    await awsPost("RekognitionService.CreateCollection", { CollectionId: Env.kycFaceCollectionId() });
+    return res.status(200).json({ ok: true, message: `Collection '${Env.kycFaceCollectionId()}' created in ${Env.kycAwsRegion()}` });
   } catch (err) {
     if (String(err).includes("ResourceAlreadyExistsException"))
       return res.status(200).json({ ok: true, message: "Collection already exists" });

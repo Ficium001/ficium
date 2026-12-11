@@ -47,7 +47,7 @@ LEDGER_START = "20261116120000"  # keep in step with scripts/check-migrations.mj
 
 # Ficium-owned schemas on the App DB. Supabase-managed schemas are left to Supabase; what we put
 # inside them is exported separately as platform_post.sql.
-SCHEMAS = ("admin", "fico", "finance", "integration", "public", "vault_extract")
+SCHEMAS = ("admin", "fico", "finance", "integration", "private", "public", "security", "vault_extract")
 
 PG_IMAGE = "postgres:17-alpine"
 DUMP_FLAGS = (
@@ -353,6 +353,16 @@ DO $a$ BEGIN
     $f$;
   END IF;
 END $a$;
+
+-- Same for auth.sessions (GoTrue creates it; login OTP binds a code to the session): a minimal
+-- stand-in only where missing.
+DO $se$ BEGIN
+  IF to_regclass('auth.sessions') IS NULL THEN
+    CREATE TABLE auth.sessions (
+      id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+      created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
+  END IF;
+END $se$;
 
 -- Same for storage: the storage service creates its tables, and the bare image has none. A
 -- minimal stand-in (the columns our buckets and policies use, Supabase's foldername()) only

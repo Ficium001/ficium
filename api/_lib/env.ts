@@ -18,6 +18,24 @@ function getEnv(key: string): string {
 
 const warnedLegacy = new Set<string>();
 
+/** The production App DB. Its service_role key bypasses every RLS policy on borrower data. */
+export const PRODUCTION_SUPABASE_REF = "wixfhjlsjkiwfvqewvmt";
+
+/**
+ * The service_role key, except in a Vercel preview pointed at the production database: preview
+ * deployments run unreviewed branch code, so they must never hold the key to live borrower data.
+ * Returns "" there (callers already treat a missing key as "not configured" and refuse the call).
+ * A preview pointed at a separate staging project keeps working.
+ */
+export function serviceKeyFor(vercelEnv: string, supabaseUrl: string, key: string): string {
+  if (!key) return "";
+  if (vercelEnv === "preview" && supabaseUrl.includes(`${PRODUCTION_SUPABASE_REF}.supabase.co`)) {
+    console.error("[env] refusing SUPABASE_SERVICE_ROLE_KEY: preview deployment pointed at the production DB");
+    return "";
+  }
+  return key;
+}
+
 /**
  * TEMPORARY read of a server secret still stored under a VITE_ name in Vercel. Vite inlines only
  * VITE_ variables that browser code references, and CI forbids any such reference in src/, so the
@@ -33,10 +51,55 @@ function legacyViteName(key: string): string {
   return v;
 }
 
+const DEFAULT_KYC_REGION = "ap-south-1";
+const DEFAULT_FACE_COLLECTION = "ficium-kyc-faces";
+
+/** An AWS region name, or the KYC default. A malformed value fails closed rather than calling a
+ *  region nobody chose. */
+function awsRegion(key: string): string {
+  const v = getEnv(key).trim();
+  if (!v) return DEFAULT_KYC_REGION;
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(v)) throw new Error(`${key} is not an AWS region: "${v}"`);
+  return v;
+}
+
+/** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
+/**
+ * Institution portal API base URL (public applications are forwarded there). Set per environment,
+ * never defaulted, so production can never send applications to UAT. https only, except Railway
+ * private networking (http://<service>.railway.internal[:port]), which is encrypted by Railway.
+ */
+function portalApiUrl(): string {
+  const v = getEnv("PORTAL_API_URL").trim().replace(/\/+$/, "");
+  if (!v) return "";
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new Error(`PORTAL_API_URL is not a URL: "${v}"`);
+  }
+  const internal = u.protocol === "http:" && u.hostname.endsWith(".railway.internal");
+  if ((u.protocol !== "https:" && !internal) || u.username || u.password || u.search || u.hash) {
+    throw new Error(`PORTAL_API_URL must be https (or http on *.railway.internal), with no credentials: "${v}"`);
+  }
+  return v;
+}
+
+function faceCollectionId(): string {
+  const v = getEnv("KYC_FACE_COLLECTION_ID").trim();
+  if (!v) return DEFAULT_FACE_COLLECTION;
+  if (!/^[a-zA-Z0-9_.-]{1,255}$/.test(v)) throw new Error(`KYC_FACE_COLLECTION_ID is invalid: "${v}"`);
+  return v;
+}
+
 export const Env = {
   anthropicApiKey:    () => getEnv("ANTHROPIC_API_KEY"),
   supabaseUrl:        () => getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
-  supabaseServiceKey: () => getEnv("SUPABASE_SERVICE_ROLE_KEY"),
+  supabaseServiceKey: () => serviceKeyFor(
+    getEnv("VERCEL_ENV"),
+    getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
+    getEnv("SUPABASE_SERVICE_ROLE_KEY"),
+  ),
   resendApiKey:       () => getEnv("RESEND_API_KEY"),
   // Sign-in OTP (api/_lib/otp). OTP_PEPPER: ≥32 random bytes; without it no code is sent.
   otpPepper:          () => getEnv("OTP_PEPPER"),
@@ -49,6 +112,12 @@ export const Env = {
   twilioWhatsappContentSid: () => getEnv("TWILIO_WHATSAPP_CONTENT_SID"),
   awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID")     || legacyViteName("VITE_AWS_ACCESS_KEY_ID"),
   awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY") || legacyViteName("VITE_AWS_SECRET_ACCESS_KEY"),
+  // KYC on AWS Rekognition, set per environment so UAT and production never share a face collection
+  // or a region by accident. Defaults are today's values (UAT). Face Liveness is offered in fewer
+  // regions than the rest of Rekognition (not Singapore), hence its own setting.
+  kycAwsRegion:        () => awsRegion("KYC_AWS_REGION"),
+  kycLivenessRegion:   () => awsRegion("KYC_LIVENESS_REGION"),
+  kycFaceCollectionId: () => faceCollectionId(),
   internalApiSecret:  () => getEnv("INTERNAL_API_SECRET"),
   appServiceSecret:   () => getEnv("APP_SERVICE_SECRET"),
   isProduction:       () => getEnv("NODE_ENV") === "production",
@@ -67,6 +136,7 @@ export const Env = {
   integrationDocumentsEnabled:  () => getEnv("INTEGRATION_DOCUMENTS_ENABLED") === "true",
   integrationDocumentsUrl:      () => getEnv("INTEGRATION_DOCUMENTS_URL"),
   cronSecret:               () => getEnv("CRON_SECRET"),
+  portalApiUrl:             () => portalApiUrl(),
   /**
    * Account closure: years regulated records are kept after an account is closed.
    * Closure is OFF unless this is a whole number of at least 7 (FIAMLA minimum).

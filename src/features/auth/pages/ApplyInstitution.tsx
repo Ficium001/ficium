@@ -3,19 +3,20 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, MailCheck } from "lucide-react";
-import { submitAccessRequest } from "@/shared/lib/accessRequests";
+import { listRegulators, submitAccessRequest, type Regulator } from "@/shared/lib/accessRequests";
 import { RegisterShell } from "@/shared/components/RegisterShell";
 import { Button, Field } from "@/shared/ui";
 import { isNativeApp, openExternal, publicUrl } from "@/shared/platform";
 
 // Applying creates no account. Ficium reviews the application; after a contract,
-// the institution's administrator receives an invitation to set a password.
+// both of the institution's administrators receive an invitation to set a password.
 const schema = z.object({
   institutionName: z.string().trim().min(2, "Institution name required").max(200),
   institutionType: z.enum(["commercial_bank","fintech","micro_credit","leasing","insurance","cooperative","other"], { message: "Select a type" }),
   country:         z.string().min(2, "Country required"),
   regNumber:       z.string().trim().max(100).optional().or(z.literal("")),
-  regulator:       z.string().trim().max(100).optional().or(z.literal("")),
+  // A code from the picklist (portal catalog.regulator); empty = not listed.
+  regulator:       z.string().regex(/^[A-Z]{2,10}$/, "Choose from the list").optional().or(z.literal("")),
   website:         z.string().trim().url("Enter a valid URL, starting with https://").optional().or(z.literal("")),
   contactName:     z.string().trim().min(2, "Your name is required").max(200),
   contactRole:     z.string().trim().max(100).optional().or(z.literal("")),
@@ -58,6 +59,12 @@ const inputCls = (err?: boolean) => [
 export default function ApplyInstitution() {
   const [sent, setSent] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [regulators, setRegulators] = useState<Regulator[] | null>(null); // null = loading
+  useEffect(() => {
+    let live = true;
+    void listRegulators().then(list => { if (live) setRegulators(list); });
+    return () => { live = false; };
+  }, []);
   // The application is a web form: from the native app it opens in the browser.
   useEffect(() => { if (isNativeApp()) void openExternal(publicUrl("/register/institution")); }, []);
   const form = useForm<Form>({ resolver: zodResolver(schema), mode: "onTouched", defaultValues: { country: "MUS" } });
@@ -70,7 +77,8 @@ export default function ApplyInstitution() {
       institution_name: d.institutionName, institution_type: d.institutionType, country: d.country,
       reg_number: opt(d.regNumber), regulator: opt(d.regulator), website: opt(d.website),
       contact_name: d.contactName, contact_email: d.contactEmail, contact_phone: opt(d.contactPhone),
-      contact_role: opt(d.contactRole), message: opt(d.message), company_fax: opt(d.companyFax),
+      contact_role: opt(d.contactRole),
+      message: opt(d.message), company_fax: opt(d.companyFax),
     });
     if (!r.ok) { setSubmitError(r.error); return; }
     setSent(d.contactEmail.trim());
@@ -80,11 +88,11 @@ export default function ApplyInstitution() {
     <RegisterShell back={{ label: "Back to account types", to: "/register" }}>
       <div className="text-center">
         <MailCheck className="w-12 h-12 text-ficium mx-auto mb-4" />
-        <h1 className="font-display text-3xl font-bold text-ink">Check your email</h1>
+        <h1 className="font-display text-3xl font-bold text-ink">Application sent</h1>
         <p className="text-muted text-[15px] mt-3 leading-relaxed">
-          If the details are valid, we have sent a link to <strong className="text-ink">{sent}</strong> to
-          confirm your application. It expires in 24 hours. Our team reviews confirmed applications and
-          will contact you.
+          Thank you. Your application is with the Ficium team, who will contact you
+          at <strong className="text-ink">{sent}</strong>. If it is accepted and a contract is signed, we set up
+          your administrators with you and each receives an invitation by email to set their password.
         </p>
       </div>
     </RegisterShell>
@@ -120,7 +128,11 @@ export default function ApplyInstitution() {
             <input id="regNumber" {...form.register("regNumber")} className={inputCls()} />
           </Field>
           <Field label="Regulator" htmlFor="regulator" optional error={e.regulator?.message}>
-            <input id="regulator" {...form.register("regulator")} className={inputCls()} placeholder="FSC / BOM" />
+            <select id="regulator" {...form.register("regulator")} className={inputCls(!!e.regulator)}
+                    disabled={regulators === null}>
+              <option value="">{regulators === null ? "Loading…" : "Not listed / not sure"}</option>
+              {(regulators ?? []).map(r => <option key={r.code} value={r.code}>{r.name} ({r.code})</option>)}
+            </select>
           </Field>
         </div>
         <Field label="Website" htmlFor="website" optional error={e.website?.message}>
@@ -158,7 +170,7 @@ export default function ApplyInstitution() {
         </Button>
         <p className="text-[12px] text-muted text-center">
           Applying does not create an account. If your institution is accepted and a contract is signed,
-          your administrator receives an invitation by email.
+          we set up your administrators with you and each receives an invitation by email.
         </p>
       </form>
     </RegisterShell>

@@ -5,18 +5,37 @@ on:
     - cron: "*/20 * * * *"
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      # The borrower API through Cloudflare. UAT's app host is behind Access, so the call carries a
+      # service token valid for /api/keepalive only (ficium-infra machine_access.tf). Production's
+      # /api/keepalive is public: there the two secrets stay unset. Override with the repo
+      # variable KEEPALIVE_URL.
+      URL: ${{ vars.KEEPALIVE_URL || 'https://app-uat.ficium.net/api/keepalive' }}
+      CF_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
     steps:
       - name: Ping keepalive
         run: |
           BODY=$(mktemp)
-          STATUS=$(curl -s -o "$BODY" -w "%{http_code}" https://ficium.vercel.app/api/keepalive)
+          AUTH=()
+          if [ -n "$CF_ID" ] && [ -n "$CF_SECRET" ]; then
+            AUTH=(-H "CF-Access-Client-Id: $CF_ID" -H "CF-Access-Client-Secret: $CF_SECRET")
+          fi
+          STATUS=$(curl -s --max-time 30 -o "$BODY" -w "%{http_code}" "${AUTH[@]}" "$URL")
           echo "Keepalive response: $STATUS"
+          if [ "$STATUS" = "401" ] || [ "$STATUS" = "403" ] || [ "$STATUS" = "302" ]; then
+            echo "::error::Cloudflare Access refused the keepalive ($STATUS). Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET from 'terraform output machine_tokens' (keepalive)."
+            exit 1
+          fi
           # The app found a merged database migration that was never applied: fail loudly.
           if grep -q '"SCHEMA_DRIFT"' "$BODY"; then
-            echo "::error::A merged database migration has not been applied to the App DB. The missing names are in the Vercel log (search: ALERT schema drift). Apply it; this check clears on the next run."
+            echo "::error::A merged database migration has not been applied to the App DB. The missing names are in the API log (search: ALERT schema drift). Apply it; this check clears on the next run."
             exit 1
           fi
           if [ "$STATUS" != "200" ]; then

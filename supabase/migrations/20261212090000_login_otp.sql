@@ -9,7 +9,7 @@
 --
 -- Enforcement (when security.otp_config.enforced is true)
 --   * A RESTRICTIVE policy on every RLS table in public/finance/fico/admin, for `authenticated`,
---     requires public.otp_session_verified(). Restrictive policies are ANDed with the existing
+--     requires private.otp_session_verified(). Restrictive policies are ANDed with the existing
 --     permissive ones, so no existing policy changes meaning. Reference data that anyone may read
 --     (market data, feature flags, release policy, message templates) is left out.
 --   * The same on storage.objects (vault and KYC documents).
@@ -83,7 +83,7 @@ ALTER TABLE security.otp_preference ENABLE ROW LEVEL SECURITY;
 
 /* ── The gate every policy uses ─────────────────────────────────────────────────────────── */
 
-CREATE FUNCTION public.otp_session_verified() RETURNS boolean
+CREATE FUNCTION private.otp_session_verified() RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
 AS $$
   SELECT NOT (SELECT enforced FROM security.otp_config WHERE id)
@@ -93,8 +93,8 @@ AS $$
               AND s.user_id    = auth.uid()
          );
 $$;
-REVOKE ALL ON FUNCTION public.otp_session_verified() FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.otp_session_verified() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION private.otp_session_verified() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.otp_session_verified() TO authenticated, service_role;
 
 /* ── Server-only functions (service_role) ───────────────────────────────────────────────── */
 
@@ -261,14 +261,14 @@ BEGIN
   LOOP
     EXECUTE format(
       'CREATE POLICY otp_required ON %I.%I AS RESTRICTIVE FOR ALL TO authenticated
-         USING ((SELECT public.otp_session_verified()))
-         WITH CHECK ((SELECT public.otp_session_verified()))', t.s, t.r);
+         USING ((SELECT private.otp_session_verified()))
+         WITH CHECK ((SELECT private.otp_session_verified()))', t.s, t.r);
   END LOOP;
 END $p$;
 
 CREATE POLICY otp_required ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated
-  USING ((SELECT public.otp_session_verified()))
-  WITH CHECK ((SELECT public.otp_session_verified()));
+  USING ((SELECT private.otp_session_verified()))
+  WITH CHECK ((SELECT private.otp_session_verified()));
 
 /* ── cancel_request: same body, plus the gate ───────────────────────────────────────────── */
 
@@ -285,7 +285,7 @@ BEGIN
   IF v_uid IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', 'not_signed_in');
   END IF;
-  IF NOT public.otp_session_verified() THEN
+  IF NOT private.otp_session_verified() THEN
     RETURN jsonb_build_object('ok', false, 'error', 'otp_required');
   END IF;
 
@@ -342,18 +342,18 @@ BEGIN
   PERFORM set_config('request.jwt.claims',
     '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"00000000-0000-0000-0000-000000000002"}', true);
   SET LOCAL ROLE authenticated;
-  IF NOT public.otp_session_verified() THEN RAISE EXCEPTION 'gate closed while enforcement is off'; END IF;
+  IF NOT private.otp_session_verified() THEN RAISE EXCEPTION 'gate closed while enforcement is off'; END IF;
   PERFORM count(*) FROM public.clients;
   RESET ROLE;
 
   -- Enforcement on: an unverified session is refused.
   UPDATE security.otp_config SET enforced = true;
   SET LOCAL ROLE authenticated;
-  IF public.otp_session_verified() THEN RAISE EXCEPTION 'gate open for an unverified session'; END IF;
+  IF private.otp_session_verified() THEN RAISE EXCEPTION 'gate open for an unverified session'; END IF;
   RESET ROLE;
   UPDATE security.otp_config SET enforced = false;
 END $c$;
 
-SELECT admin.migration_applied('20261126180000_login_otp');
+SELECT admin.migration_applied('20261212090000_login_otp');
 
 COMMIT;

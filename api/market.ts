@@ -50,6 +50,41 @@ Rules:
 
 Live market data is injected in the user message.`;
 
+// ── Summary cache ────────────────────────────────────────────────────────────
+// The summary depends only on the market snapshot, so every user looking at
+// the same numbers gets the same sentence. Cache it per snapshot for 15 min:
+// a hit is instant and costs no Claude call or AI quota. Keys are the
+// snapshot values themselves, so a client sending made-up numbers only ever
+// caches (and sees) a summary for those made-up numbers.
+
+const SUMMARY_TTL_MS   = 15 * 60 * 1000;
+const SUMMARY_MAX_KEYS = 50;
+const SUMMARY_FIELDS   = ["repoRate", "usdMur", "eurMur", "gbpMur", "semdex", "inflation",
+                          "usdChange", "semdexChange", "inflationChange"] as const;
+const summaryCache = new Map<string, { text: string; expiresAt: number }>();
+
+export function summaryKey(snap: Record<string, unknown>): string {
+  return SUMMARY_FIELDS.map((f) => String(snap[f] ?? "").slice(0, 32)).join("|");
+}
+
+export function getCachedSummary(key: string, now = Date.now()): string | null {
+  const hit = summaryCache.get(key);
+  if (!hit) return null;
+  if (now >= hit.expiresAt) { summaryCache.delete(key); return null; }
+  return hit.text;
+}
+
+export function setCachedSummary(key: string, text: string, now = Date.now()): void {
+  if (!text.trim()) return;
+  summaryCache.delete(key);
+  summaryCache.set(key, { text, expiresAt: now + SUMMARY_TTL_MS });
+  while (summaryCache.size > SUMMARY_MAX_KEYS) {
+    const oldest = summaryCache.keys().next().value;
+    if (oldest === undefined) break;
+    summaryCache.delete(oldest);
+  }
+}
+
 // ── Handler ──────────────────────────────────────────────────────────────────
 
 export default async function handler(req: any, res: any) {
@@ -66,6 +101,20 @@ export default async function handler(req: any, res: any) {
   const action = (req.query?.action as string) ?? "";
   if (action !== "summary" && action !== "ask") return R.error(res, "Unknown action", 400, "UNKNOWN_ACTION");
 
+  // Cached summary: answer before touching the AI quota.
+  let cacheKey: string | null = null;
+  if (action === "summary") {
+    if (!req.body?.repoRate) return R.error(res, "market snapshot required", 400, "MISSING_DATA");
+    cacheKey = summaryKey(req.body);
+    const cached = getCachedSummary(cacheKey);
+    if (cached) {
+      R.sseStart(res);
+      R.sseWrite(res, { text: cached });
+      R.sseDone(res);
+      return;
+    }
+  }
+
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
   const quota = await consumeAiQuota(user.id, "market");
   if (!quota.allowed) { const q = quotaRefusal(quota); return R.error(res, q.message, q.status, q.code); }
@@ -73,7 +122,6 @@ export default async function handler(req: any, res: any) {
   // ── Summary ────────────────────────────────────────────────────────────────
   if (action === "summary") {
     const snap = req.body;
-    if (!snap?.repoRate) return R.error(res, "market snapshot required", 400, "MISSING_DATA");
 
     const userPrompt = `Today's Mauritius market snapshot:
 - Repo rate: ${snap.repoRate}
@@ -93,10 +141,14 @@ Write the one-sentence summary now.`;
         system: SUMMARY_SYSTEM,
         messages: [{ role: "user", content: userPrompt }],
       });
+      let full = "";
       for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta")
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          full += event.delta.text;
           R.sseWrite(res, { text: event.delta.text });
+        }
       }
+      if (cacheKey) setCachedSummary(cacheKey, full);
       R.sseDone(res);
     } catch (e: unknown) {
       R.sseError(res, e instanceof Error ? e.message : "AI error");

@@ -13,7 +13,6 @@ import { createHmac, createHash } from "crypto";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 
-const AWS_REGION = "ap-south-1";
 
 function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
@@ -31,16 +30,17 @@ async function awsPost(service: string, target: string, body: object): Promise<u
   const now       = new Date();
   const amzDate   = now.toISOString().replace(/[:-]|\.\d{3}/g, "").slice(0, 15) + "Z";
   const dateStamp = amzDate.slice(0, 8);
-  const host      = `${service}.${AWS_REGION}.amazonaws.com`;
+  const region    = Env.kycLivenessRegion();
+  const host      = `${service}.${region}.amazonaws.com`;
   const bodyStr   = JSON.stringify(body);
   const bodyHash  = hashHex(bodyStr);
   const canonicalHeaders =
     `content-type:application/x-amz-json-1.1\nhost:${host}\nx-amz-date:${amzDate}\nx-amz-target:${target}\n`;
   const signedHeaders    = "content-type;host;x-amz-date;x-amz-target";
   const canonicalRequest = ["POST", "/", "", canonicalHeaders, signedHeaders, bodyHash].join("\n");
-  const credentialScope  = `${dateStamp}/${AWS_REGION}/${service}/aws4_request`;
+  const credentialScope  = `${dateStamp}/${region}/${service}/aws4_request`;
   const stringToSign     = ["AWS4-HMAC-SHA256", amzDate, credentialScope, hashHex(canonicalRequest)].join("\n");
-  const signature        = hmac(getSigningKey(secretKey, dateStamp, AWS_REGION, service), stringToSign).toString("hex");
+  const signature        = hmac(getSigningKey(secretKey, dateStamp, region, service), stringToSign).toString("hex");
   const authHeader       = `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   const res = await traffic.fetch("kyc.aws_out")(`https://${host}/`, {
     method: "POST",

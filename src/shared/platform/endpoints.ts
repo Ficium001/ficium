@@ -11,6 +11,7 @@
  * missing value fails at build time rather than as a blank screen on a phone.
  */
 import { isNativeApp } from "./runtime";
+import { config } from "./config";
 
 function origin(value: string | undefined): string | null {
   if (!value) return null;
@@ -18,7 +19,7 @@ function origin(value: string | undefined): string | null {
 }
 
 const API_BASE = origin(import.meta.env.VITE_API_BASE_URL as string | undefined);
-const PUBLIC_APP_URL = origin(import.meta.env.VITE_PUBLIC_APP_URL as string | undefined);
+const PUBLIC_APP_URL = origin(config.publicAppUrl);
 
 /** Absolute or relative URL for one of our serverless routes. `path` must start with /api/. */
 export function apiUrl(path: string): string {
@@ -45,8 +46,8 @@ export function trustedLinkOrigin(): string | null {
  * sign-in. The app's CSP already allows this origin.
  */
 export function releasePolicySource(): { url: string; apiKey: string } | null {
-  const base = origin(import.meta.env.VITE_SUPABASE_URL as string | undefined);
-  const apiKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+  const base = origin(config.supabaseUrl);
+  const apiKey = config.supabasePublishableKey;
   if (!base || !apiKey) return null;
   return { url: `${base}/rest/v1/app_release_policy?select=platform,min_version,store_url`, apiKey };
 }

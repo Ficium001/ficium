@@ -8,11 +8,11 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   globalIgnores(['dist']),
 
-  // ── Vercel serverless functions (api/) ────────────────────────────────────
+  // ── Borrower API: handlers (api/) and their Node server (server/) ────────
   // TypeScript files transpiled by Vercel — thin glue layers, not domain code.
   // any is acceptable; strict no-explicit-any is a src/ concern only.
   {
-    files: ['api/**/*.{ts,js}'],
+    files: ['api/**/*.{ts,js}', 'server/**/*.ts'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
