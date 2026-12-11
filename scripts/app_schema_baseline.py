@@ -136,6 +136,10 @@ _DROP_LINE = re.compile(
     r"^(\\restrict |\\unrestrict |-- Dumped from database version|-- Dumped by pg_dump version)"
 )
 _SUPABASE_DEFAULTS = re.compile(r"^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin ")
+# Functions moved into `private` by ALTER ... SET SCHEMA (#198) keep their owner: postgres on live,
+# supabase_admin in a database built here, which then shows an explicit grant to postgres. The
+# owner's own right is not a security difference; every other grant on them is still compared.
+_OWNER_ARTEFACT = re.compile(r"^GRANT ALL ON FUNCTION private\.[^ ]+\(.*\) TO postgres;$")
 _SECRETS = {
     "JWT": re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY"),
@@ -216,7 +220,7 @@ def _sections(lines: list[str]) -> list[list[str]]:
 def normalise(dump: str) -> str:
     kept = []
     for line in dump.splitlines():
-        if _DROP_LINE.match(line) or _SUPABASE_DEFAULTS.match(line):
+        if _DROP_LINE.match(line) or _SUPABASE_DEFAULTS.match(line) or _OWNER_ARTEFACT.match(line):
             continue
         if line == "CREATE SCHEMA public;":
             line = "CREATE SCHEMA IF NOT EXISTS public;"
