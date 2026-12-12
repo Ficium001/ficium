@@ -2,7 +2,7 @@
  * api/internal.ts
  * POST /api/internal
  *
- * Single entry point for all service-to-service (pg_net → Vercel) calls.
+ * Single entry point for all service-to-service (pg_net → borrower API) calls.
  * Routes by the `action` field in the request body.
  *
  * This consolidation keeps us within Vercel Hobby's 12-function limit.

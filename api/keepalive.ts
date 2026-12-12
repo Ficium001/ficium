@@ -5,7 +5,7 @@ import { readDrift } from "./_lib/schema-drift.js";
 export const config = { runtime: "nodejs" };
 
 /**
- * Lightweight DB keepalive — called by Vercel Cron every 5 minutes.
+ * Lightweight DB keepalive, called by the GitHub Actions keepalive workflow every 20 minutes.
  * Prevents Supabase free-plan auto-pause which causes 2-3 min cold starts on login.
  * Uses raw fetch against Supabase REST — no SDK import needed.
  *
