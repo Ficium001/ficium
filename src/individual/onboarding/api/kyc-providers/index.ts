@@ -14,4 +14,4 @@ import { inhouseProvider }      from "./inhouse";
 import type { KycProvider } from "./types";
 
 export const activeProvider: KycProvider = inhouseProvider;
-export type { KycProvider, KycVerifyInput, KycVerifyResult } from "./types";
+export type { KycProvider,   } from "./types";

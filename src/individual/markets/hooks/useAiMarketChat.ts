@@ -6,7 +6,7 @@ import { streamClaude }                  from "@/shared/lib/claude";
 // Each message streams token-by-token from /api/market-ask.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface ChatMessage {
+interface ChatMessage {
   id:      string;
   role:    "user" | "assistant";
   content: string;

@@ -9,7 +9,7 @@ import type { ElementType } from 'react'
 /** Accent tones map to the design-token palette in MoveCard / AskRail. */
 export type Tone = 'blue' | 'violet' | 'warn' | 'good'
 
-export type MessageRole = 'ai' | 'user'
+type MessageRole = 'ai' | 'user'
 
 /**
  * A proactive "move" Fia surfaces in the briefing — a recommendation

@@ -58,7 +58,7 @@ export interface Ticker extends TickerConfig {
 // FX — best rate across banks
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface FxBankRate {
+interface FxBankRate {
   bank: string;
   buyRate: number;
   sellRate: number;

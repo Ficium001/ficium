@@ -11,7 +11,7 @@ export const LEGAL_DRAFT = true;
 
 export const CONTACT_EMAIL = "kishan.jeebun@ficium.net";
 
-export type LegalSection = { heading: string; body: string[] };
+type LegalSection = { heading: string; body: string[] };
 export type LegalDoc = { title: string; version: string; effective: string; intro: string; sections: LegalSection[] };
 
 export const TERMS: LegalDoc = {

@@ -5,7 +5,7 @@ export type TrackerStageStatus =
   | "completed"
   | "skipped";
 
-export type PipelineStatus = "active" | "completed" | "withdrawn" | "declined";
+type PipelineStatus = "active" | "completed" | "withdrawn" | "declined";
 
 export interface TrackerStage {
   id:           string;
@@ -18,7 +18,7 @@ export interface TrackerStage {
   sla_due_at:   string | null;
 }
 
-export interface LoanTracker {
+interface LoanTracker {
   pipeline_id:      string;
   status:           PipelineStatus;
   institution_name: string;

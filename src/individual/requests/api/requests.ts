@@ -80,7 +80,7 @@ export type BidBenefit = {
   value_unit?:   "rate_pa" | "fee_fraction" | "amount" | null;
 };
 
-export type BidAllocationLine = {
+type BidAllocationLine = {
   productType:   string;
   productLabel:  string;
   amountOffered: number;
@@ -241,7 +241,7 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
 
 export type AllocationMode = "client_specified" | "institution_decides";
 
-export type AllocationLine = {
+type AllocationLine = {
   productType: ProductType;
   amount: number | null; // null = "institution decides this line"
 };

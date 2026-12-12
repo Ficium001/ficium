@@ -17,18 +17,18 @@ import type { DossierInput as DossierFormValues } from "@/individual/onboarding/
 // is ignored, so a client cannot set their own risk tier.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type EmploymentStatus =
+type EmploymentStatus =
   | "employed" | "self_employed" | "business_owner" | "freelance"
   | "retired" | "student" | "unemployed";
 
-export type LoanType =
+type LoanType =
   | "personal" | "mortgage" | "vehicle" | "business" | "credit_card" | "other";
 
-export type SourceOfWealth =
+type SourceOfWealth =
   | "salary" | "business" | "investments" | "inheritance"
   | "property" | "savings" | "other";
 
-export type EmploymentDetails = {
+type EmploymentDetails = {
   employerName?: string; industry?: string; jobTitle?: string;
   yearsOfEmployment?: number; employmentType?: "permanent" | "contract" | "temporary";
   workEmail?: string; employerAddress?: string; businessName?: string;
@@ -41,17 +41,17 @@ export type EmploymentDetails = {
   monthlyAllowance?: number; partTimeEmployment?: boolean;
 };
 
-export type AssetDetails = {
+type AssetDetails = {
   savings: number; investments: number; propertyValue: number;
   vehicleValue: number; businessAssets: number; otherAssets: number;
 };
 
-export type LoanEntry = {
+type LoanEntry = {
   loanType: LoanType; outstandingAmount: number; monthlyRepayment: number;
   bankName: string; remainingMonths?: number;
 };
 
-export type ComplianceDetails = {
+type ComplianceDetails = {
   sourceOfWealth?: SourceOfWealth; sourceOfWealthOther?: string; isPep: boolean;
   pepDetails?: string; taxResidency: string; missedRepayments: boolean;
   blacklisted: boolean; bankruptcy: boolean; legalDisputes: boolean;

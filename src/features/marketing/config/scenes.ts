@@ -1,4 +1,4 @@
-export type Offer = { bank: string; product: string; rate: string; badge: string; color: string };
+type Offer = { bank: string; product: string; rate: string; badge: string; color: string };
 export type Scene = { label: string; product: string; amount: string; term: string; bidsLabel: string; offers: Offer[] };
 
 // Illustrative only: invented providers and rates for the splash animation.

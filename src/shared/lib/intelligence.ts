@@ -5,9 +5,9 @@
 // =============================================================
 import { apiFetch } from "./apiClient";
 import { useState, useEffect, useRef } from "react";
-import type { FiciumIntelligence, MarketRate, RequestPattern, AcceptanceIntel, MarketCompetitiveness } from "@/shared/lib/intelligence-types";
+import type { FiciumIntelligence } from "@/shared/lib/intelligence-types";
 
-export type { FiciumIntelligence, MarketRate, RequestPattern, AcceptanceIntel, MarketCompetitiveness };
+export type { FiciumIntelligence };
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
 

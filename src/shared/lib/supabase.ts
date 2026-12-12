@@ -42,8 +42,6 @@ export const supabase: AnyClient = createClient(url, key, {
   },
 });
 
-export type SchemaName = "public" | "institution" | "admin";
-
 /**
  * Locally-cached equivalent of `supabase.auth.getUser()`.
  *

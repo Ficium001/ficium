@@ -99,22 +99,6 @@ export async function respondToInvitation(
   }
 }
 
-/* ---------- Revoke ---------- */
-
-export async function revokeInvitation(invitationId: string): Promise<ApiResult<{ status: string }>> {
-  try {
-    const r = await authedFetch("?action=invitation-revoke", {
-      method: "POST",
-      body: JSON.stringify({ invitationId }),
-    });
-    const json = await r.json();
-    if (!r.ok || !json.ok) return { ok: false, error: json.error ?? `HTTP ${r.status}` };
-    return { ok: true, data: json.data };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
-
 /* ---------- Fetch my couple ---------- */
 
 export async function getCouple(): Promise<ApiResult<CoupleData>> {

@@ -7,7 +7,6 @@ import {
   acceptBid,
   cancelRequest,
   type Bid,
-  type Phase2Reveal,
 } from "@/individual/requests/api/requests";
 
 // ── Query keys ────────────────────────────────────────────────────────────────
@@ -91,4 +90,4 @@ export function useCancelRequest(requestId: string) {
   });
 }
 
-export type { Bid, Phase2Reveal };
+export type { Bid,  };
