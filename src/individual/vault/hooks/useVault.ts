@@ -18,7 +18,7 @@ import {
 } from "../api/vault";
 
 // ── Types re-exported for pages ──────────────────────────────────────────────
-export type { VaultDocument, VaultProperty, VaultDocType, ExtractStatus };
+export type { VaultDocument, VaultProperty, VaultDocType,  };
 
 // ── Upload state ─────────────────────────────────────────────────────────────
 export type UploadState =

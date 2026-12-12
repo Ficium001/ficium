@@ -20,7 +20,7 @@
 import { getAppInfo } from "./appInfo";
 import { releasePolicySource } from "./endpoints";
 
-export interface PlatformReleasePolicy {
+interface PlatformReleasePolicy {
   /** Lowest app version allowed to run, e.g. "1.2.0". */
   minVersion: string;
   /** Store page to send the user to. Empty until the listing exists. */

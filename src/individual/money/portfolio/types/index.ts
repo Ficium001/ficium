@@ -1,10 +1,10 @@
 // src/individual/money/portfolio/types/index.ts
 
 /** Lifecycle of an accepted facility, mirrors marketplace.loan_pipeline.status. */
-export type FacilityStatus = "active" | "completed" | "withdrawn" | "declined";
+type FacilityStatus = "active" | "completed" | "withdrawn" | "declined";
 
 /** Stage progress state, mirrors marketplace.pipeline_stage_instance.status. */
-export type StageStatus =
+type StageStatus =
   | "pending"
   | "active"
   | "awaiting_approval"

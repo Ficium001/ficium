@@ -1,15 +1,15 @@
 import { supabase } from "@/shared/lib/supabase";
 
-export type ProfileCompletion = {
+type ProfileCompletion = {
   accountCreated: boolean; kycVerified: boolean; proofOfAddressDone: boolean;
   financialProfileDone: boolean; sourceOfWealthDone: boolean; percent: number;
 };
 
-export type ProfileScores = {
+type ProfileScores = {
   healthScore: number | null; riskScore: number | null; affordabilityScore: number | null;
 };
 
-export type ProfileCore = {
+type ProfileCore = {
   userId: string; email: string; fullName: string | null; firstName: string | null;
   kycStatus: "pending" | "verified" | "rejected"; employmentStatus: string | null;
   monthlyIncome: number | null; totalNetWorth: number | null;

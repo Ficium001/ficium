@@ -1,9 +1,6 @@
 import { apiFetch } from "@/shared/lib/apiClient";
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
-export type SendResult =
-  | { ok: true; reply: string; usage: { input_tokens: number; output_tokens: number } }
-  | { ok: false; error: string };
 
 /**
  * Profile-aware send: passes `userId` so the serverless function can load

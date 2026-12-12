@@ -4,8 +4,6 @@ import { apiFetch } from "./apiClient";
    Handles streaming SSE from /api/* endpoints
 ───────────────────────────────────────────────────────────── */
 
-export type ClaudeMessage = { role: "user" | "assistant"; content: string };
-
 export type StreamCallbacks = {
   onToken: (token: string) => void;
   onDone:  (fullText: string) => void;

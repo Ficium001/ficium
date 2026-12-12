@@ -12,7 +12,7 @@
 // browser never calls that API cross-origin, so it needs no CORS exception for this site.
 const APPLY = '/api/institution-apply'
 
-export type InstitutionType =
+type InstitutionType =
   | 'commercial_bank' | 'fintech' | 'micro_credit' | 'leasing' | 'insurance' | 'cooperative' | 'other'
 
 export interface AccessRequestInput {

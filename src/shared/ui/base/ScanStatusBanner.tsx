@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 
-export type ScanState = "idle" | "scanning" | "done" | "error";
+type ScanState = "idle" | "scanning" | "done" | "error";
 
 type Props = {
   state: ScanState;

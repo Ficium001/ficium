@@ -4,10 +4,10 @@ import { supabase, getCachedUser } from "./supabase";
    TYPES
    ============================================================ */
 
-export type AuditEventType =
+type AuditEventType =
   | "auth" | "user" | "financial" | "document" | "admin" | "security" | "api";
 
-export type AuditEventName =
+type AuditEventName =
   | "login" | "logout" | "login_failed" | "password_reset_requested"
   | "password_reset_completed" | "session_revoked" | "user_created"
   | "user_updated" | "role_changed" | "account_disabled" | "kyc_submitted"
@@ -19,10 +19,10 @@ export type AuditEventName =
   | "suspicious_login" | "brute_force_detected"
   | "permission_escalation_attempt" | "invalid_token";
 
-export type RiskLevel = "low" | "medium" | "high" | "critical";
-export type AuditStatus = "success" | "failed" | "blocked";
+type RiskLevel = "low" | "medium" | "high" | "critical";
+type AuditStatus = "success" | "failed" | "blocked";
 
-export type AuditEvent = {
+type AuditEvent = {
   eventType: AuditEventType;
   eventName: AuditEventName;
   entityType?: string;

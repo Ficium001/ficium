@@ -6,7 +6,7 @@ import { PRIVACY, TERMS } from "../../features/legal/content";
    TYPES
    ============================================================ */
 
-export type AuthError = {
+type AuthError = {
   code:
     | "email_already_registered"
     | "weak_password"
@@ -68,52 +68,6 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
           terms_version: TERMS.version,
           privacy_version: PRIVACY.version,
           terms_accepted_at: new Date().toISOString(),
-        },
-      },
-    })
-  );
-
-  if (error) return { ok: false, error: mapAuthError(error) };
-  if (!data.user) return { ok: false, error: { code: "unknown", message: "Sign up did not return a user." } };
-
-  await audit.login();
-  return { ok: true, userId: data.user.id, needsEmailConfirmation: !data.session };
-}
-
-/* ============================================================
-   BUSINESS SIGN UP
-   ============================================================ */
-
-export type SignUpBusinessInput = {
-  email: string;
-  password: string;
-  firstName: string;
-  lastName: string;
-  companyName: string;
-  companyRegistration?: string;
-  phone?: string;
-  country: string;
-};
-
-export async function signUpBusiness(input: SignUpBusinessInput): Promise<SignUpResult> {
-  const { email, password, firstName, lastName, companyName, companyRegistration, phone, country } = input;
-  const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
-
-  const { data, error } = await withNetworkRetry(() =>
-    supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          full_name: fullName,
-          first_name: firstName,
-          last_name: lastName,
-          phone: phone || "",
-          role: "client",
-          user_type: "business",
-          company_name: companyName,
-          company_registration: companyRegistration || "",
-          country,
         },
       },
     })
