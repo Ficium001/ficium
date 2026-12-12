@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
  * app (see capacitor.config.ts). It differs from the web build in two ways:
  *  1. Required config is checked at build time, so a misconfigured app can
  *     never be produced (the web build serves same-origin and needs none).
- *  2. A Content-Security-Policy <meta> is injected. On the web Vercel sends
- *     CSP as a header (vercel.json); inside the app nothing does, so without
+ *  2. A Content-Security-Policy <meta> is injected. On the web Cloudflare sends
+ *     CSP as a header (public/_headers); inside the app nothing does, so without
  *     this the WebView would run with no CSP at all.
  */
 const NATIVE_REQUIRED = ["VITE_API_BASE_URL", "VITE_PUBLIC_APP_URL", "VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"];
@@ -28,14 +28,14 @@ function nativeShell(env: Record<string, string>): Plugin {
   const supabase = httpsOrigin("VITE_SUPABASE_URL", env.VITE_SUPABASE_URL);
   const supabaseWs = supabase.replace(/^https:/, "wss:");
 
-  // Mirrors the web CSP in vercel.json; connect-src adds the API origin
+  // Mirrors the web CSP in public/_headers; connect-src adds the API origin
   // because the app shell is not same-origin with it.
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${supabase} https://media.ficium.net https://media-uat.ficium.net https://*.public.blob.vercel-storage.com`,
+    `img-src 'self' data: blob: ${supabase} https://media.ficium.net https://media-uat.ficium.net`,
     `connect-src 'self' ${api} ${supabase} ${supabaseWs}`,
     "object-src 'none'",
     "base-uri 'self'",

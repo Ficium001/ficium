@@ -7,11 +7,11 @@ import { config } from "@/shared/platform/config";
  * Institution registration, login, and onboarding all live in ficium-portal
  * now — the consumer app only points the way.
  *
- * Set VITE_PORTAL_URL in the environment, e.g.
- *   VITE_PORTAL_URL=https://ficium-portal.vercel.app
+ * The portal address comes from the runtime config (VITE_PORTAL_URL, required at deploy:
+ * https://portal-uat.ficium.net on UAT, https://portal.ficium.net in production).
  */
 export default function PortalRedirect({ to = "" }: { to?: string }) {
-  const base = config.portalUrl ?? "https://ficium-portal.vercel.app";
+  const base = config.portalUrl ?? "https://portal.ficium.net";
 
   useEffect(() => {
     void openExternal(`${base}${to}`, { replace: true });

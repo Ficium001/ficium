@@ -54,8 +54,8 @@ export function filterOffers(offers: Offer[], f: OfferFilter, now: number = Date
  * Only images served from the approved host render. Anything else falls back
  * to the placeholder: defence in depth on top of the CSP img-src allowlist.
  */
-// R2 media host (offers/ only); the Vercel Blob host only until its last image is re-uploaded.
-const IMAGE_HOST = /^https:\/\/(media(-[a-z]+)?\.ficium\.net\/offers\/|[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/)/i;
+// Offer images only from Ficium's own R2 media host, offers/ path.
+const IMAGE_HOST = /^https:\/\/media(-[a-z]+)?\.ficium\.net\/offers\//i;
 export function safeImageUrl(url: string | null): string | null {
   return url && IMAGE_HOST.test(url) ? url : null;
 }
