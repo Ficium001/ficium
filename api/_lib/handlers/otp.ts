@@ -20,7 +20,7 @@ import {
 } from "../otp/codes.js";
 import { channelConfigured, sendCode } from "../otp/senders.js";
 
-type Status = { enforced: boolean; verified: boolean; preferred: OtpChannel | null; ttl_s: number; cooldown_s: number };
+type Status = { enforced: boolean; verified: boolean; ttl_s: number; cooldown_s: number };
 
 type Ctx = { userId: string; sessionId: string; email: string | null; phone: string | null };
 
@@ -62,7 +62,7 @@ export async function handleOtp(req: any, res: any): Promise<void> {
   if (req.method === "GET") {
     const s = await status(ctx);
     return Response.ok(res, {
-      enforced: s.enforced, verified: s.verified, preferred: s.preferred,
+      enforced: s.enforced, verified: s.verified,
       codeLength: 6, channels: channelList(ctx),
     });
   }

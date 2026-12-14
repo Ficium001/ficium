@@ -16,7 +16,6 @@ export interface OtpChannelOption {
 export interface OtpStatus {
   enforced: boolean;
   verified: boolean;
-  preferred: OtpChannel | null;
   codeLength: number;
   channels: OtpChannelOption[];
 }

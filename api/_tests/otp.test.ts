@@ -77,7 +77,7 @@ describe("otp codes", () => {
 
 describe("/api/account?op=otp", () => {
   it("lists channels from the account, not the request", async () => {
-    rpc.mockResolvedValue({ data: { enforced: true, verified: false, preferred: null } });
+    rpc.mockResolvedValue({ data: { enforced: true, verified: false } });
     const r = res();
     await handler(req("GET"), r);
     expect(r.statusCode).toBe(200);

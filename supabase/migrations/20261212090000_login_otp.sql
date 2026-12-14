@@ -69,16 +69,9 @@ CREATE TABLE security.otp_session (
 );
 CREATE INDEX otp_session_user_idx ON security.otp_session (user_id);
 
-CREATE TABLE security.otp_preference (
-  user_id     uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  channel     text        NOT NULL CHECK (channel IN ('email','sms','whatsapp')),
-  updated_at  timestamptz NOT NULL DEFAULT now()
-);
-
 ALTER TABLE security.otp_config     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE security.otp_challenge  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE security.otp_session    ENABLE ROW LEVEL SECURITY;
-ALTER TABLE security.otp_preference ENABLE ROW LEVEL SECURITY;
 -- No policies and no grants: only the SECURITY DEFINER functions below touch these tables.
 
 /* ── The gate every policy uses ─────────────────────────────────────────────────────────── */
@@ -106,7 +99,6 @@ AS $$
     'enforced',  c.enforced,
     'verified',  EXISTS (SELECT 1 FROM security.otp_session s
                           WHERE s.session_id = p_session AND s.user_id = p_user),
-    'preferred', (SELECT channel FROM security.otp_preference WHERE user_id = p_user),
     'ttl_s',     c.code_ttl_s,
     'cooldown_s', c.resend_cooldown_s
   )
@@ -215,9 +207,6 @@ BEGIN
   INSERT INTO security.otp_session (session_id, user_id, channel)
   VALUES (p_session, p_user, ch.channel)
   ON CONFLICT (session_id) DO UPDATE SET channel = EXCLUDED.channel, verified_at = now();
-
-  INSERT INTO security.otp_preference (user_id, channel) VALUES (p_user, ch.channel)
-  ON CONFLICT (user_id) DO UPDATE SET channel = EXCLUDED.channel, updated_at = now();
 
   INSERT INTO public.audit_events (
     client_id, actor_id, actor_type, action_category, event_label,

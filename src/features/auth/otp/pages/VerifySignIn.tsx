@@ -34,25 +34,16 @@ export default function VerifySignIn() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
-  const autoSent = useRef(false);
   const codeRef = useRef<HTMLInputElement>(null);
 
   const available = status?.channels.filter((c) => c.available) ?? [];
 
-  // Default to the channel used last time, else the first one that works.
+  // No remembered channel: every sign-in asks where to send the code (KJ, 14 Dec).
+  // With a single working option it is selected, but still sent only on tap.
   useEffect(() => {
     if (!status || channel) return;
-    const pref = status.channels.find((c) => c.channel === status.preferred && c.available);
-    setChannel(pref?.channel ?? available[0]?.channel ?? null);
+    if (available.length === 1) setChannel(available[0].channel);
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Returning users get their usual channel straight away.
-  useEffect(() => {
-    if (autoSent.current || !status?.preferred || !status.enforced || status.verified) return;
-    if (!status.channels.some((c) => c.channel === status.preferred && c.available)) return;
-    autoSent.current = true;
-    void send(status.preferred);
-  }, [status]);  
 
   useEffect(() => {
     if (resendIn <= 0) return;
