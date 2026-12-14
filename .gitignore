@@ -26,3 +26,4 @@ dist-ssr
 .env.*.local
 # Borrower API bundle (server/)
 dist-server/
+__pycache__/

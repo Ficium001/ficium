@@ -27,4 +27,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261203140000_ci_readonly_platform_reads",
   "20261211100000_rls_helpers_private_schema",
   "20261211101000_pg_net_out_of_public",
+  "20261212090000_login_otp",
 ];
