@@ -25,10 +25,10 @@ src/ (React SPA)  ──vite build --mode native──►  dist/  ──cap sync
 
 | Concern | Web | App |
 |---|---|---|
-| Origin | `https://ficium.vercel.app` | `capacitor://localhost` (iOS), `https://localhost` (Android) |
+| Origin | `https://app.ficium.net` | `capacitor://localhost` (iOS), `https://localhost` (Android) |
 | `/api` calls | same-origin, relative | absolute to `VITE_API_BASE_URL`, CORS allowlisted |
 | Session storage | localStorage (Supabase default) | iOS Keychain / Android Keystore |
-| CSP | `vercel.json` header | `<meta>` injected by the native build |
+| CSP | `public/_headers` (Cloudflare) | `<meta>` injected by the native build |
 | Auth email links | `detectSessionInUrl` | OS opens the app → `deepLinks.ts` exchanges tokens |
 
 ## Security controls

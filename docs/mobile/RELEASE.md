@@ -130,12 +130,14 @@ serves these two files. Add them under `public/.well-known/`:
                   "sha256_cert_fingerprints": ["<PLAY APP SIGNING SHA-256>"] } } ]
   ```
 
-`vercel.json` already serves the Apple file as JSON.
+`public/_headers` already serves the Apple file as JSON. The files must be
+reachable on `https://app.ficium.net/.well-known/` (the production Worker).
 
 ### 7. Server settings the stores depend on
 
 - **Account deletion must be on.** Both stores require it. Set
-  `ACCOUNT_CLOSURE_RETENTION_YEARS` (7 or more) in the production environment;
+  `ACCOUNT_CLOSURE_RETENTION_YEARS` (7 or more) in the Doppler `prd` config, and apply
+  `20261107120000_account_closure.sql` to the production App DB;
   until then the app tells users closure "isn't available yet", which fails
   review.
 - **The legal pages must be final.** `LEGAL_DRAFT` in

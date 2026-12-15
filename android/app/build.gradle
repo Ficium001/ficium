@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId "net.ficium.app"
         // Universal-link domain; must equal the host of VITE_PUBLIC_APP_URL in .env.native.
-        manifestPlaceholders = [appLinkHost: "ficium.vercel.app"]
+        manifestPlaceholders = [appLinkHost: "app.ficium.net"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
