@@ -43,6 +43,22 @@ describe("acceptViaContract", () => {
     expect(completed).toEqual([[PREP.consent_ref, "accepted", RESPONSE.institution.institution_id]]);
   });
 
+  it("names the institution on the stored bid after acceptance, and a failure there never undoes it", async () => {
+    const revealInstitution = vi.fn(async () => { throw new Error("db down"); });
+    const { d, completed } = deps({ revealInstitution });
+    const out = await run(d);
+    expect(out.status).toBe(200);
+    expect(revealInstitution).toHaveBeenCalledWith(RESPONSE.bid_id, "MCB", null);
+    expect(completed).toEqual([[PREP.consent_ref, "accepted", RESPONSE.institution.institution_id]]);
+  });
+
+  it("does not name anyone when the portal refused", async () => {
+    const revealInstitution = vi.fn(async () => undefined);
+    const { d } = deps({ revealInstitution, fetchFn: vi.fn(async () => new Response("no", { status: 409 })) as unknown as typeof fetch });
+    await run(d);
+    expect(revealInstitution).not.toHaveBeenCalled();
+  });
+
   it("gives the browser exactly the legacy shape", async () => {
     const out = await run(deps().d);
     expect(out.reveal).toEqual({

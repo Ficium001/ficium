@@ -5,7 +5,7 @@ import {
   getRequestBids,
   getBidsForRequests,
   acceptBid,
-  cancelRequest,
+  cancelRequest, setNamedBidderConsent,
   type Bid,
 } from "@/individual/requests/api/requests";
 
@@ -85,6 +85,18 @@ export function useCancelRequest(requestId: string) {
     onSuccess: (res) => {
       if (!res.ok) return;
       queryClient.invalidateQueries({ queryKey: RequestQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: RequestQueryKeys.detail(requestId) });
+    },
+  });
+}
+
+export function useNamedBidderConsent(requestId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (consent: boolean) => setNamedBidderConsent(requestId, consent),
+    networkMode: "always",
+    onSuccess: (res) => {
+      if (!res.ok) return;
       queryClient.invalidateQueries({ queryKey: RequestQueryKeys.detail(requestId) });
     },
   });

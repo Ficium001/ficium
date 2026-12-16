@@ -17,6 +17,7 @@ import { createInvitation } from "@/individual/couple/api/couple";
 import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav } from "../../../shared/ui";
+import NamedBidderConsent from "../components/NamedBidderConsent";
 
 /* ─── Product catalogue ─────────────────────────────────── */
 type Product = {
@@ -446,6 +447,7 @@ export default function NewRequest() {
   const [partnerEmail, setPartnerEmail] = useState("");
   const [inviteNote,   setInviteNote]   = useState<string | null>(null);
   const [deadlineDays, setDeadlineDays] = useState(14);
+  const [namedConsent, setNamedConsent] = useState(false);
 
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
@@ -514,6 +516,7 @@ export default function NewRequest() {
         productType: t,
         amount: allocationMode === "client_specified" ? (lineAmounts[t] ?? null) : null,
       })),
+      namedBidderConsent: namedConsent,
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
     setSubmitted(true);
@@ -619,6 +622,7 @@ export default function NewRequest() {
       productAnswers:      Object.fromEntries(
         Object.entries(answers).filter(([k, v]) => v && !k.startsWith("__"))
       ),
+      namedBidderConsent:  namedConsent,
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
 
@@ -1030,6 +1034,8 @@ export default function NewRequest() {
                 onChange={e => setMultiTermMonths(Number(e.target.value))} className="w-full" />
             </div>
 
+            <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
+
             {error && (
               <div className="flex items-center gap-2 text-red-600 text-[13px] mb-4">
                 <AlertCircle size={15} /> {error}
@@ -1123,6 +1129,8 @@ export default function NewRequest() {
                 )}
               </div>
 
+              <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
+
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden bg-white px-4 py-3.5">
                 <div className="flex items-center gap-3 mb-3">
                   <div className="w-9 h-9 rounded-lg bg-ficium/10 grid place-items-center shrink-0">
@@ -1155,7 +1163,9 @@ export default function NewRequest() {
               <div className="mx-6 mb-5 flex items-start gap-2.5 bg-ficium/4 border border-ficium/12 rounded-xl px-4 py-3">
                 <Lock size={13} className="text-ficium shrink-0 mt-0.5" />
                 <p className="text-[12px] text-ink/70 leading-relaxed">
-                  Your identity stays private. Providers see only your request details and respond anonymously.
+                  {namedConsent
+                    ? "Providers that bid anonymously see only your request details. Those that show their name get your details once they bid."
+                    : "Your identity stays private. Providers see only your request details until you accept an offer."}
                 </p>
               </div>
 
