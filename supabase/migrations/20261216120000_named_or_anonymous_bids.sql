@@ -1,7 +1,7 @@
 -- Named or anonymous bids (contract 1.11.0), borrower side.
 --
 -- Ficium decides, per bank, whether it bids with its name or anonymously (portal admin site,
--- portal-api db/106). The rule is reciprocal:
+-- portal-api db/107). The rule is reciprocal:
 --   anonymous bid  the borrower sees "Anonymous institution" (no logo) until they accept; the bank
 --                  sees an anonymous borrower. The real name arrives with the acceptance answer.
 --   named bid      the borrower sees the bank's name. If the borrower agreed (requests.named_bidder_consent),
