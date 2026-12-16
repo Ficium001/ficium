@@ -20,6 +20,8 @@ export type ReleaseOutcome = "accepted" | "refused" | "failed";
 export interface AcceptanceDeps {
   prepare(clientId: string, requestId: string, bidId: string): Promise<Prepared>;
   complete(consentRef: string, outcome: ReleaseOutcome, institutionId: string | null): Promise<void>;
+  /** Contract 1.11.0: an anonymous bid's stored name and logo become the real ones once accepted. Best effort. */
+  revealInstitution?(bidId: string, name: string, logoUrl: string | null): Promise<void>;
   fetchFn: typeof fetch;
   url: string;
   signingKey: string;
@@ -111,5 +113,10 @@ export async function acceptViaContract(
     return { status: 502, error: `portal answer outside the contract: ${msg(e)}` };
   }
   await deps.complete(prep.consent_ref, "accepted", out.institution.institution_id);
+  try {
+    await deps.revealInstitution?.(bidId, out.institution.name, out.institution.logo_url ?? null);
+  } catch (e) {
+    console.error("[acceptance] could not name the institution on an anonymous bid:", msg(e));
+  }
   return { status: 200, reveal: toLegacyReveal(out) };
 }

@@ -49,6 +49,8 @@ export type CreateRequestInput = {
   // for the anonymized brief; this preserves the same data as structured
   // key/value pairs so downstream consumers don't have to re-parse text.
   productAnswers?: Record<string, string>;
+  /** Contract 1.11.0: share my identity with banks that bid with their name. Default no. */
+  namedBidderConsent?: boolean;
 };
 
 export type CreateRequestResult =
@@ -67,6 +69,7 @@ export type RequestDetail = {
   status: RequestStatus;
   createdAt: string;
   allocations: AllocationLine[] | null; // present only for mixed_portfolio requests
+  namedBidderConsent: boolean;
 };
 
 export type BidBenefit = {
@@ -107,6 +110,10 @@ export type Bid = {
   // Present only when the institution proposed a per-product split on a
   // mixed_portfolio request - empty for ordinary single-product bids.
   allocations: BidAllocationLine[];
+  /** anonymous: the bank chose not to show its name until you accept (contract 1.11.0). */
+  institutionDisclosure: "named" | "anonymous";
+  /** Your details were sent to this bank because it bid with its name and you agreed. */
+  identityShared: boolean;
 };
 
 export type Phase2Reveal = {
@@ -227,6 +234,7 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
       decision_deadline:     input.decisionDeadline ?? null,
       anonymized_brief:      anonymizedBrief,
       product_answers:       input.productAnswers ?? {},
+      named_bidder_consent:  input.namedBidderConsent === true,
       status:                "open",
     })
     .select("id")
@@ -254,6 +262,7 @@ export type CreateMultiProductRequestInput = {
   decisionDeadline?: string;
   allocationMode: AllocationMode;
   allocations: AllocationLine[]; // must have >= 2 lines
+  namedBidderConsent?: boolean;
 };
 
 function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInput): string {
@@ -307,10 +316,30 @@ export async function createMultiProductRequest(
   });
 
   if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
+  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true);
   await audit.requestCreated(data as string, input.totalAmount, "mixed_portfolio");
   return { ok: true, requestId: data as string };
 }
 
+
+/* ---------- Share identity with named bidders (contract 1.11.0) ---------- */
+
+/**
+ * Agree (or stop agreeing) that banks bidding with their name receive your name and contact details.
+ * Open requests only. Stopping does not recall details already sent to a bank.
+ */
+export async function setNamedBidderConsent(
+  requestId: string, consent: boolean,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data, error } = await supabase.rpc("set_named_bidder_consent", { p_request_id: requestId, p_consent: consent });
+  const res = data as { ok: boolean; error?: string } | null;
+  if (error || !res?.ok) {
+    return { ok: false, error: res?.error === "request_not_open"
+      ? "This request is no longer open, so this can't be changed."
+      : "Couldn't save your choice. Check your connection and try again." };
+  }
+  return { ok: true };
+}
 
 /* ---------- Cancel an open request ---------- */
 
@@ -361,6 +390,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     status:              data.status,
     createdAt:           data.created_at,
     allocations,
+    namedBidderConsent:  data.named_bidder_consent === true,
   };
 }
 
@@ -389,6 +419,8 @@ function mapApiBid(b: Record<string, unknown>): Bid {
     requestId:       b.request_id as string,
     bankId:          b.institution_id as string,
     institutionName: (b.institution_name as string) ?? "Institution",
+    institutionDisclosure: b.institution_disclosure === "anonymous" ? "anonymous" : "named",
+    identityShared:  b.identity_shared === true,
     rate:            Number(b.rate) || 0,
     rateType:        (b.rate_type as "fixed" | "variable") ?? "fixed",
     amountOffered:   b.amount_offered as number,

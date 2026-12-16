@@ -19,7 +19,8 @@ import { Button, Card, BottomNav } from "../../../shared/ui";
 import RequestThreads from "../components/RequestThreads";
 import { supabase } from "../../../shared/lib/supabase";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
-import { useRequest, useRequestBids, useAcceptBid, useCancelRequest } from "../hooks/useRequests";
+import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
+import NamedBidderConsent from "../components/NamedBidderConsent";
 import { useVault } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
 import { apiUrl } from "@/shared/platform";
@@ -663,6 +664,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                           <div className="flex items-center gap-2">
                             {isBest && <span className="w-1.5 h-1.5 rounded-full bg-ficium shrink-0" />}
                             <span className="font-semibold text-ink">{bid.institutionName}</span>
+                            <BidIdentityTag bid={bid} />
                             {isBest && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-ficium text-white rounded-full">BEST</span>}
                             {isAccepted && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-500 text-white rounded-full">ACCEPTED</span>}
                           </div>
@@ -723,6 +725,34 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
       {isClosed && !acceptedBid && (
         <NoBidsState requestId={request.id} status={request.status} bidCount={bids.length} />
       )}
+    </div>
+  );
+}
+
+/* ── Provider name / shared details on an offer (contract 1.11.0) ── */
+function BidIdentityTag({ bid }: { bid: Bid }) {
+  if (bid.institutionDisclosure === "anonymous") {
+    return <span title="This provider shows its name only once you accept" className="text-[9px] font-bold px-1.5 py-0.5 bg-ink/8 text-muted rounded-full">NAME ON ACCEPT</span>;
+  }
+  if (bid.identityShared) {
+    return <span title="You agreed to share your details with providers that show their name" className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">YOUR DETAILS SHARED</span>;
+  }
+  return null;
+}
+
+/* ── Share details with named providers (open requests) ── */
+function NamedConsentCard({ requestId, consent }: { requestId: string; consent: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const { mutate, isPending } = useNamedBidderConsent(requestId);
+  return (
+    <div className="mt-6">
+      <NamedBidderConsent checked={consent} disabled={isPending} onChange={(v) => {
+        setError(null);
+        mutate(v, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
+                    onError: () => setError("Couldn't save your choice. Check your connection and try again.") });
+      }} />
+      {consent && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
+      {error && <p role="alert" className="text-[12px] text-red-700 mt-2 px-1">{error}</p>}
     </div>
   );
 }
@@ -992,7 +1022,10 @@ export default function RequestDetail() {
       <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-5">
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
         {tab === "plan" && request.status === "open" && (
-          <CancelRequestCard requestId={request.id} bidCount={bids.length} />
+          <>
+            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} />
+            <CancelRequestCard requestId={request.id} bidCount={bids.length} />
+          </>
         )}
         {tab === "documents" && <DocumentsTab requestId={request.id} isAccepted={isAccepted} />}
         {tab === "insights"  && <InsightsTab bids={bids} request={request} profile={profile} />}
@@ -1048,6 +1081,7 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
             <div className="flex items-center gap-2">
               <Building2 size={13} className="text-muted shrink-0" />
               <span className="text-[13px] font-semibold truncate">{bid.institutionName}</span>
+              <BidIdentityTag bid={bid} />
               {isBest && <span className="text-[10px] font-bold px-2 py-0.5 bg-ficium text-white rounded-pill">Best value</span>}
             </div>
             <div className="font-display text-2xl font-bold mt-0.5">
