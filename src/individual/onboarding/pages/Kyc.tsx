@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, ArrowLeft, Camera, ShieldCheck, MapPin, FileText, Globe, ScanLine } from "lucide-react";
-import { submitKyc } from "../api/kyc";
-import { scanIdDocument } from "../../../shared/lib/kycScan";
+import { ArrowRight, ArrowLeft, Camera, ShieldCheck, MapPin, FileText, Globe, ScanLine, CheckCircle2 } from "lucide-react";
+import { submitKyc, getKycRequirements, STRICT_REQUIREMENTS, type KycRequirements } from "../api/kyc";
+import { scanIdDocument, claimSignupId } from "../../../shared/lib/kycScan";
 import { supabase , getCachedUser } from "../../../shared/lib/supabase";
 import { Button, Card, Field, Input, Select, UploadZone, ScanStatusBanner } from "../../../shared/ui";
 
@@ -27,9 +27,11 @@ const schema = z.object({
   nationality: z.string().min(2, "Nationality is required"),
   residenceStatus: z.enum(["citizen", "permanent_resident", "work_permit", "student_permit", "other"]),
   // Address
-  addressLine1: z.string().trim().min(2, "Address is required").max(200),
+  // Whether these are mandatory is admin policy (kyc_form_requirements):
+  // enforced in Kyc() below and again by the server.
+  addressLine1: z.string().trim().max(200).optional().or(z.literal("")),
   addressLine2: z.string().trim().max(200).optional().or(z.literal("")),
-  city: z.string().trim().min(1, "City is required").max(100),
+  city: z.string().trim().max(100).optional().or(z.literal("")),
   postalCode: z.string().trim().max(20).optional().or(z.literal("")),
   country: z.string().min(2, "Country is required"),
 });
@@ -54,6 +56,11 @@ export default function Kyc() {
   const [verifyStep, setVerifyStep] = useState<string | null>(null);
   const [scanState, setScanState] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [req, setReq] = useState<KycRequirements>(STRICT_REQUIREMENTS);
+  const reqRef = useRef(req);
+  useEffect(() => { reqRef.current = req; }, [req]);
+  // The NIC photo scanned at signup, already in the borrower's KYC folder.
+  const [signupIdPath, setSignupIdPath] = useState<string | null>(null);
 
   const {
     register,
@@ -62,7 +69,15 @@ export default function Kyc() {
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: (values, ctx, opts) => zodResolver(schema.superRefine((d, c) => {
+      const r = reqRef.current;
+      if (r.address_line1 && (d.addressLine1 ?? "").trim().length < 2)
+        c.addIssue({ code: "custom", path: ["addressLine1"], message: "Address is required" });
+      if (r.city && !(d.city ?? "").trim())
+        c.addIssue({ code: "custom", path: ["city"], message: "City is required" });
+      if (r.postal_code && !(d.postalCode ?? "").trim())
+        c.addIssue({ code: "custom", path: ["postalCode"], message: "Postal code is required" });
+    }))(values, ctx, opts),
     mode: "onTouched",
     defaultValues: {
       country: "Mauritius",
@@ -84,9 +99,22 @@ export default function Kyc() {
       const { data: authData } = await getCachedUser();
       const userId = authData.user?.id;
       if (!userId) return;
-      const { data } = await supabase.from("clients").select("date_of_birth").eq("id", userId).single();
-      if (!cancelled && data?.date_of_birth) {
+      const [{ data }, requirements, signupId] = await Promise.all([
+        supabase.from("clients").select("date_of_birth").eq("id", userId).single(),
+        getKycRequirements(),
+        claimSignupId(),
+      ]);
+      if (cancelled) return;
+      setReq(requirements);
+      if (data?.date_of_birth) {
         setValue("dateOfBirth", data.date_of_birth, { shouldValidate: true });
+      }
+      if (signupId.found) {
+        setSignupIdPath(signupId.idPath);
+        setValue("documentType", signupId.documentType ?? "national_id", { shouldValidate: true });
+        if (signupId.documentNumber) {
+          setValue("documentNumber", signupId.documentNumber, { shouldValidate: true });
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -131,10 +159,11 @@ export default function Kyc() {
   const onSubmit = async (data: FormData) => {
     setSubmitError(null);
 
-    if (!idFile)    { setSubmitError("Please upload an image of your ID document."); return; }
+    const useSignupId = !idFile && !!signupIdPath;
+    if (!idFile && !useSignupId) { setSubmitError("Please upload an image of your ID document."); return; }
     if (!selfieFile){ setSubmitError("Please take a selfie for verification."); return; }
-    if (!proofFile) { setSubmitError("Please upload a proof of address document."); return; }
-    if (needsPermit && !permitFile) { setSubmitError("Please upload your work or student permit."); return; }
+    if (req.proof_of_address && !proofFile) { setSubmitError("Please upload a proof of address document."); return; }
+    if (req.permit && needsPermit && !permitFile) { setSubmitError("Please upload your work or student permit."); return; }
 
     setVerifyStep("Uploading documents securely…");
     await new Promise(r => setTimeout(r, 400));
@@ -142,19 +171,22 @@ export default function Kyc() {
     await new Promise(r => setTimeout(r, 600));
     setVerifyStep("Matching face to ID…");
     await new Promise(r => setTimeout(r, 500));
-    setVerifyStep("Checking proof of address…");
-    await new Promise(r => setTimeout(r, 400));
+    if (proofFile) {
+      setVerifyStep("Checking proof of address…");
+      await new Promise(r => setTimeout(r, 400));
+    }
     setVerifyStep("Running fraud checks…");
     const result = await submitKyc({
       documentType:       data.documentType,
       documentNumber:     data.documentNumber,
       dateOfBirth:        data.dateOfBirth,
-      idFile,
+      idFile:             idFile ?? undefined,
+      idPath:             useSignupId ? signupIdPath ?? undefined : undefined,
       selfieFile,
-      proofOfAddressFile: proofFile,
-      addressLine1:       data.addressLine1,
+      proofOfAddressFile: proofFile ?? undefined,
+      addressLine1:       data.addressLine1 || undefined,
       addressLine2:       data.addressLine2 || undefined,
-      city:               data.city,
+      city:               data.city || undefined,
       postalCode:         data.postalCode   || undefined,
       country:            data.country,
       nationality:        data.sameNationalityResidence ? data.country : data.nationality,
@@ -247,11 +279,25 @@ export default function Kyc() {
               <Input id="dateOfBirth" type="date" invalid={!!errors.dateOfBirth} {...register("dateOfBirth")} />
             </Field>
 
-            <UploadZone icon={<ScanLine size={20} />} title="Scan or upload your ID document"
-              hint="Clear photo of the front — we'll auto-read your document number. JPG or PNG, max 5MB."
-              file={idFile}
-              onFile={(f) => { setIdFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); } }}
-              inputId="idFile" capture="environment" />
+            {signupIdPath && !idFile ? (
+              <div className="flex items-start gap-3 px-3.5 py-3 bg-ficium/4 border border-ficium/15 rounded-xl">
+                <CheckCircle2 size={20} className="text-ficium shrink-0 mt-0.5" />
+                <div className="text-[13px] text-ink/80 leading-relaxed">
+                  <p className="font-semibold text-ink">Using the ID you scanned when you signed up</p>
+                  <p>No need to scan it again.{" "}
+                    <button type="button" className="text-ficium underline" onClick={() => setSignupIdPath(null)}>
+                      Use a different photo
+                    </button>
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <UploadZone icon={<ScanLine size={20} />} title="Scan or upload your ID document"
+                hint="Clear photo of the front — we'll auto-read your document number. JPG or PNG, max 5MB."
+                file={idFile}
+                onFile={(f) => { setIdFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); } }}
+                inputId="idFile" capture="environment" />
+            )}
 
             {scanState !== "idle" && (
               <ScanStatusBanner state={scanState} message={scanMessage} scanningLabel="Scanning ID for your document number…" />
@@ -296,7 +342,7 @@ export default function Kyc() {
             {needsPermit && (
               <UploadZone
                 icon={<FileText size={20} />}
-                title={residenceStatus === "work_permit" ? "Upload work permit" : "Upload student permit"}
+                title={`${residenceStatus === "work_permit" ? "Upload work permit" : "Upload student permit"}${req.permit ? "" : " (optional)"}`}
                 hint="Clear photo or scan of your valid permit. JPG, PNG or PDF, max 5MB."
                 file={permitFile}
                 onFile={setPermitFile}
@@ -310,7 +356,7 @@ export default function Kyc() {
               <MapPin size={12} /> Address
             </div>
 
-            <Field label="Address line 1" htmlFor="addressLine1" error={errors.addressLine1?.message}>
+            <Field label="Address line 1" htmlFor="addressLine1" optional={!req.address_line1} error={errors.addressLine1?.message}>
               <Input id="addressLine1" type="text" autoComplete="address-line1" placeholder="Street + number"
                 invalid={!!errors.addressLine1} {...register("addressLine1")} />
             </Field>
@@ -321,11 +367,11 @@ export default function Kyc() {
             </Field>
 
             <div className="grid grid-cols-[1fr_120px] gap-3">
-              <Field label="City" htmlFor="city" error={errors.city?.message}>
+              <Field label="City" htmlFor="city" optional={!req.city} error={errors.city?.message}>
                 <Input id="city" type="text" autoComplete="address-level2"
                   invalid={!!errors.city} {...register("city")} />
               </Field>
-              <Field label="Postal code" htmlFor="postalCode" optional error={errors.postalCode?.message}>
+              <Field label="Postal code" htmlFor="postalCode" optional={!req.postal_code} error={errors.postalCode?.message}>
                 <Input id="postalCode" type="text" autoComplete="postal-code" {...register("postalCode")} />
               </Field>
             </div>
@@ -338,7 +384,7 @@ export default function Kyc() {
 
             {/* ── PROOF OF ADDRESS ── */}
             <div className="pt-2 -mb-1 text-xs font-bold tracking-[0.08em] uppercase text-muted flex items-center gap-1.5">
-              <FileText size={12} /> Proof of address
+              <FileText size={12} /> Proof of address{!req.proof_of_address && <span className="normal-case tracking-normal font-normal">(optional)</span>}
             </div>
 
             <UploadZone

@@ -41,10 +41,15 @@ export type SignUpIndividualInput = {
   /** Optional — captured via the signup-time "Scan NIC" flow. */
   dateOfBirth?: string; // YYYY-MM-DD
   gender?: "M" | "F";
+  /** From the signup NIC scan: lets the KYC step reuse the photo and number. */
+  kycScanToken?: string;
+  kycDocumentNumber?: string;
+  kycDocumentType?: "national_id" | "passport";
 };
 
 export async function signUpIndividual(input: SignUpIndividualInput): Promise<SignUpResult> {
-  const { email, password, firstName, middleName, lastName, phone, title, country, dateOfBirth, gender } = input;
+  const { email, password, firstName, middleName, lastName, phone, title, country, dateOfBirth, gender,
+          kycScanToken, kycDocumentNumber, kycDocumentType } = input;
   const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ").trim();
 
   const { data, error } = await withNetworkRetry(() =>
@@ -64,6 +69,9 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
           country,
           date_of_birth: dateOfBirth || "",
           gender: gender || "",
+          kyc_scan_token: kycScanToken || "",
+          kyc_document_number: kycDocumentNumber || "",
+          kyc_document_type: kycDocumentType || "",
           // The versions the user agreed to at signup ("By creating an account you agree…").
           terms_version: TERMS.version,
           privacy_version: PRIVACY.version,

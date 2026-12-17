@@ -29,6 +29,7 @@ import {
 } from "./aws.js";
 import { parseMrz } from "./docExtract.js";
 import { supabaseQuery, supabaseRpc } from "./db.js";
+import { copyObject } from "./storage.js";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 
@@ -36,17 +37,22 @@ const getEnv = (k: string) => (globalThis as any).process?.env?.[k] ?? "";
 
 /* ── Supabase helpers (see ./db.ts) ────────────────────────── */
 
-interface KycCheckSettings {
+export interface KycCheckSettings {
   ai_analysis: boolean; face_match: boolean; duplicate_face: boolean;
   ocr_name_match: boolean; proof_of_address: boolean; velocity_check: boolean;
   document_reuse: boolean; liveness_check: boolean; mrz_validation: boolean;
   permit_check: boolean;
+  // Field rules (admin-set): which fields the borrower must supply.
+  req_proof_of_address: boolean; req_address_line1: boolean; req_city: boolean;
+  req_postal_code: boolean; req_permit: boolean;
 }
 const DEFAULT_SETTINGS: KycCheckSettings = {
   ai_analysis: true, face_match: true, duplicate_face: true,
   ocr_name_match: true, proof_of_address: true, velocity_check: true,
   document_reuse: true, liveness_check: true, mrz_validation: true,
   permit_check: true,
+  req_proof_of_address: false, req_address_line1: true, req_city: true,
+  req_postal_code: false, req_permit: true,
 };
 async function loadKycSettings(): Promise<KycCheckSettings> {
   try {
@@ -189,7 +195,7 @@ function classifyIdDocument(labels: RekLabel[]): { isIdDoc: boolean; confidence:
 
 /* ── Input type ─────────────────────────────────────────────── */
 
-interface KycInput {
+export interface KycInput {
   clientId?:       string;   // ignored from the body: always the signed-in user
   documentType?:   string;
   addressLine2?:   string;
@@ -208,7 +214,7 @@ interface KycInput {
   addressLine1?:   string;
   idB64:           string;
   selfieB64:       string;
-  poaB64:          string;
+  poaB64?:         string;
   poaMimeType?:    string;
   poaFileName?:    string;
   livenessSessionId?: string;
@@ -226,8 +232,8 @@ interface KycInput {
 async function recordOutcome(
   uid: string, input: KycInput, status: "verified" | "pending_review" | "rejected",
   r: { referenceId: string; riskScore: number; flags: string[]; details: any; faceMatchScore: number; nm: number | null; mrz: any },
-): Promise<boolean> {
-  const { ok } = await supabaseRpc("kyc_record_outcome", {
+): Promise<string | null> {
+  const { ok, data } = await supabaseRpc<string>("kyc_record_outcome", {
     p_client: uid,
     p_status: status,
     p_submission: {
@@ -261,7 +267,58 @@ async function recordOutcome(
       residence_status: input.residenceStatus ?? "",
     },
   });
-  return ok;
+  return ok && typeof data === "string" ? data : null;
+}
+
+/* ── Field rules (server-enforced; the form only mirrors them) ─ */
+
+const blank = (v: unknown) => typeof v !== "string" || v.trim() === "";
+
+/** The first missing mandatory field, as a message for the borrower, or null. */
+export function missingRequired(input: KycInput, cfg: KycCheckSettings): string | null {
+  if (blank(input.documentNumber)) return "Please enter your document number.";
+  if (blank(input.dateOfBirth))    return "Please enter your date of birth.";
+  if (cfg.req_address_line1 && blank(input.addressLine1)) return "Please enter your address.";
+  if (cfg.req_city          && blank(input.city))         return "Please enter your city.";
+  if (cfg.req_postal_code   && blank(input.postalCode))   return "Please enter your postal code.";
+  if (cfg.req_proof_of_address && !input.poaB64)          return "Please upload a proof of address document.";
+  const needsPermit = input.residenceStatus === "work_permit" || input.residenceStatus === "student_permit";
+  if (cfg.req_permit && needsPermit && !input.permitB64)  return "Please upload your work or student permit.";
+  return null;
+}
+
+/* ── Vault copies (read-only, filed after a non-rejected submission) ─ */
+
+const ID_VAULT_TYPE: Record<string, string> = {
+  national_id: "nic", passport: "passport", drivers_license: "driving_licence", other: "other",
+};
+
+/**
+ * Put the ID, proof of address and permit in the borrower's vault as locked
+ * copies under documents/<uid>/kyc/<submission>/. Best-effort: verification is
+ * already recorded, so a failure here is logged, never shown as a failed KYC.
+ * The selfie is biometric and is never copied.
+ */
+export async function fileKycInVault(uid: string, submissionId: string, input: KycInput): Promise<void> {
+  const items: { path?: string; docType: string; label: string }[] = [
+    { path: input.idPath,     docType: ID_VAULT_TYPE[input.documentType ?? ""] ?? "other", label: "Identity document" },
+    { path: input.poaPath,    docType: "proof_of_address", label: "Proof of address" },
+    { path: input.permitPath, docType: "residence_permit", label: "Residence permit" },
+  ];
+  const docs: Record<string, unknown>[] = [];
+  for (const it of items) {
+    if (!it.path) continue;
+    const ext = (it.path.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
+    const dest = `${uid}/kyc/${submissionId}/${it.docType}.${ext}`;
+    if (!(await copyObject("kyc-documents", it.path, "documents", dest))) continue;
+    docs.push({
+      doc_type: it.docType, storage_path: dest, file_name: `${it.label} (KYC).${ext}`,
+      mime_type: ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : "image/jpeg",
+    });
+  }
+  if (docs.length === 0) return;
+  const r = await supabaseRpc("kyc_vault_file", { p_client: uid, p_submission: submissionId, p_docs: docs });
+  if (!r.ok) console.error("[kyc-vault] filing failed", { submissionId });
 }
 
 /* ── Handler ────────────────────────────────────────────────── */
@@ -277,8 +334,8 @@ export async function verifyHandler(req: any, res: any) {
   } catch {
     return res.status(400).json({ error: "Invalid JSON body" });
   }
-  if (!input || !input.idB64 || !input.selfieB64 || !input.poaB64)
-    return res.status(400).json({ error: "idB64, selfieB64, poaB64 required — body keys received: " + Object.keys(input ?? {}).join(", ") });
+  if (!input || !input.idB64 || !input.selfieB64)
+    return res.status(400).json({ error: "idB64 and selfieB64 required — body keys received: " + Object.keys(input ?? {}).join(", ") });
 
   // Act for the signed-in user only. The body's clientId and fullName are not
   // trusted: velocity, duplicate-face and document-reuse checks key on the id,
@@ -286,6 +343,9 @@ export async function verifyHandler(req: any, res: any) {
   const uid = String(req.authUserId ?? "");
   if (!uid) return res.status(401).json({ error: "Sign in required" });
   input.clientId = uid;
+  const cfg = await loadKycSettings();
+  const missing = missingRequired(input, cfg);
+  if (missing) return res.status(400).json({ ok: false, reason: missing });
   const ctxRes = await supabaseRpc<ServerContext>("kyc_server_context", {
     p_client: uid, p_document_number: input.documentNumber ?? null,
   });
@@ -295,7 +355,7 @@ export async function verifyHandler(req: any, res: any) {
   const ctx = ctxRes.data;
   input.fullName = ctx.full_name ?? undefined;
   const paths = [input.idPath, input.selfiePath, input.poaPath, input.permitPath].filter(Boolean) as string[];
-  const records = Boolean(input.idPath && input.selfiePath && input.poaPath);
+  const records = Boolean(input.idPath && input.selfiePath && (input.poaPath || !input.poaB64));
   if (paths.some((p) => !p.startsWith(`${uid}/`) || p.includes(".."))) {
     return res.status(400).json({ error: "Documents must be your own uploads" });
   }
@@ -305,7 +365,6 @@ export async function verifyHandler(req: any, res: any) {
 
   try {
     console.log("[kyc-verify] start", { clientId: input.clientId, hasPermit: !!input.permitB64, residenceStatus: input.residenceStatus });
-    const cfg = await loadKycSettings();
     // ── Run all AWS + fraud checks in parallel ────────────────
     const [
       idText, poaText,
@@ -316,7 +375,7 @@ export async function verifyHandler(req: any, res: any) {
       velocityResult, docReuseResult,
     ] = await Promise.all([
       cfg.ocr_name_match  ? detectText(input.idB64)                                          : Promise.resolve(""),
-      cfg.proof_of_address && !poaIsPdf ? detectText(input.poaB64)                         : Promise.resolve(""),
+      cfg.proof_of_address && input.poaB64 && !poaIsPdf ? detectText(input.poaB64)         : Promise.resolve(""),
       detectFaces(input.selfieB64),
       cfg.ocr_name_match  ? detectFaces(input.idB64)                                        : Promise.resolve([]),
       detectLabels(input.selfieB64),
@@ -436,7 +495,10 @@ export async function verifyHandler(req: any, res: any) {
 
     // ── 8. POA OCR ────────────────────────────────────────────
     let poaOcrResult = { penalty: 0, flags: [] as string[], passed: false, skipped: false };
-    if (poaIsPdf) {
+    if (!input.poaB64 || !cfg.proof_of_address) {
+      // Not supplied (allowed by the field rules) or the check is off: nothing to cross-check.
+      poaOcrResult = { penalty: 0, flags: [], passed: false, skipped: true };
+    } else if (poaIsPdf) {
       poaOcrResult = { penalty: 0, flags: [], passed: true, skipped: true };
       flags.push("POA is PDF — cross-check skipped, manual review required");
       riskScore += 10;
@@ -522,10 +584,11 @@ export async function verifyHandler(req: any, res: any) {
 
     const outcome = hardReject || aiNameMismatch ? "rejected" : needsReview ? "pending_review" : "verified";
     if (records) {
-      const saved = await recordOutcome(uid, input, outcome, { referenceId, riskScore, flags, details, faceMatchScore, nm, mrz });
-      if (!saved) {
+      const submissionId = await recordOutcome(uid, input, outcome, { referenceId, riskScore, flags, details, faceMatchScore, nm, mrz });
+      if (!submissionId) {
         return res.status(500).json({ ok: false, referenceId, reason: "We couldn't save your verification. Nothing was changed. Please try again." });
       }
+      if (outcome !== "rejected") await fileKycInVault(uid, submissionId, input);
     }
 
     // Name/address mismatch: reject with a specific user-facing message
