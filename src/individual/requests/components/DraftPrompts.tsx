@@ -4,6 +4,7 @@
  * coming back to it.
  */
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { FileClock, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui";
 
@@ -20,10 +21,12 @@ export function LeaveApplicationDialog({ saveError, onStay, onSave, onDelete }: 
     try { await f(); } finally { setBusy(null); }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-ink/40 flex items-end sm:items-center justify-center p-4" onClick={busy ? undefined : onStay}>
+  // Rendered on <body>, above the bottom bar, and centred on every screen size.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-ink/50 flex items-center justify-center p-5" onClick={busy ? undefined : onStay}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-body"
-           className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+           className="w-full max-w-sm max-h-[calc(100dvh-2.5rem)] overflow-y-auto bg-white rounded-2xl p-5 shadow-xl"
+           onClick={(e) => e.stopPropagation()}>
         <h2 id="leave-title" className="font-display text-[18px] font-bold text-ink">Leave your application?</h2>
         {confirmDelete ? (
           <p id="leave-body" className="text-[13px] text-muted mt-1.5">
@@ -61,7 +64,8 @@ export function LeaveApplicationDialog({ saveError, onStay, onSave, onDelete }: 
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
