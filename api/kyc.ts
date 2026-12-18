@@ -10,6 +10,7 @@
  *   ?action=verify        → full KYC verification pipeline   (POST)   [was /api/kyc-verify]
  *   ?action=scan           → OCR/vision NIC scan, pre-auth capable (POST)
  *   ?action=signup-id      → claim the NIC photo scanned at signup (POST, signed in)
+ *   ?action=vault-sync     → file the latest KYC documents in the vault if missing (POST, signed in)
  *   ?action=faces         → face collection (create/search/index) (POST) [was /api/kyc-faces]
  *   ?action=liveness      → liveness session/result          (POST)   [was /api/kyc-liveness]
  *   ?action=setup         → one-time collection setup         (POST)   [was /api/kyc-setup]
@@ -18,6 +19,7 @@
 import { verifyHandler }     from "./_kyc/verify.js";
 import { scanHandler }       from "./_kyc/scan.js";
 import { signupIdHandler }   from "./_kyc/signupId.js";
+import { vaultSyncHandler }  from "./_kyc/vaultSync.js";
 import { facesHandler }      from "./_kyc/faces.js";
 import { livenessHandler }   from "./_kyc/liveness.js";
 import { setupHandler }      from "./_kyc/setup.js";
@@ -39,6 +41,8 @@ const ROUTES: Record<string, { handler: Handler; gate: Gate }> = {
   "scan":        { handler: scanHandler,       gate: "none"    },
   // The signed-in borrower takes over the ID photo they scanned at signup.
   "signup-id":   { handler: signupIdHandler,   gate: "user"    },
+  // Borrowers verified before vault filing existed get their copies on first vault visit.
+  "vault-sync":  { handler: vaultSyncHandler,  gate: "user"    },
   // No staff operations here: staff work happens on the admin site (ficium-admin), which reaches this
   // app only through its signed API. The old in-app "notify" and "admin-faces" routes were removed
   // on 2026-11-14 (unused; admin-faces took its secret in the query string).

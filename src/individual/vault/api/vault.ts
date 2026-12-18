@@ -6,6 +6,7 @@
  */
 
 import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { apiFetch } from "@/shared/lib/apiClient";
 
 export type VaultDocType =
   | "nic" | "passport" | "birth_certificate" | "driving_licence"
@@ -219,3 +220,22 @@ export const EXTRACT_STATUS_LABELS: Record<ExtractStatus, string> = {
   failed:        "Extraction failed",
   manual_review: "Needs review",
 };
+
+/**
+ * Make sure the latest KYC documents are in the vault (borrowers verified
+ * before vault filing existed). Server-side and idempotent; asked once per
+ * app session. Returns how many documents were newly filed.
+ */
+let kycSyncAsked = false;
+export async function syncKycDocumentsToVault(): Promise<number> {
+  if (kycSyncAsked) return 0;
+  kycSyncAsked = true;
+  try {
+    const res = await apiFetch("/api/kyc?action=vault-sync", { method: "POST" });
+    if (!res.ok) return 0;
+    const body = (await res.json()) as { filed?: number };
+    return typeof body.filed === "number" ? body.filed : 0;
+  } catch {
+    return 0;
+  }
+}
