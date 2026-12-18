@@ -9,7 +9,7 @@ export { isNativeApp,  } from "./runtime";
 export { apiUrl, publicUrl } from "./endpoints";
 export { openExternal, openStoreListing } from "./navigation";
 export { bootstrapNative } from "./bootstrap";
-export {  shouldLockOnResume, isIdleExpired } from "./lockPolicy";
+export {  shouldLockOnResume, isIdleExpired, applyLockSettings } from "./lockPolicy";
 export { verifyDeviceOwner, confirmSensitiveAction, isDeviceAuthPromptOpen } from "./deviceAuth";
 ;
 export { onAppStateChange } from "./lifecycle";

@@ -15,6 +15,7 @@ import { PageShell, Button, Field, Input } from "@/shared/ui";
 import { confirmSensitiveAction, isNativeApp } from "@/shared/platform";
 import { reauthenticate } from "../api/account";
 import { checkNewPassword } from "../lib/passwordRules";
+import { usePasswordMin } from "@/shared/settings/passwordMin";
 
 export default function Security() {
   return (
@@ -55,13 +56,14 @@ function ChangePassword() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const minLength = usePasswordMin();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!user?.email || busy) return;
     setError(null);
     setDone(false);
-    const problem = checkNewPassword(current, next, confirm, user.email);
+    const problem = checkNewPassword(current, next, confirm, user.email, minLength);
     if (problem) { setError(problem); return; }
     setBusy(true);
     try {
@@ -99,7 +101,7 @@ function ChangePassword() {
       <Field label="Current password" htmlFor="currentPassword">
         <Input id="currentPassword" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
       </Field>
-      <Field label="New password" htmlFor="newPassword" hint="At least 10 characters. A short sentence is easy to remember and hard to guess.">
+      <Field label="New password" htmlFor="newPassword" hint={`At least ${minLength} characters. A short sentence is easy to remember and hard to guess.`}>
         <Input id="newPassword" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
       </Field>
       <Field label="Confirm new password" htmlFor="confirmNewPassword">

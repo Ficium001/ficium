@@ -9,7 +9,11 @@ import { Env } from "./env.js";
 
 export type AiKind = "chat" | "market";
 
-/** Calls per user per Mauritius day. Generous for real use, small for abuse. */
+/**
+ * Calls per user per Mauritius day: the fallback. The live values are the app
+ * settings app.ai_chat_daily_limit / app.ai_market_daily_limit, which callers
+ * pass in.
+ */
 export const DAILY_LIMIT: Record<AiKind, number> = { chat: 60, market: 120 };
 
 export type QuotaResult = { allowed: true } | { allowed: false; reason: "limit" | "unavailable" };
@@ -18,6 +22,7 @@ export async function consumeAiQuota(
   clientId: string,
   kind: AiKind,
   f: typeof fetch = fetch,
+  dailyLimit: number = DAILY_LIMIT[kind],
 ): Promise<QuotaResult> {
   const url = Env.supabaseUrl();
   const key = Env.supabaseServiceKey();
@@ -26,7 +31,7 @@ export async function consumeAiQuota(
     const r = await f(`${url}/rest/v1/rpc/consume_ai_quota`, {
       method: "POST",
       headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_client_id: clientId, p_kind: kind, p_daily_limit: DAILY_LIMIT[kind] }),
+      body: JSON.stringify({ p_client_id: clientId, p_kind: kind, p_daily_limit: dailyLimit }),
       signal: AbortSignal.timeout(5_000),
     });
     if (!r.ok) {

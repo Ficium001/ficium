@@ -12,6 +12,10 @@ let ownName = "Asha Ramdin";
 let faceScore = 97;
 
 let ctxOk = true;
+vi.mock("../_lib/appSettings.js", async (orig) => {
+  const real: any = await orig();
+  return { ...real, appSettings: async () => ({ ...real.SETTING_DEFAULTS }), setting: async (k: string) => real.SETTING_DEFAULTS[k] };
+});
 vi.mock("../_kyc/db.js", () => ({
   supabaseQuery: vi.fn(async () => []),
   supabaseInsert: vi.fn(async () => undefined),

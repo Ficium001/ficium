@@ -12,6 +12,10 @@ let mine: { name: string; created_at: string }[] = [];
 const copies: string[][] = [];
 const removed: string[][] = [];
 
+vi.mock("../_lib/appSettings.js", async (orig) => {
+  const real: any = await orig();
+  return { ...real, appSettings: async () => ({ ...real.SETTING_DEFAULTS }), setting: async (k: string) => real.SETTING_DEFAULTS[k] };
+});
 vi.mock("../_kyc/storage.js", () => ({
   listObjects: vi.fn(async (_b: string, prefix: string) => (prefix === "_staging" ? staged : mine)),
   copyObject: vi.fn(async (...a: string[]) => { copies.push(a); return true; }),

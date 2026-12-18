@@ -14,6 +14,7 @@ import { Env }            from "./_lib/env.js";
 import { Response as R }  from "./_lib/response.js";
 import { requireUser, sendAuthError } from "./_lib/auth.js";
 import { consumeAiQuota, quotaRefusal } from "./_lib/ai-quota.js";
+import { setting } from "./_lib/appSettings.js";
 import { handleCors }                 from "./_lib/cors.js";
 
 export const config = { runtime: "nodejs" };
@@ -116,7 +117,7 @@ export default async function handler(req: any, res: any) {
   }
 
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
-  const quota = await consumeAiQuota(user.id, "market");
+  const quota = await consumeAiQuota(user.id, "market", fetch, await setting("app.ai_market_daily_limit"));
   if (!quota.allowed) { const q = quotaRefusal(quota); return R.error(res, q.message, q.status, q.code); }
 
   // ── Summary ────────────────────────────────────────────────────────────────

@@ -7,6 +7,10 @@ let take: { ok: boolean; data?: unknown } = { ok: true, data: true };
 const rpcs: { fn: string; args: any }[] = [];
 const detect = vi.fn(async () => "");
 
+vi.mock("../_lib/appSettings.js", async (orig) => {
+  const real: any = await orig();
+  return { ...real, appSettings: async () => ({ ...real.SETTING_DEFAULTS }), setting: async (k: string) => real.SETTING_DEFAULTS[k] };
+});
 vi.mock("../_kyc/db.js", () => ({
   supabaseRpc: vi.fn(async (fn: string, args: any) => { rpcs.push({ fn, args }); return take; }),
 }));

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, ScanLine } from "lucide-react";
 import { signUpIndividual } from "../../../shared/lib/auth";
 import { scanIdDocument } from "../../../shared/lib/kycScan";
 import { RegisterShell } from "../../../shared/components/RegisterShell";
+import { usePasswordMin, usePasswordMinResolver } from "../../../shared/settings/passwordMin";
 import { Button, Field, Input, Select, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
 const schema = z.object({
@@ -43,8 +43,10 @@ export default function RegisterIndividual() {
   // Kept so the KYC step reuses this photo instead of asking for the NIC again.
   const [scanCarry, setScanCarry] = useState<{ token?: string; number?: string; type?: "national_id" | "passport" }>({});
 
+  const passwordMin = usePasswordMin();
+  const passwordResolver = usePasswordMinResolver(schema, "password");
   const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: passwordResolver,
     mode: "onTouched",
     defaultValues: { country: "Mauritius" },
   });
@@ -189,7 +191,7 @@ export default function RegisterIndividual() {
           </div>
 
           <div className="border-t border-ink/6 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Password" htmlFor="password" error={errors.password?.message}>
+            <Field label="Password" htmlFor="password" hint={`At least ${passwordMin} characters`} error={errors.password?.message}>
               <Input id="password" type="password" autoComplete="new-password"
                 invalid={!!errors.password} {...register("password")} />
             </Field>

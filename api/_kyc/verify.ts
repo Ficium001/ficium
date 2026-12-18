@@ -30,6 +30,7 @@ import {
 import { parseMrz } from "./docExtract.js";
 import { supabaseQuery, supabaseRpc } from "./db.js";
 import { copyObject } from "./storage.js";
+import { appSettings } from "../_lib/appSettings.js";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 
@@ -185,12 +186,12 @@ function scorePoaOcr(text: string, city?: string, addr?: string): { penalty: num
 
 /* ── Doc classification ─────────────────────────────────────── */
 
-function classifyIdDocument(labels: RekLabel[]): { isIdDoc: boolean; confidence: number } {
+function classifyIdDocument(labels: RekLabel[], idConfidenceMin = 70): { isIdDoc: boolean; confidence: number } {
   const kw = ["passport","identity document","id card","driving license","driver's license","document","card","text"];
   const m  = labels.filter(l => kw.some(k => l.Name.toLowerCase().includes(k)));
   if (!m.length) return { isIdDoc: false, confidence: 0 };
   const best = Math.max(...m.map(l => l.Confidence));
-  return { isIdDoc: best >= 70, confidence: best };
+  return { isIdDoc: best >= idConfidenceMin, confidence: best };
 }
 
 /* ── Input type ─────────────────────────────────────────────── */
@@ -363,6 +364,8 @@ export async function verifyHandler(req: any, res: any) {
   if (!uid) return res.status(401).json({ error: "Sign in required" });
   input.clientId = uid;
   const cfg = await loadKycSettings();
+  // Thresholds set in the app admin site (raising one needs a second admin).
+  const limits = await appSettings();
   const missing = missingRequired(input, cfg);
   if (missing) return res.status(400).json({ ok: false, reason: missing });
   const ctxRes = await supabaseRpc<ServerContext>("kyc_server_context", {
@@ -530,7 +533,7 @@ export async function verifyHandler(req: any, res: any) {
     }
 
     // ── 9. Doc classification ─────────────────────────────────
-    const docClass = classifyIdDocument(idLabels);
+    const docClass = classifyIdDocument(idLabels, limits["kyc.id_confidence_min"]);
     if (!docClass.isIdDoc && idText.trim().length < 20) {
       riskScore += 15; flags.push("Uploaded ID does not appear to be an identity document");
     }
@@ -570,7 +573,7 @@ export async function verifyHandler(req: any, res: any) {
     const hardReject =
       selfieFaces.length === 0      ||
       (cfg.face_match && faceMatchScore === 0) ||
-      sp >= 40                      ||
+      sp >= limits["kyc.spoof_reject_score"] ||
       docReuseResult                ||
       duplicateFaceResult.duplicate ||
       (mrz.found && mrz.expired === true) ||
@@ -595,7 +598,7 @@ export async function verifyHandler(req: any, res: any) {
     // ── Index face on clean/review pass (not hard reject) ─────
     // AI suspicious:true with medium/high confidence always forces review
     const aiForceReview = aiAnalysis.suspicious && (aiAnalysis.confidence === 'high' || aiAnalysis.confidence === 'medium');
-    const needsReview = riskScore >= 30 || aiForceReview;
+    const needsReview = riskScore >= limits["kyc.review_risk_score"] || aiForceReview;
     if (!hardReject && input.clientId && faceMatchScore >= 90) {
       // Only index high-confidence matches to keep collection clean
       indexFace(input.selfieB64, input.clientId).catch(() => {});
