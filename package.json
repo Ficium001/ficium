@@ -30,6 +30,7 @@
     "@capacitor/browser": "8.0.5",
     "@capacitor/core": "8.6.2",
     "@capacitor/ios": "8.6.2",
+    "@capgo/capacitor-document-scanner": "8.4.21",
     "@ficium/contract": "file:vendor/ficium-contract-1.11.0.tgz",
     "@hookform/resolvers": "^7.0.10",
     "@supabase/supabase-js": "^2.120.0",
