@@ -20,6 +20,7 @@ import {
   Hero, HeroButton, GradText, type HeroStat,
   Reveal, SectionHead, Panel, PanelHead, Feed, FeedItem, DarkCallout,
 } from "@/shared/ui/dashboard";
+import { DraftBanner } from "../components/DraftBanner";
 
 // Map notification kind → Feed tone
 const KIND_TONE: Record<NotificationKind, "good" | "warn" | "bad" | "blue" | "violet"> = {
@@ -98,6 +99,7 @@ export default function Requests() {
               containing the row — which silently breaks both the bounded
               scroll container and the visible sidebar next to it. */}
           <Reveal className="min-w-0">
+            <DraftBanner className="mb-4" />
             <SectionHead
               title="Your requests"
               subtitle="Live requests — providers bid on each"

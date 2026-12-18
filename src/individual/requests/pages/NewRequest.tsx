@@ -428,6 +428,18 @@ function QuestionScreen({
 }
 
 /* ─── Main wizard ────────────────────────────────────────── */
+/* ─── Draft summary (for the resume card and banners) ─── */
+function draftSummary(d: RequestDraft): string {
+  const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) : null;
+  if (p) {
+    const amt = Number(d.answers["__amount"]);
+    return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
+  }
+  if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
+  return "Finding the right product for you";
+}
+function withSummary(d: RequestDraft): RequestDraft { return { ...d, summary: draftSummary(d) }; }
+
 export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -469,7 +481,7 @@ export default function NewRequest() {
   const [wantsMonthly,   setWantsMonthly]   = useState(false);
 
   // ── Draft: saved as they go; leaving asks keep going / save / delete ──
-  const snapshot = useMemo<RequestDraft>(() => ({
+  const snapshot = useMemo<RequestDraft>(() => withSummary({
     v: DRAFT_VERSION, stage, productType: product?.type ?? null, qIndex, answers, isJoint, partnerEmail,
     deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
     quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly,
@@ -497,15 +509,13 @@ export default function NewRequest() {
     draft.resumed();
   };
 
-  const draftSummary = (d: RequestDraft): string => {
-    const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) : null;
-    if (p) {
-      const amt = Number(d.answers["__amount"]);
-      return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
-    }
-    if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
-    return "Finding the right product for you";
-  };
+
+  // "Continue" from a banner elsewhere in the app: resume straight away.
+  const resumeNow = searchParams.get("resume") === "1";
+  useEffect(() => {
+    if (resumeNow && draft.load.status === "found") restoreDraft(draft.load.saved.draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the draft arrives
+  }, [resumeNow, draft.load.status]);
 
   const toggleProduct = (type: ProductType) => {
     setSelectedTypes(prev => prev.includes(type) ? prev.filter(t => t !== type) : [...prev, type]);
