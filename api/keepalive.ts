@@ -31,9 +31,11 @@ export default async function handler(_req: any, res: any): Promise<void> {
   const start = Date.now();
   let ok = false;
   try {
-    // Public, non-personal table: the ping proves the database is awake and reads nothing private.
-    const r = await fetch(`${url}/rest/v1/app_features?select=key&limit=1`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    // The app's public settings: proves the database is awake and reads nothing private.
+    const r = await fetch(`${url}/rest/v1/rpc/app_settings`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: "{}",
       signal: AbortSignal.timeout(10_000),
     });
     ok = r.ok;

@@ -32,4 +32,6 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261217200000_kyc_field_rules_and_vault_copies",
   "20261218080000_kyc_vault_pending",
   "20261218190000_app_settings",
+  "20261218210000_baseline_parity",
+  "20261218220000_drop_dead_fico_and_flags",
 ];
