@@ -37,4 +37,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261218230000_close_account_without_fico",
   "20261218240000_app_settings_more",
   "20261218250000_request_drafts",
+  "20261218260000_product_catalog",
 ];

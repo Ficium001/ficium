@@ -12,11 +12,11 @@ import {
 
 const fmt = (n: number) => new Intl.NumberFormat("en-MU").format(n);
 const QUICK_SHARES = [0, 10, 20, 30];
-/** Above this share, many banks ask for more of the borrower's own money. */
-const TYPICAL_MAX_PCT = 80;
 
-export function FinancingSplit({ costLabel, split, limits, onChange }: {
+export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxPct = 80 }: {
   costLabel: string;               // e.g. "Vehicle price"
+  /** Above this share financed, suggest a bigger contribution (set per product in the admin site). */
+  typicalMaxPct?: number;
   split: Split | null;
   limits: Limits;
   onChange: (s: Split) => void;
@@ -90,9 +90,9 @@ export function FinancingSplit({ costLabel, split, limits, onChange }: {
               The most providers finance here is MUR {fmt(limits.maxFinancing)}, so you'd put in at least MUR {fmt(split.cost - limits.maxFinancing)}.
             </p>
           )}
-          {!capped && pct > TYPICAL_MAX_PCT && (
+          {!capped && pct > typicalMaxPct && (
             <p className="text-[12px] text-muted">
-              Many banks finance up to {TYPICAL_MAX_PCT}% of the price. Putting in more of your own usually brings better offers.
+              Many banks finance up to {typicalMaxPct}% of the price. Putting in more of your own usually brings better offers.
             </p>
           )}
         </>
