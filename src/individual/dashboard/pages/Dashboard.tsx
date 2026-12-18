@@ -19,6 +19,7 @@ import {
 } from "@/individual/dashboard/components";
 import { WhatAreYouPlanningSection } from "@/individual/dashboard/components/WhatAreYouPlanningSection";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
+import { DraftBanner } from "@/individual/requests/components/DraftBanner";
 import { statusFilterKey } from "@/individual/requests/api/requests";
 import { BottomNav } from "@/shared/ui";
 import { Hero, HeroButton, GradText, type HeroStat } from "@/shared/ui/dashboard";
@@ -164,6 +165,8 @@ export default function Dashboard() {
         {profile && (
           <OnboardingBanners kycVerified={kycVerified} hasDossier={hasDossier} />
         )}
+
+        <DraftBanner />
 
         {/* 1 — Live offers + Recommended for you (2/3 + 1/3 on desktop, stacked on mobile) */}
         {requests.some(r => r.status === "open") ? (

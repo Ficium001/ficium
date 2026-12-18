@@ -30,6 +30,8 @@ export type RequestDraft = {
   multiPurpose: string;
   multiTermMonths: number;
   wantsMonthly: boolean;
+  /** One line for the "unfinished application" banners, e.g. "Vehicle Loan, MUR 500,000". */
+  summary?: string;
 };
 
 export type SavedDraft = { draft: RequestDraft; updatedAt: string };
