@@ -58,7 +58,11 @@ Live market data is injected in the user message.`;
 // snapshot values themselves, so a client sending made-up numbers only ever
 // caches (and sees) a summary for those made-up numbers.
 
-const SUMMARY_TTL_MS   = 15 * 60 * 1000;
+// Reuse time: app setting app.market_summary_refresh_minutes (15 by default).
+let summaryTtlMs = 15 * 60 * 1000;
+export function setSummaryTtlMinutes(m: number): void {
+  if (Number.isInteger(m) && m >= 5 && m <= 240) summaryTtlMs = m * 60_000;
+}
 const SUMMARY_MAX_KEYS = 50;
 const SUMMARY_FIELDS   = ["repoRate", "usdMur", "eurMur", "gbpMur", "semdex", "inflation",
                           "usdChange", "semdexChange", "inflationChange"] as const;
@@ -78,7 +82,7 @@ export function getCachedSummary(key: string, now = Date.now()): string | null {
 export function setCachedSummary(key: string, text: string, now = Date.now()): void {
   if (!text.trim()) return;
   summaryCache.delete(key);
-  summaryCache.set(key, { text, expiresAt: now + SUMMARY_TTL_MS });
+  summaryCache.set(key, { text, expiresAt: now + summaryTtlMs });
   while (summaryCache.size > SUMMARY_MAX_KEYS) {
     const oldest = summaryCache.keys().next().value;
     if (oldest === undefined) break;
@@ -118,6 +122,7 @@ export default async function handler(req: any, res: any) {
 
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
   const quota = await consumeAiQuota(user.id, "market", fetch, await setting("app.ai_market_daily_limit"));
+  setSummaryTtlMinutes(await setting("app.market_summary_refresh_minutes"));
   if (!quota.allowed) { const q = quotaRefusal(quota); return R.error(res, q.message, q.status, q.code); }
 
   // ── Summary ────────────────────────────────────────────────────────────────

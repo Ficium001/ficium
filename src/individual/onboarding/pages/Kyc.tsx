@@ -58,7 +58,9 @@ export default function Kyc() {
   // The NIC photo scanned at signup, already in the borrower's KYC folder.
   const [signupIdPath, setSignupIdPath] = useState<string | null>(null);
   // Offered countries: admin setting kyc.countries.
-  const COUNTRIES = useAppSettings()["kyc.countries"];
+  const settings = useAppSettings();
+  const COUNTRIES = settings["kyc.countries"];
+  const uploadMb = settings["kyc.upload_max_mb"];
 
   const {
     register,
@@ -341,7 +343,7 @@ export default function Kyc() {
               <DocumentCapture
                 icon={<FileText size={20} />}
                 title={`${residenceStatus === "work_permit" ? "Scan your work permit" : "Scan your student permit"}${req.permit ? "" : " (optional)"}`}
-                hint="Your valid permit, cropped to the page. Or upload a JPG, PNG or PDF, max 5MB."
+                hint={`Your valid permit, cropped to the page. Or upload a JPG, PNG or PDF, max ${uploadMb} MB.`}
                 file={permitFile} shape="page"
                 onFile={setPermitFile}
                 inputId="permitFile"
@@ -388,7 +390,7 @@ export default function Kyc() {
             <DocumentCapture
               icon={<FileText size={20} />}
               title="Scan your proof of address"
-              hint="Utility bill, bank statement or official letter dated within 3 months. If your utility bill is not in your name, use your bank statement instead. Or upload a JPG, PNG or PDF, max 5MB."
+              hint={`Utility bill, bank statement or official letter dated within 3 months. If your utility bill is not in your name, use your bank statement instead. Or upload a JPG, PNG or PDF, max ${uploadMb} MB.`}
               file={proofFile} shape="page"
               onFile={setProofFile}
               inputId="proofFile"

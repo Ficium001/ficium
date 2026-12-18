@@ -12,9 +12,12 @@
  * A retry after a partial failure is safe: step 1 reports already_closed and
  * step 2 runs again.
  *
- * OFF unless ACCOUNT_CLOSURE_RETENTION_YEARS is set (≥ 7): see _lib/env.ts.
+ * OFF unless ACCOUNT_CLOSURE_RETENTION_YEARS is set (≥ 7): see _lib/env.ts. That env
+ * var is the on/off switch and a floor; the years actually kept come from the app
+ * setting compliance.account_closure_retention_years, never fewer than the env value.
  */
 import { Env }                                    from "./_lib/env.js";
+import { setting }                                from "./_lib/appSettings.js";
 import { Response }                               from "./_lib/response.js";
 import { requireUser, sendAuthError, bearerToken } from "./_lib/auth.js";
 import { getServiceDb }                           from "./_lib/db.js";
@@ -39,9 +42,16 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 }
 
+/** Years to keep records, or null while closure is switched off. */
+async function retentionYears(): Promise<number | null> {
+  const floor = Env.accountClosureRetentionYears();
+  if (floor === null) return null;
+  return Math.max(floor, await setting("compliance.account_closure_retention_years"));
+}
+
 async function status(req: any, res: any): Promise<void> {
   await requireUser(req);
-  const years = Env.accountClosureRetentionYears();
+  const years = await retentionYears();
   return Response.ok(res, { closureAvailable: years !== null, retentionYears: years });
 }
 
@@ -51,7 +61,7 @@ async function close(req: any, res: any): Promise<void> {
   if ((req.body ?? {}).action !== "close") {
     return Response.error(res, "Unknown action", 400, "BAD_ACTION");
   }
-  const years = Env.accountClosureRetentionYears();
+  const years = await retentionYears();
   if (years === null) {
     return Response.error(res, "Account closure is not available yet.", 503, "CLOSURE_DISABLED");
   }

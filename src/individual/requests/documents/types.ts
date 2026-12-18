@@ -32,5 +32,4 @@ export interface BankDocumentChecklist {
   items: BankDocumentItem[];
 }
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const ACCEPTED_TYPES = ["application/pdf", "image/jpeg", "image/png"];

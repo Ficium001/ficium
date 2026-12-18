@@ -17,6 +17,9 @@ export const APP_SETTING_DEFAULTS = {
   "security.app_idle_lock_minutes": 15,
   "security.app_background_grace_seconds": 60,
   "security.password_min_length": 10,
+  // Upload limits, in MB. The storage buckets enforce the same numbers.
+  "kyc.upload_max_mb": 5,
+  "app.vault_upload_max_mb": 10,
   "kyc.countries": [
     "Mauritius", "Réunion", "Madagascar", "Seychelles", "Comoros",
     "India", "South Africa", "France", "United Kingdom",
@@ -67,6 +70,14 @@ export function fetchAppSettings(): Promise<AppSettings> {
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+/** The settings as last read, for code outside React. */
+export function appSettingsNow(): AppSettings { return current; }
+
+/** null if the file fits, else a sentence saying the limit. */
+export function tooBig(file: { size: number }, maxMb: number): string | null {
+  return file.size > maxMb * 1024 * 1024 ? `Files must be ${maxMb} MB or less.` : null;
+}
 
 /** The current settings; the defaults until the first read finishes. */
 export function useAppSettings(): AppSettings {

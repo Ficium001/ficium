@@ -13,8 +13,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Clock, FileText, Upload, XCircle } from "lucide-react";
 import { uploadVaultDocument, type VaultDocType } from "../../../vault/api/vault";
 import { fetchBankDocuments, sendBankDocument } from "../api/documents";
+import { tooBig, useAppSettings } from "@/shared/settings/appSettings";
 import {
-  ACCEPTED_TYPES, MAX_UPLOAD_BYTES,
+  ACCEPTED_TYPES,
   type BankDocStatus, type BankDocumentChecklist, type BankDocumentItem, type VaultOption,
 } from "../types";
 
@@ -193,6 +194,7 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [date, setDate] = useState("");
+  const maxMb = useAppSettings()["app.vault_upload_max_mb"];
   // Fixed when the form opens (render must stay pure).
   const [{ today, oldest }] = useState(() => {
     const now = Date.now();
@@ -206,7 +208,7 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
   const problem =
     !file ? null
     : !ACCEPTED_TYPES.includes(file.type) ? "Use a PDF, JPEG or PNG file."
-    : file.size > MAX_UPLOAD_BYTES ? "Files must be 10 MB or less."
+    : tooBig(file, maxMb) ? tooBig(file, maxMb)
     : !date ? "Give the date the document covers."
     : oldest && date < oldest ? `The bank needs a document from the last ${item.max_age_days} days.`
     : date > today ? "That date is in the future."
@@ -231,7 +233,7 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
              aria-label={`File for ${item.name}`} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       <button onClick={() => fileRef.current?.click()}
               className="w-full text-left text-[12px] border border-dashed border-ink/20 rounded-lg px-3 py-2.5 hover:border-ficium/40">
-        {file ? file.name : "Choose a PDF, JPEG or PNG (10 MB max)"}
+        {file ? file.name : `Choose a PDF, JPEG or PNG (${maxMb} MB max)`}
       </button>
       <label className="flex items-center gap-2 text-[12px] text-ink">
         Date the document covers

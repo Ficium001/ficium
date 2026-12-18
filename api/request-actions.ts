@@ -24,6 +24,7 @@ import { Response }                   from "./_lib/response.js";
 import { requireUser, sendAuthError } from "./_lib/auth.js";
 import { getServiceDb }               from "./_lib/db.js";
 import { generateToken, hashToken, sendInvitationEmail } from "./_lib/handlers/joint-invitation.js";
+import { setting } from "./_lib/appSettings.js";
 import { listDocuments, sendDocument } from "./_lib/handlers/deal-documents.js";
 import { renderChatMessage, ContractError } from "@ficium/contract";
 import { handleCors }                 from "./_lib/cors.js";
@@ -377,6 +378,7 @@ async function invitationCreate(body: Record<string, unknown>, userId: string, r
   const rawToken = generateToken();
   const tokenHash = hashToken(rawToken);
 
+  const ttlDays = await setting("app.invitation_ttl_days");
   const { data: invitationId, error: rpcErr } = await (db as any).rpc("create_request_invitation", {
     p_request_id: requestId,
     p_inviter_client_id: userId,
@@ -387,7 +389,7 @@ async function invitationCreate(body: Record<string, unknown>, userId: string, r
     p_proposed_role: proposedRole ?? "co_applicant",
     p_proposed_liability: proposedLiability ?? null,
     p_proposed_ownership_bps: proposedOwnershipBps ?? null,
-    p_ttl_days: 7,
+    p_ttl_days: ttlDays,
   });
 
   if (rpcErr) {
@@ -401,6 +403,7 @@ async function invitationCreate(body: Record<string, unknown>, userId: string, r
     productType: requestRow.product_type,
     amount: Number(requestRow.amount),
     rawToken,
+    ttlDays,
     requestOrigin,
   });
 

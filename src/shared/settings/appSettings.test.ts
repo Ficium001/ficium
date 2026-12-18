@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_SETTING_DEFAULTS, mergeAppSettings } from "./appSettings";
+import { APP_SETTING_DEFAULTS, mergeAppSettings, tooBig } from "./appSettings";
 import { applyLockSettings, LOCK_POLICY } from "@/shared/platform/lockPolicy";
 
 describe("app settings on the device", () => {
@@ -32,5 +32,12 @@ describe("app lock timers from settings", () => {
     expect(LOCK_POLICY.idleTimeoutMs).toBe(5 * 60_000);
     expect(LOCK_POLICY.backgroundGraceMs).toBe(30_000);
     applyLockSettings(15, 60);         // restore for other tests
+  });
+});
+
+describe("upload limits", () => {
+  it("says the limit only when a file is over it", () => {
+    expect(tooBig({ size: 5 * 1024 * 1024 }, 5)).toBeNull();
+    expect(tooBig({ size: 5 * 1024 * 1024 + 1 }, 5)).toBe("Files must be 5 MB or less.");
   });
 });
