@@ -153,10 +153,35 @@ type Question = {
   costLabel?:   string;
   /** "choices" only: several short pick-one questions on one page. */
   groups?:      { key: string; label: string; options: string[] }[];
+  /** "financing" only: use the price split only for these answers; otherwise a plain amount. */
+  financeWhen?: { key: string; values: string[] };
 };
+
+/** The question as it applies now: a conditional price split falls back to a plain amount. */
+function resolveQuestion(q: Question, answers: Record<string, string>): Question {
+  if (q.type === "financing" && q.financeWhen && !q.financeWhen.values.includes(answers[q.financeWhen.key] ?? "")) {
+    return { key: "__amount", type: "amount", question: "How much does your business need?", subtext: "Loan amount in MUR" };
+  }
+  return q;
+}
+
+/** Answers that still apply: drops a price and contribution left over from a purpose the borrower changed. */
+function activeAnswers(t: ProductType, answers: Record<string, string>): Record<string, string> {
+  const out = { ...answers };
+  for (const q of QUESTION_SETS[t] ?? []) {
+    if (q.type === "financing" && q.costKey && resolveQuestion(q, answers).type !== "financing") {
+      delete out[q.costKey];
+      delete out["deposit_amount"];
+    }
+  }
+  return out;
+}
 
 /** The price field's name follows what the money is for. */
 function costLabelFor(q: Question, answers: Record<string, string>): string {
+  if (q.costKey === "asset_value") {
+    return answers["loan_purpose"] === "Property acquisition" ? "Property price" : "Equipment price";
+  }
   if (q.costKey === "property_value") {
     if (answers["purpose"] === "Refinance")    return "Current property value";
     if (answers["purpose"] === "Construction") return "Total cost (land and build)";
@@ -195,20 +220,26 @@ const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
     { key: "__term",          question: "Over how many months?",                  type: "term"    },
   ],
   business_loan: [
-    { key: "__amount",        question: "How much does your business need?",      subtext: "Loan amount in MUR",                                                type: "amount"  },
-    { key: "__term",          question: "Over how many months?",                  type: "term"    },
-    { key: "loan_purpose",    question: "What is the loan for?",                  type: "select",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"], required: true },
-    { key: "business_type",   question: "What type of business?",                 type: "select",  options: ["Sole trader", "SME", "Company / Ltd", "Partnership"], required: true },
+    { key: "__what",          question: "What is the loan for?",                  type: "choices", groups: [
+        { key: "loan_purpose",  label: "The money is for",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"] },
+        { key: "business_type", label: "Your business",     options: ["Sole trader", "SME", "Company / Ltd", "Partnership"] },
+      ] },
     { key: "years_operating", question: "How long have you been operating?",      type: "select",  options: ["Less than 1 year", "1–2 years", "3–5 years", "5+ years"], required: true },
     { key: "annual_turnover", question: "Annual turnover? (MUR)",                 subtext: "Most recent financial year",                                        type: "number",  placeholder: "e.g. 5000000", required: true },
+    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "asset_value", costLabel: "Price",
+      financeWhen: { key: "loan_purpose", values: ["Equipment", "Property acquisition"] } },
+    { key: "__term",          question: "Over how many months?",                  type: "term"    },
   ],
   sme_loan: [
-    { key: "__amount",        question: "How much does your business need?",      type: "amount"  },
-    { key: "__term",          question: "Over how many months?",                  type: "term"    },
-    { key: "loan_purpose",    question: "What is the loan for?",                  type: "select",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"], required: true },
-    { key: "business_type",   question: "What type of business?",                 type: "select",  options: ["Sole trader", "SME", "Company / Ltd", "Partnership"], required: true },
+    { key: "__what",          question: "What is the loan for?",                  type: "choices", groups: [
+        { key: "loan_purpose",  label: "The money is for",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"] },
+        { key: "business_type", label: "Your business",     options: ["Sole trader", "SME", "Company / Ltd", "Partnership"] },
+      ] },
     { key: "years_operating", question: "How long have you been operating?",      type: "select",  options: ["Less than 1 year", "1–2 years", "3–5 years", "5+ years"], required: true },
-    { key: "annual_turnover", question: "Annual turnover? (MUR)",                 type: "number",  placeholder: "e.g. 5000000", required: true },
+    { key: "annual_turnover", question: "Annual turnover? (MUR)",                 subtext: "Most recent financial year",                                        type: "number",  placeholder: "e.g. 5000000", required: true },
+    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "asset_value", costLabel: "Price",
+      financeWhen: { key: "loan_purpose", values: ["Equipment", "Property acquisition"] } },
+    { key: "__term",          question: "Over how many months?",                  type: "term"    },
   ],
   fixed_deposit: [
     { key: "__amount",        question: "How much do you want to deposit?",       subtext: "Amount in MUR",                                                     type: "amount"  },
@@ -277,7 +308,7 @@ function buildPurpose(answers: Record<string, string>): string {
 
 /* ─── Single question screen ─────────────────────────────── */
 function QuestionScreen({
-  question, product, answers, onAnswer, onAdvance, onBack, onSkip,
+  question: rawQuestion, product, answers, onAnswer, onAdvance, onBack, onSkip,
   questionNum, totalQuestions,
 }: {
   question:        Question;
@@ -290,6 +321,7 @@ function QuestionScreen({
   questionNum:     number;
   totalQuestions:  number;
 }) {
+  const question = resolveQuestion(rawQuestion, answers);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const currentVal = answers[question.key] ?? "";
   const [localVal, setLocalVal] = useState(currentVal);
@@ -737,11 +769,11 @@ export default function NewRequest() {
     const result = await createRequest({
       productType:         product.type,
       amount,
-      purpose:             buildPurpose(answers),
+      purpose:             buildPurpose(activeAnswers(product.type, answers)),
       preferredTermMonths: termMonths,
       decisionDeadline,
       productAnswers:      Object.fromEntries(
-        Object.entries(answers).filter(([k, v]) => v && !k.startsWith("__"))
+        Object.entries(activeAnswers(product.type, answers)).filter(([k, v]) => v && !k.startsWith("__"))
       ),
       namedBidderConsent:  namedConsent,
     });
@@ -1222,11 +1254,11 @@ export default function NewRequest() {
               </div>
 
               <div className="px-6 py-5 space-y-3">
-                <ReviewRow label={isAssetFinance(product.type) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
+                <ReviewRow label={isAssetFinance(product.type, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
                 {answers["__term"] && product.type !== "credit_card" && product.type !== "fixed_deposit" && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}
-                {Object.entries(answers)
+                {Object.entries(activeAnswers(product.type, answers))
                   .filter(([k, v]) => v && !k.startsWith("__"))
                   .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
                 }
@@ -1332,13 +1364,13 @@ export default function NewRequest() {
 }
 
 /* ─── Review helpers ─────────────────────────────────────── */
-function isAssetFinance(t: ProductType): boolean {
-  return (QUESTION_SETS[t] ?? []).some(q => q.type === "financing");
+function isAssetFinance(t: ProductType, answers: Record<string, string>): boolean {
+  return (QUESTION_SETS[t] ?? []).some(q => resolveQuestion(q, answers).type === "financing");
 }
 const REVIEW_LABELS: Record<string, string> = {
-  property_value: "Property price", vehicle_value: "Vehicle price", deposit_amount: "Your contribution",
+  property_value: "Property price", vehicle_value: "Vehicle price", asset_value: "Price", deposit_amount: "Your contribution",
 };
-const MONEY_KEYS = new Set(["property_value", "vehicle_value", "deposit_amount", "annual_turnover",
+const MONEY_KEYS = new Set(["property_value", "vehicle_value", "asset_value", "deposit_amount", "annual_turnover",
   "credit_limit", "target_amount", "monthly_contribution"]);
 function reviewLabel(k: string): string { return REVIEW_LABELS[k] ?? k.replace(/_/g, " "); }
 function reviewValue(k: string, v: string): string {
