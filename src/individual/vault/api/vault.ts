@@ -7,6 +7,7 @@
 
 import { supabase , getCachedUser } from "@/shared/lib/supabase";
 import { apiFetch } from "@/shared/lib/apiClient";
+import { appSettingsNow, tooBig } from "@/shared/settings/appSettings";
 
 export type VaultDocType =
   | "nic" | "passport" | "birth_certificate" | "driving_licence"
@@ -89,6 +90,8 @@ export async function uploadVaultDocument(
 ): Promise<UploadResult> {
   const { data: { user } } = await getCachedUser();
   if (!user) return { ok: false, error: "Not signed in" };
+  const big = tooBig(file, appSettingsNow()["app.vault_upload_max_mb"]);
+  if (big) return { ok: false, error: big };
 
   const ext         = file.name.split(".").pop() ?? "bin";
   const storagePath = `${user.id}/${docType}/${Date.now()}.${ext}`;

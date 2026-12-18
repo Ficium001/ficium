@@ -8,6 +8,7 @@
 import { supabase , getCachedUser } from "../../../shared/lib/supabase";
 import { audit }    from "../../../shared/lib/audit";
 import { activeProvider } from "./kyc-providers";
+import { appSettingsNow, tooBig } from "@/shared/settings/appSettings";
 
 /* ---------- Types ---------- */
 
@@ -64,6 +65,8 @@ async function uploadKycFile(
   file:   File,
   label:  "id" | "selfie" | "proof_of_address"
 ): Promise<{ path: string } | { error: string }> {
+  const big = tooBig(file, appSettingsNow()["kyc.upload_max_mb"]);
+  if (big) return { error: big };
   const ext  = file.name.split(".").pop() ?? "jpg";
   const path = `${userId}/${label}-${Date.now()}.${ext}`;
 

@@ -5,6 +5,7 @@
 import { useState, useRef, useCallback }  from "react";
 import { X, Upload, FileText, ChevronRight } from "lucide-react";
 import { Button }       from "@/shared/ui";
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { DOC_TYPE_LABELS, type VaultDocType } from "../api/vault";
 
 // ── Doc category menu ─────────────────────────────────────────────────────────
@@ -56,6 +57,7 @@ export function UploadSheet({ onUpload, onClose }: Props) {
   const [selectedType, setSelectedType] = useState<VaultDocType | null>(null);
   const [dragOver,    setDragOver]    = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const maxMb = useAppSettings()["app.vault_upload_max_mb"];
 
   const handleFile = useCallback((file: File) => {
     if (!selectedType) return;
@@ -188,7 +190,7 @@ export function UploadSheet({ onUpload, onClose }: Props) {
                   </p>
                   <p className="text-[12px] text-muted mt-1">or drag and drop here</p>
                 </div>
-                <p className="text-[11px] text-muted/60">JPG · PNG · PDF · Max 10 MB</p>
+                <p className="text-[11px] text-muted/60">JPG · PNG · PDF · Max {maxMb} MB</p>
 
                 <input
                   ref={fileInputRef}

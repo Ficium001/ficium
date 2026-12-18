@@ -26,10 +26,24 @@ export const SETTING_DEFAULTS = {
   "kyc.scan_limit_anon_per_hour": 10,
   "kyc.scan_limit_user_per_hour": 30,
   "kyc.signup_photo_retention_hours": 72,
+  "kyc.upload_max_mb": 5,
+  "app.vault_upload_max_mb": 10,
+  "app.invitation_ttl_days": 7,
+  "app.fia_model": "claude-sonnet-4-6",
+  "app.fia_max_tokens": 800,
+  "app.market_summary_refresh_minutes": 15,
+  "compliance.account_closure_retention_years": 7,
 } as const;
 
+/** Models Fia may use; anything else falls back to the default. */
+export const FIA_MODELS = ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
+export function fiaModel(v: string): string {
+  return (FIA_MODELS as readonly string[]).includes(v) ? v : SETTING_DEFAULTS["app.fia_model"];
+}
+
 export type SettingKey = keyof typeof SETTING_DEFAULTS;
-type Values = { -readonly [K in SettingKey]: (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : number };
+type Values = { -readonly [K in SettingKey]:
+  (typeof SETTING_DEFAULTS)[K] extends boolean ? boolean : (typeof SETTING_DEFAULTS)[K] extends string ? string : number };
 
 const TTL_MS = 60_000;
 let cache: { at: number; values: Values } | null = null;

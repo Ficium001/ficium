@@ -73,6 +73,8 @@ interface InvitationEmailParams {
   productType: string;
   amount: number;
   rawToken: string;
+  /** How long the link lives (app setting app.invitation_ttl_days). */
+  ttlDays?: number;
   /** The Origin of the request that created the invitation (web app only). */
   requestOrigin?: string | null;
 }
@@ -86,7 +88,7 @@ export async function sendInvitationEmail(p: InvitationEmailParams): Promise<voi
   }
 
   const link = `${appBaseUrl(p.requestOrigin)}/invite/${encodeURIComponent(p.rawToken)}`;
-  const body = `${p.inviterName} has invited you to join a ${p.productType.replace(/_/g, " ")} request for ${fmtMUR(p.amount)} on Ficium. Accepting means you'll be jointly responsible for this request. This link expires in 7 days.`;
+  const body = `${p.inviterName} has invited you to join a ${p.productType.replace(/_/g, " ")} request for ${fmtMUR(p.amount)} on Ficium. Accepting means you'll be jointly responsible for this request. This link expires in ${p.ttlDays ?? 7} day${(p.ttlDays ?? 7) === 1 ? "" : "s"}.`;
 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
