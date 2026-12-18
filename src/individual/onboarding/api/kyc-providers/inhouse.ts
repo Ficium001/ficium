@@ -59,22 +59,22 @@ export const inhouseProvider: KycProvider = {
       const [idUrl, selfieUrl, poaUrl, permitUrl] = await Promise.all([
         getSignedUrl(input.idDocumentPath),
         getSignedUrl(input.selfiePath),
-        getSignedUrl(input.proofOfAddressPath),
+        input.proofOfAddressPath ? getSignedUrl(input.proofOfAddressPath) : Promise.resolve(null),
         input.permitPath ? getSignedUrl(input.permitPath) : Promise.resolve(null),
       ]);
 
-      if (!idUrl || !selfieUrl || !poaUrl) {
+      if (!idUrl || !selfieUrl || (input.proofOfAddressPath && !poaUrl)) {
         return { ok: false, reason: "Could not access uploaded documents. Please try again.", referenceId };
       }
 
       // 2. Fetch images as base64 (with compression for images, passthrough for PDF)
-      const poaFileName = input.proofOfAddressPath.split("/").pop() ?? "";
+      const poaFileName = input.proofOfAddressPath?.split("/").pop() ?? "";
       const poaIsPdf    = poaFileName.toLowerCase().endsWith(".pdf");
       const permitIsPdf = (input.permitPath ?? "").toLowerCase().endsWith(".pdf");
       const [idB64, selfieB64, poaB64, permitB64] = await Promise.all([
         fetchAsBase64(idUrl),
         fetchAsBase64(selfieUrl),
-        fetchAsBase64(poaUrl, poaIsPdf),
+        poaUrl ? fetchAsBase64(poaUrl, poaIsPdf) : Promise.resolve(null),
         permitUrl ? fetchAsBase64(permitUrl, permitIsPdf) : Promise.resolve(null),
       ]);
 
@@ -85,7 +85,7 @@ export const inhouseProvider: KycProvider = {
         body: JSON.stringify(Object.fromEntries(Object.entries({
           idB64,
           selfieB64,
-          poaB64,
+          poaB64:         poaB64 ?? null,
           // The server records the outcome for the signed-in user from these:
           idPath:         input.idDocumentPath,
           selfiePath:     input.selfiePath,
@@ -99,7 +99,7 @@ export const inhouseProvider: KycProvider = {
           addressLine1:   input.addressLine1,
           addressLine2:   input.addressLine2,
           postalCode:     input.postalCode,
-          poaFileName,
+          poaFileName:    poaFileName || null,
           nationality:             input.nationality,
           residenceStatus:         input.residenceStatus,
           sameNationalityResidence: input.sameNationalityResidence,
@@ -109,6 +109,13 @@ export const inhouseProvider: KycProvider = {
 
       if (!res.ok) {
         const errText = await res.text();
+        if (res.status === 400) {
+          // A field the policy requires is missing: the server says which.
+          try {
+            const body = JSON.parse(errText) as { reason?: string };
+            if (body.reason) return { ok: false, referenceId, reason: body.reason };
+          } catch { /* not JSON: fall through */ }
+        }
         throw new Error(`kyc-verify ${res.status}: ${errText.slice(0, 300)}`);
       }
       const result = await res.json() as KycVerifyResult & { flags?: string[] };

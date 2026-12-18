@@ -3,7 +3,7 @@
  * Shows doc type, extraction status badge, doc date, and actions.
  */
 import { useState }                                from "react";
-import { FileText, Eye, Trash2, Loader2, CheckCircle2, AlertCircle, Clock, AlertTriangle } from "lucide-react";
+import { FileText, Eye, Trash2, Loader2, CheckCircle2, AlertCircle, Clock, AlertTriangle, Lock } from "lucide-react";
 import { DOC_TYPE_LABELS, EXTRACT_STATUS_LABELS, type VaultDocument, type ExtractStatus } from "../api/vault";
 
 // ── Status badge ──────────────────────────────────────────────────────────────
@@ -72,6 +72,12 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
             {DOC_TYPE_LABELS[doc.doc_type]}
           </span>
           <StatusBadge status={doc.extract_status} />
+          {doc.locked && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[10px] font-semibold bg-ink/6 text-muted"
+              title="Filed by your identity check. It can't be edited or removed.">
+              <Lock size={10} /> From KYC · read-only
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 mt-1 flex-wrap">
           <span className="text-[11px] text-muted truncate max-w-[160px]">{doc.file_name}</span>
@@ -104,14 +110,14 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
         >
           {viewing ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
         </button>
-        <button
+        {!doc.locked && <button
           onClick={handleDelete}
           disabled={deleting}
           className="w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:text-bad hover:bg-bad/6 transition-all disabled:opacity-40"
           title="Delete"
         >
           {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-        </button>
+        </button>}
       </div>
     </div>
   );

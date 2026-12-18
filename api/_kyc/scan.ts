@@ -30,6 +30,7 @@ import { extractIdFields } from "./claudeVision.js";
 import { supabaseQuery, supabaseInsert } from "./db.js";
 import { requireUser } from "../_lib/auth.js";
 import { Env } from "../_lib/env.js";
+import { stageSignupScan } from "./signupId.js";
 
 interface ScanInput {
   idB64?: string;
@@ -125,8 +126,14 @@ export async function scanHandler(req: any, res: any) {
       });
     }
 
+    // Signup (no account yet): keep the photo so the KYC step can reuse it
+    // instead of asking for the NIC again. Signed-in scans are uploaded by the
+    // KYC form itself.
+    const scanToken = clientId ? undefined : (await stageSignupScan(input.idB64)) ?? undefined;
+
     return res.status(200).json({
       found: true,
+      scanToken,
       documentType,
       documentNumber,
       documentNumberConfidence: documentNumber ? numberConfidence : undefined,

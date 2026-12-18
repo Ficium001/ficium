@@ -40,6 +40,8 @@ export default function RegisterIndividual() {
   const [scanState, setScanState] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  // Kept so the KYC step reuses this photo instead of asking for the NIC again.
+  const [scanCarry, setScanCarry] = useState<{ token?: string; number?: string; type?: "national_id" | "passport" }>({});
 
   const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -57,8 +59,12 @@ export default function RegisterIndividual() {
   const runScan = async (file: File) => {
     setScanState("scanning");
     setScanMessage(null);
+    setScanCarry({});
     try {
       const result = await scanIdDocument(file);
+      if (result.found) {
+        setScanCarry({ token: result.scanToken, number: result.documentNumber, type: result.documentType });
+      }
       if (result.found && (result.firstName || result.lastName || result.sex || result.dateOfBirth)) {
         if (result.firstName)   setValue("firstName", result.firstName, { shouldValidate: true, shouldDirty: true });
         if (result.lastName)    setValue("lastName", result.lastName, { shouldValidate: true, shouldDirty: true });
@@ -93,6 +99,9 @@ export default function RegisterIndividual() {
       country: data.country,
       dateOfBirth: data.dateOfBirth || undefined,
       gender: data.sex || undefined,
+      kycScanToken: scanCarry.token,
+      kycDocumentNumber: scanCarry.number,
+      kycDocumentType: scanCarry.type,
     });
 
     if (!result.ok) { setSubmitError(result.error.message); return; }
@@ -114,9 +123,9 @@ export default function RegisterIndividual() {
 
           {/* ── SCAN NIC ── */}
           <UploadZone icon={<ScanLine size={20} />} title="Scan your NIC to speed this up"
-            hint="Optional — we'll read your name, sex, and date of birth off the photo. JPG or PNG."
+            hint="Optional — we'll read your name, sex and date of birth, and keep the photo for your identity check so you won't need to scan it again. JPG or PNG."
             file={scanFile}
-            onFile={(f) => { setScanFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); } }}
+            onFile={(f) => { setScanFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); setScanCarry({}); } }}
             inputId="signupScanFile" capture="environment" />
 
           {scanState !== "idle" && (

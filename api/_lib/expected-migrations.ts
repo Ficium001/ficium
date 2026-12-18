@@ -29,4 +29,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261211101000_pg_net_out_of_public",
   "20261214100000_fico_consume_message_closed",
   "20261216120000_named_or_anonymous_bids",
+  "20261217200000_kyc_field_rules_and_vault_copies",
 ];

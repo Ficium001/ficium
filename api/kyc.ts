@@ -9,6 +9,7 @@
  * Routes (was 7 separate functions, now 1):
  *   ?action=verify        → full KYC verification pipeline   (POST)   [was /api/kyc-verify]
  *   ?action=scan           → OCR/vision NIC scan, pre-auth capable (POST)
+ *   ?action=signup-id      → claim the NIC photo scanned at signup (POST, signed in)
  *   ?action=faces         → face collection (create/search/index) (POST) [was /api/kyc-faces]
  *   ?action=liveness      → liveness session/result          (POST)   [was /api/kyc-liveness]
  *   ?action=setup         → one-time collection setup         (POST)   [was /api/kyc-setup]
@@ -16,6 +17,7 @@
 
 import { verifyHandler }     from "./_kyc/verify.js";
 import { scanHandler }       from "./_kyc/scan.js";
+import { signupIdHandler }   from "./_kyc/signupId.js";
 import { facesHandler }      from "./_kyc/faces.js";
 import { livenessHandler }   from "./_kyc/liveness.js";
 import { setupHandler }      from "./_kyc/setup.js";
@@ -35,6 +37,8 @@ const ROUTES: Record<string, { handler: Handler; gate: Gate }> = {
   "verify":      { handler: verifyHandler,     gate: "user"    },
   // Optional auth — handler checks for a token itself (signup has none yet).
   "scan":        { handler: scanHandler,       gate: "none"    },
+  // The signed-in borrower takes over the ID photo they scanned at signup.
+  "signup-id":   { handler: signupIdHandler,   gate: "user"    },
   // No staff operations here: staff work happens on the admin site (ficium-admin), which reaches this
   // app only through its signed API. The old in-app "notify" and "admin-faces" routes were removed
   // on 2026-11-14 (unused; admin-faces took its secret in the query string).
@@ -66,6 +70,7 @@ export default async function handler(req: any, res: any) {
       const user = await requireUser(req);
       // Handlers act for THIS user only; never for an id the browser sends.
       req.authUserId = user.id;
+      req.authUserMetadata = user.metadata ?? {};
     }
   } catch (e) {
     if (sendAuthError(res, e)) return;

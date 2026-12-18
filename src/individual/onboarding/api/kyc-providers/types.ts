@@ -10,17 +10,17 @@ export interface KycVerifyInput {
   documentType:   "national_id" | "passport" | "drivers_license" | "other";
   documentNumber: string;
   dateOfBirth:    string;
-  addressLine1:   string;
+  addressLine1?:  string;
   addressLine2?:  string;
-  city:           string;
+  city?:          string;
   postalCode?:    string;
   country:        string;
   /** Supabase Storage path for the uploaded ID document */
   idDocumentPath:      string;
   /** Supabase Storage path for the uploaded selfie */
   selfiePath:          string;
-  /** Supabase Storage path for the uploaded proof of address */
-  proofOfAddressPath:  string;
+  /** Supabase Storage path for the uploaded proof of address (optional by policy) */
+  proofOfAddressPath?: string;
   /** Nationality (country name) — may differ from country of residence */
   nationality?:        string;
   /** Residence status */

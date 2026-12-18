@@ -15,12 +15,16 @@ export type KycInput = {
   documentType:      "national_id" | "passport" | "drivers_license" | "other";
   documentNumber:    string;
   dateOfBirth:       string;
-  idFile:            File;
+  /** A new ID photo, or… */
+  idFile?:           File;
+  /** …the one scanned at signup, already in kyc-documents/<uid>/. */
+  idPath?:           string;
   selfieFile:        File;
-  proofOfAddressFile:File;
-  addressLine1:      string;
+  /** Optional when the admin policy says so (the server enforces the policy). */
+  proofOfAddressFile?: File;
+  addressLine1?:     string;
   addressLine2?:     string;
-  city:              string;
+  city?:             string;
   postalCode?:       string;
   country:           string;
   nationality?:      string;
@@ -28,6 +32,26 @@ export type KycInput = {
   sameNationalityResidence?: boolean;
   permitFile?:       File;
 };
+
+/** Which KYC fields are mandatory (admin policy). Server-enforced; the form mirrors it. */
+export type KycRequirements = {
+  proof_of_address: boolean;
+  address_line1:    boolean;
+  city:             boolean;
+  postal_code:      boolean;
+  permit:           boolean;
+};
+
+/** Used until the policy loads, or if it can't be read: ask for everything. */
+export const STRICT_REQUIREMENTS: KycRequirements = {
+  proof_of_address: true, address_line1: true, city: true, postal_code: false, permit: true,
+};
+
+export async function getKycRequirements(): Promise<KycRequirements> {
+  const { data, error } = await supabase.rpc("kyc_form_requirements");
+  if (error || !data || typeof data !== "object") return STRICT_REQUIREMENTS;
+  return { ...STRICT_REQUIREMENTS, ...(data as Partial<KycRequirements>) };
+}
 
 export type KycResult =
   | { ok: true;  needsReview: boolean }
@@ -66,16 +90,17 @@ export async function submitKyc(input: KycInput): Promise<KycResult> {
     .single();
   const fullName = clientData?.full_name ?? undefined;
 
-  // 1. Upload all three documents in parallel
+  // 1. Upload the documents in parallel (the signup ID photo is already stored)
+  if (!input.idFile && !input.idPath) return { ok: false, error: "Please upload an image of your ID document." };
   const [idUpload, selfieUpload, proofUpload] = await Promise.all([
-    uploadKycFile(userId, input.idFile,             "id"),
-    uploadKycFile(userId, input.selfieFile,         "selfie"),
-    uploadKycFile(userId, input.proofOfAddressFile, "proof_of_address"),
+    input.idFile ? uploadKycFile(userId, input.idFile, "id") : Promise.resolve({ path: input.idPath! }),
+    uploadKycFile(userId, input.selfieFile, "selfie"),
+    input.proofOfAddressFile ? uploadKycFile(userId, input.proofOfAddressFile, "proof_of_address") : Promise.resolve(null),
   ]);
 
   if ("error" in idUpload)    return { ok: false, error: `ID upload failed: ${idUpload.error}` };
   if ("error" in selfieUpload)return { ok: false, error: `Selfie upload failed: ${selfieUpload.error}` };
-  if ("error" in proofUpload) return { ok: false, error: `Proof upload failed: ${proofUpload.error}` };
+  if (proofUpload && "error" in proofUpload) return { ok: false, error: `Proof upload failed: ${proofUpload.error}` };
 
   // Upload permit if provided
   let permitUpload: { path: string } | null = null;
@@ -99,7 +124,7 @@ export async function submitKyc(input: KycInput): Promise<KycResult> {
     country:           input.country,
     idDocumentPath:    idUpload.path,
     selfiePath:        selfieUpload.path,
-    proofOfAddressPath:   proofUpload.path,
+    proofOfAddressPath:   proofUpload?.path,
     nationality:          input.nationality,
     residenceStatus:      input.residenceStatus,
     sameNationalityResidence: input.sameNationalityResidence,

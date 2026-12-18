@@ -22,6 +22,8 @@ export type ScanResult =
       sex?: "M" | "F";
       dateOfBirth?: string; // YYYY-MM-DD
       confidence: "high" | "medium" | "low";
+      /** Signup only: claim ticket for the photo, kept so KYC can reuse it. */
+      scanToken?: string;
     }
   | { found: false; reason?: string };
 
@@ -43,4 +45,19 @@ export async function scanIdDocument(file: File): Promise<ScanResult> {
     throw new Error(`Scan failed (${res.status}): ${errText.slice(0, 200)}`);
   }
   return res.json() as Promise<ScanResult>;
+}
+
+/** The NIC photo scanned at signup, moved into the borrower's own KYC folder. */
+export type SignupId =
+  | { found: true; idPath: string; documentNumber?: string; documentType?: "national_id" | "passport" }
+  | { found: false };
+
+export async function claimSignupId(): Promise<SignupId> {
+  try {
+    const res = await apiFetch("/api/kyc?action=signup-id", { method: "POST" });
+    if (!res.ok) return { found: false };
+    return (await res.json()) as SignupId;
+  } catch {
+    return { found: false };
+  }
 }
