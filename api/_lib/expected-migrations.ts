@@ -31,4 +31,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261216120000_named_or_anonymous_bids",
   "20261217200000_kyc_field_rules_and_vault_copies",
   "20261218080000_kyc_vault_pending",
+  "20261218190000_app_settings",
 ];

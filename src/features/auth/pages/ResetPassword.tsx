@@ -1,12 +1,12 @@
 import { useState, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
 import { supabase } from "../../../shared/lib/supabase";
 import { useAuth } from "../../auth/context/AuthContext";
 import { Button, Card, Field, Input } from "../../../shared/ui";
+import { usePasswordMin, usePasswordMinResolver } from "../../../shared/settings/passwordMin";
 
 const schema = z
   .object({
@@ -33,12 +33,14 @@ export default function ResetPassword() {
     return user ? "valid" : "invalid";
   }, [authLoading, user]);
 
+  const passwordMin = usePasswordMin();
+  const passwordResolver = usePasswordMinResolver(schema, "password");
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: passwordResolver,
     mode: "onTouched",
   });
 
@@ -117,7 +119,7 @@ export default function ResetPassword() {
             <Field
               label="New password"
               htmlFor="password"
-              hint="At least 8 characters"
+              hint={`At least ${passwordMin} characters`}
               error={errors.password?.message}
             >
               <Input

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ArrowRight, ArrowLeft, Camera, ShieldCheck, MapPin, FileText, Globe, ScanLine, CheckCircle2 } from "lucide-react";
 import { submitKyc, getKycRequirements, STRICT_REQUIREMENTS, type KycRequirements } from "../api/kyc";
 import { scanIdDocument, claimSignupId } from "../../../shared/lib/kycScan";
+import { useAppSettings } from "../../../shared/settings/appSettings";
 import { supabase , getCachedUser } from "../../../shared/lib/supabase";
 import { Button, Card, Field, Input, Select, UploadZone, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
@@ -38,11 +39,6 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
-const COUNTRIES = [
-  "Mauritius", "Réunion", "Madagascar", "Seychelles", "Comoros",
-  "India", "South Africa", "France", "United Kingdom",
-  "United States", "Canada", "China", "Other",
-];
 
 /* ---------- Page ---------- */
 
@@ -61,6 +57,8 @@ export default function Kyc() {
   useEffect(() => { reqRef.current = req; }, [req]);
   // The NIC photo scanned at signup, already in the borrower's KYC folder.
   const [signupIdPath, setSignupIdPath] = useState<string | null>(null);
+  // Offered countries: admin setting kyc.countries.
+  const COUNTRIES = useAppSettings()["kyc.countries"];
 
   const {
     register,

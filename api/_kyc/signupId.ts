@@ -18,10 +18,13 @@
  */
 
 import { copyObject, listObjects, putObject, removeObjects } from "./storage.js";
+import { setting } from "../_lib/appSettings.js";
 
 const BUCKET = "kyc-documents";
 const STAGING = "_staging";
+/** Fallback; the live value is the app setting kyc.signup_photo_retention_hours. */
 export const STAGING_TTL_HOURS = 72;
+const ttlMs = async () => (await setting("kyc.signup_photo_retention_hours")) * 3600_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DOC_NUMBER = /^[A-Z0-9]{4,40}$/;
 
@@ -42,7 +45,7 @@ export async function stageSignupScan(idB64: string): Promise<string | null> {
 export async function purgeExpiredStaging(now = Date.now()): Promise<void> {
   const rows = await listObjects(BUCKET, STAGING, "", 100);
   if (!rows) return;
-  const cutoff = now - STAGING_TTL_HOURS * 3600_000;
+  const cutoff = now - (await ttlMs());
   const old = rows
     .filter((o) => o.created_at && Date.parse(o.created_at) < cutoff)
     .map((o) => `${STAGING}/${o.name}`);
@@ -76,7 +79,7 @@ export async function claimSignupScan(uid: string, meta: Record<string, unknown>
   const staged = await listObjects(BUCKET, STAGING, token, 1);
   const row = staged?.find((o) => o.name === `${token}.jpg`);
   if (!row) return { found: false };
-  if (!row.created_at || Date.parse(row.created_at) < now - STAGING_TTL_HOURS * 3600_000) {
+  if (!row.created_at || Date.parse(row.created_at) < now - (await ttlMs())) {
     await removeObjects(BUCKET, [`${STAGING}/${row.name}`]);
     return { found: false };
   }

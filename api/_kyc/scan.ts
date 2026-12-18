@@ -28,6 +28,7 @@ import { detectText } from "./aws.js";
 import { parseMrz, extractNic } from "./docExtract.js";
 import { extractIdFields } from "./claudeVision.js";
 import { supabaseRpc } from "./db.js";
+import { setting } from "../_lib/appSettings.js";
 import { requireUser } from "../_lib/auth.js";
 import { Env } from "../_lib/env.js";
 import { stageSignupScan } from "./signupId.js";
@@ -36,8 +37,7 @@ interface ScanInput {
   idB64?: string;
 }
 
-const ANON_LIMIT_PER_HOUR = 10;
-const USER_LIMIT_PER_HOUR = 30;
+// Per-hour limits: app settings kyc.scan_limit_anon_per_hour / _user_per_hour.
 
 function clientIp(req: any): string {
   const fwd = String(req.headers?.["x-forwarded-for"] ?? "");
@@ -58,7 +58,7 @@ function hashIp(ip: string): string {
 async function takeAttempt(ipHash: string, clientId: string | null): Promise<"ok" | "limited" | "unavailable"> {
   const r = await supabaseRpc<boolean>("kyc_scan_take", {
     p_ip_hash: ipHash, p_client: clientId,
-    p_limit: clientId ? USER_LIMIT_PER_HOUR : ANON_LIMIT_PER_HOUR,
+    p_limit: clientId ? await setting("kyc.scan_limit_user_per_hour") : await setting("kyc.scan_limit_anon_per_hour"),
   });
   if (!r.ok || typeof r.data !== "boolean") return "unavailable";
   return r.data ? "ok" : "limited";

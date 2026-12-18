@@ -198,7 +198,7 @@ async function route(req: any, res: any): Promise<void> {
   // ── POST action=invitation-create ───────────────────────────────────────
   if (action === "invitation-create") {
     if (req.method !== "POST") return Response.methodNotAllowed(res, ["POST"]);
-    return invitationCreate(req.body ?? {}, consumerId, res);
+    return invitationCreate(req.body ?? {}, consumerId, res, typeof req.headers?.origin === "string" ? req.headers.origin : null);
   }
 
   // ── POST action=invitation-respond ──────────────────────────────────────
@@ -335,7 +335,7 @@ async function getCouple(userId: string, res: any): Promise<void> {
 
 // ── invitation-create ────────────────────────────────────────────────────
 
-async function invitationCreate(body: Record<string, unknown>, userId: string, res: any): Promise<void> {
+async function invitationCreate(body: Record<string, unknown>, userId: string, res: any, requestOrigin: string | null = null): Promise<void> {
   const {
     requestId,
     invitedEmail,
@@ -401,6 +401,7 @@ async function invitationCreate(body: Record<string, unknown>, userId: string, r
     productType: requestRow.product_type,
     amount: Number(requestRow.amount),
     rawToken,
+    requestOrigin,
   });
 
   return Response.ok(res, { invitationId }, 201);

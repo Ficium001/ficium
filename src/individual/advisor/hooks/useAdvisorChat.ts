@@ -13,10 +13,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { askAdvisor, type ChatMessage as WireMessage } from '../api/advisor'
 import { clearHistory, loadHistory, saveExchange } from '../api/history'
 import { DEFAULT_MOVES, QUICK_CHIPS } from '../config/briefing'
+import { useAppSettings } from '@/shared/settings/appSettings'
 import type { ChatMessage, Move } from '../types'
 
-/** Free messages per calendar month before the upgrade wall. */
-export const FREE_LIMIT = 3
+/**
+ * Free messages per calendar month before the upgrade wall: the admin setting
+ * app.fia_free_messages (this is the fallback). Shown and counted on the
+ * device only; the server's real cap is the daily limit.
+ */
+const FREE_LIMIT_DEFAULT = 3
 
 const usageKey = () => {
   const d = new Date()
@@ -72,8 +77,9 @@ export function useAdvisorChat(
   const [thinking, setThinking] = useState(false)
   const [used, setUsed]         = useState(readUsed)
 
-  const remaining = Math.max(0, FREE_LIMIT - used)
-  const exhausted = used >= FREE_LIMIT
+  const freeLimit = useAppSettings()["app.fia_free_messages"] ?? FREE_LIMIT_DEFAULT
+  const remaining = Math.max(0, freeLimit - used)
+  const exhausted = used >= freeLimit
 
   // Keep the briefing card current (profile name / moves) without touching
   // the conversation around it.

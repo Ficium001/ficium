@@ -2,12 +2,14 @@
  * Rules for a new password, checked before anything is sent. The server
  * (Supabase Auth) applies its own, which win if they are stricter.
  */
-const MIN_PASSWORD_LENGTH = 10;
-
-/** A message for the borrower, or null if the new password is acceptable. */
-export function checkNewPassword(current: string, next: string, confirm: string, email: string): string | null {
+/**
+ * A message for the borrower, or null if the new password is acceptable.
+ * `minLength` is the admin setting security.password_min_length.
+ */
+export function checkNewPassword(current: string, next: string, confirm: string, email: string, minLength = 10): string | null {
+  const min = Math.max(8, minLength);
   if (!current) return "Enter your current password.";
-  if (next.length < MIN_PASSWORD_LENGTH) return `Your new password needs at least ${MIN_PASSWORD_LENGTH} characters.`;
+  if (next.length < min) return `Your new password needs at least ${min} characters.`;
   if (next.length > 128) return "Your new password is too long (128 characters at most).";
   if (next === current) return "Your new password must be different from the current one.";
   if (next !== confirm) return "The two new passwords don't match.";

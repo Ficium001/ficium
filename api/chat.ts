@@ -12,6 +12,7 @@ import { IntelligenceService } from "./_lib/intelligence-service.js";
 import { Response }           from "./_lib/response.js";
 import { bearerToken, requireUser, sendAuthError } from "./_lib/auth.js";
 import { consumeAiQuota, quotaRefusal } from "./_lib/ai-quota.js";
+import { appSettings } from "./_lib/appSettings.js";
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
 
@@ -165,8 +166,12 @@ export default async function handler(req: any, res: any): Promise<void> {
   const apiKey = Env.anthropicApiKey();
   if (!apiKey) return Response.error(res, "AI service not configured", 503, "NO_API_KEY");
 
+  // Switched off in the app admin site: no AI call, no metering.
+  const settings = await appSettings();
+  if (!settings["app.fia_enabled"]) return Response.error(res, "Fia is switched off for now.", 403, "FIA_DISABLED");
+
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
-  const quota = await consumeAiQuota(authed.id, "chat");
+  const quota = await consumeAiQuota(authed.id, "chat", fetch, settings["app.ai_chat_daily_limit"]);
   if (!quota.allowed) { const q = quotaRefusal(quota); return Response.error(res, q.message, q.status, q.code); }
 
   const action = (req.query?.action as string) ?? "";
