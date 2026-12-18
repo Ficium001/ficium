@@ -1,0 +1,127 @@
+/**
+ * @module requests/components/FinancingSplit
+ * One step for an asset bought on finance: the price, how much to finance, and
+ * how much the borrower puts in. The three always balance (price = financing +
+ * contribution); changing one moves the other.
+ */
+import { useEffect, useRef, useState } from "react";
+import {
+  financedPct, parseMoney, withContribution, withCost, withFinancing,
+  type Limits, type Split,
+} from "../lib/financingSplit";
+
+const fmt = (n: number) => new Intl.NumberFormat("en-MU").format(n);
+const QUICK_SHARES = [0, 10, 20, 30];
+/** Above this share, many banks ask for more of the borrower's own money. */
+const TYPICAL_MAX_PCT = 80;
+
+export function FinancingSplit({ costLabel, split, limits, onChange }: {
+  costLabel: string;               // e.g. "Vehicle price"
+  split: Split | null;
+  limits: Limits;
+  onChange: (s: Split) => void;
+}) {
+  const costRef = useRef<HTMLInputElement>(null);
+  // What the borrower last chose to put in. Kept while they retype the price, so
+  // typing "8", "80", "800 000" doesn't wear their contribution down on the way.
+  const wantOwn = useRef(split?.contribution ?? 0);
+  const set = (next: Split, chosen: boolean) => {
+    if (chosen) wantOwn.current = next.contribution;
+    onChange(next);
+  };
+  useEffect(() => { if (!split) setTimeout(() => costRef.current?.focus(), 100); }, [split]);
+
+  const pct = split ? financedPct(split) : 0;
+  const capped = !!split && split.cost > limits.maxFinancing;
+
+  return (
+    <div className="space-y-5">
+      <MoneyField id="fs-cost" label={costLabel} inputRef={costRef}
+        value={split?.cost ?? null} placeholder="e.g. 800,000"
+        onValue={(v) => set(withCost(v, split && { ...split, contribution: wantOwn.current }, limits), false)} />
+
+      {split && split.cost > 0 && (
+        <>
+          {/* The balance, at a glance */}
+          <div aria-hidden className="h-3 rounded-full overflow-hidden flex bg-ink/5">
+            <div className="bg-ficium transition-all duration-300" style={{ width: `${pct}%` }} />
+            <div className="bg-emerald-400 transition-all duration-300" style={{ width: `${100 - pct}%` }} />
+          </div>
+
+          <div>
+            <MoneyField id="fs-financing" label="Financing you want" dot="bg-ficium"
+              value={split.financing} suffix={`${pct}% of the price`}
+              onValue={(v) => set(withFinancing(v, split, limits), true)} />
+            <input type="range" aria-label="Financing you want" className="w-full mt-3"
+              min={0} max={Math.min(split.cost, limits.maxFinancing)}
+              step={Math.max(1_000, Math.round(split.cost / 200 / 1_000) * 1_000)}
+              value={split.financing}
+              onChange={(e) => set(withFinancing(Number(e.target.value), split, limits), true)} />
+          </div>
+
+          <div>
+            <MoneyField id="fs-own" label="Your own contribution" dot="bg-emerald-400"
+              value={split.contribution} suffix={split.contribution === 0 ? "Nothing out of pocket" : undefined}
+              onValue={(v) => set(withContribution(v, split, limits), true)} />
+            <div className="flex gap-2 mt-2" role="group" aria-label="Quick contribution">
+              {QUICK_SHARES.map((share) => {
+                const amount = Math.round((split.cost * share) / 100);
+                const active = split.contribution === amount;
+                return (
+                  <button key={share} type="button"
+                    onClick={() => set(withContribution(amount, split, limits), true)}
+                    className={["flex-1 py-2 rounded-xl border text-[12px] font-semibold transition-colors",
+                      active ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-ink/10 bg-white text-muted hover:border-ink/25",
+                    ].join(" ")}>
+                    {share === 0 ? "None" : `${share}%`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* What it adds up to, in words */}
+          <p className="text-[13px] text-ink bg-surface border border-ink/8 rounded-xl px-4 py-3 leading-relaxed">
+            Price <b>MUR {fmt(split.cost)}</b> = financing <b>MUR {fmt(split.financing)}</b> + you <b>MUR {fmt(split.contribution)}</b>
+          </p>
+
+          {capped && (
+            <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
+              The most providers finance here is MUR {fmt(limits.maxFinancing)}, so you'd put in at least MUR {fmt(split.cost - limits.maxFinancing)}.
+            </p>
+          )}
+          {!capped && pct > TYPICAL_MAX_PCT && (
+            <p className="text-[12px] text-muted">
+              Many banks finance up to {TYPICAL_MAX_PCT}% of the price. Putting in more of your own usually brings better offers.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function MoneyField({ id, label, value, placeholder, suffix, dot, onValue, inputRef }: {
+  id: string; label: string; value: number | null; placeholder?: string; suffix?: string; dot?: string;
+  onValue: (v: number) => void; inputRef?: React.RefObject<HTMLInputElement | null>;
+}) {
+  // While typing, keep the text as typed; show it formatted otherwise.
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? (value === null ? "" : fmt(value));
+  return (
+    <div>
+      <label htmlFor={id} className="flex items-center gap-2 text-[13px] font-semibold text-ink mb-1.5">
+        {dot && <span className={`w-2.5 h-2.5 rounded-full ${dot}`} />}{label}
+      </label>
+      <div className="flex items-center bg-surface border border-ink/10 rounded-xl px-4 focus-within:border-ficium focus-within:ring-2 focus-within:ring-ficium/10 transition-all">
+        <span className="text-[14px] font-semibold text-muted mr-2">MUR</span>
+        <input id={id} ref={inputRef} type="text" inputMode="numeric" autoComplete="off"
+          value={shown} placeholder={placeholder}
+          onChange={(e) => { setText(e.target.value); onValue(parseMoney(e.target.value)); }}
+          onBlur={() => setText(null)}
+          className="flex-1 min-w-0 bg-transparent py-3.5 text-[18px] font-bold text-ink placeholder:text-muted/40 placeholder:font-normal outline-hidden" />
+      </div>
+      {suffix && <p className="text-[11px] text-muted mt-1">{suffix}</p>}
+    </div>
+  );
+}
