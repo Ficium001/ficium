@@ -10,31 +10,24 @@
  * Idempotent end to end (unique copy per submission and type).
  */
 
-import { supabaseQuery } from "./db.js";
+import { supabaseRpc } from "./db.js";
 import { fileKycInVault } from "./verify.js";
 
-type Sub = {
-  id: string; status: string; document_type: string | null;
+type Pending = {
+  submission_id: string; document_type: string | null;
   id_document_path: string | null; proof_of_address_path: string | null; permit_path: string | null;
 };
 
 export async function syncKycToVault(uid: string): Promise<number> {
-  const id = encodeURIComponent(uid);
-  const [latest] = (await supabaseQuery(
-    `kyc_submissions?client_id=eq.${id}&select=id,status,document_type,id_document_path,proof_of_address_path,permit_path` +
-    `&order=submitted_at.desc&limit=1`,
-  )) as Sub[];
-  // Only the latest submission counts, and only if it was not rejected.
-  if (!latest || (latest.status !== "verified" && latest.status !== "pending_review")) return 0;
-
-  const filed = await supabaseQuery(
-    `client_vault_document?kyc_submission_id=eq.${encodeURIComponent(latest.id)}&select=id&limit=1`,
-  );
-  if (filed.length > 0) return 0;
-
-  return fileKycInVault(uid, latest.id, {
-    documentType: latest.document_type, idPath: latest.id_document_path,
-    poaPath: latest.proof_of_address_path, permitPath: latest.permit_path,
+  // Latest submission, not rejected, nothing filed yet: decided in the DB
+  // (service_role has no direct read on kyc_submissions, by design).
+  const r = await supabaseRpc<Pending[]>("kyc_vault_pending", { p_client: uid });
+  if (!r.ok) { console.error("[kyc-vault-sync] lookup failed"); return 0; }
+  const p = Array.isArray(r.data) ? r.data[0] : undefined;
+  if (!p) return 0;
+  return fileKycInVault(uid, p.submission_id, {
+    documentType: p.document_type, idPath: p.id_document_path,
+    poaPath: p.proof_of_address_path, permitPath: p.permit_path,
   });
 }
 
