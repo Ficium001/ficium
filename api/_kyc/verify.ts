@@ -299,8 +299,22 @@ const ID_VAULT_TYPE: Record<string, string> = {
  * already recorded, so a failure here is logged, never shown as a failed KYC.
  * The selfie is biometric and is never copied.
  */
-export async function fileKycInVault(uid: string, submissionId: string, input: KycInput): Promise<void> {
-  const items: { path?: string; docType: string; label: string }[] = [
+/**
+ * Only a file in the borrower's own kyc-documents folder may be copied. The
+ * paths come from the browser and the copy runs with the service key, so
+ * without this a borrower could name someone else's ID and get it filed in
+ * their own vault.
+ */
+export function ownKycPath(uid: string, path: unknown): path is string {
+  return typeof path === "string" && path.startsWith(`${uid}/`) && !path.includes("..")
+    && !path.includes("//") && !path.includes("\\") && path.length <= 300;
+}
+
+export type KycFiles = { documentType?: string | null; idPath?: string | null; poaPath?: string | null; permitPath?: string | null };
+
+/** Returns how many documents were newly filed. */
+export async function fileKycInVault(uid: string, submissionId: string, input: KycFiles): Promise<number> {
+  const items: { path?: string | null; docType: string; label: string }[] = [
     { path: input.idPath,     docType: ID_VAULT_TYPE[input.documentType ?? ""] ?? "other", label: "Identity document" },
     { path: input.poaPath,    docType: "proof_of_address", label: "Proof of address" },
     { path: input.permitPath, docType: "residence_permit", label: "Residence permit" },
@@ -308,6 +322,10 @@ export async function fileKycInVault(uid: string, submissionId: string, input: K
   const docs: Record<string, unknown>[] = [];
   for (const it of items) {
     if (!it.path) continue;
+    if (!ownKycPath(uid, it.path)) {
+      console.warn("[kyc-vault] refused a path outside the borrower's folder", { submissionId });
+      continue;
+    }
     const ext = (it.path.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
     const dest = `${uid}/kyc/${submissionId}/${it.docType}.${ext}`;
     if (!(await copyObject("kyc-documents", it.path, "documents", dest))) continue;
@@ -316,9 +334,10 @@ export async function fileKycInVault(uid: string, submissionId: string, input: K
       mime_type: ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : "image/jpeg",
     });
   }
-  if (docs.length === 0) return;
-  const r = await supabaseRpc("kyc_vault_file", { p_client: uid, p_submission: submissionId, p_docs: docs });
+  if (docs.length === 0) return 0;
+  const r = await supabaseRpc<number>("kyc_vault_file", { p_client: uid, p_submission: submissionId, p_docs: docs });
   if (!r.ok) console.error("[kyc-vault] filing failed", { submissionId });
+  return r.ok && typeof r.data === "number" ? r.data : 0;
 }
 
 /* ── Handler ────────────────────────────────────────────────── */
