@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { scanWithNativeScanner } from "@/shared/platform/documentScanner";
+import { CornerAdjust } from "./CornerAdjust";
+import type { Pt } from "@/shared/lib/docWarp";
 
 /**
  * Capture a document (ID card, proof of address, permit) cropped to the
@@ -8,8 +10,10 @@ import { scanWithNativeScanner } from "@/shared/platform/documentScanner";
  *
  *  - App (iOS/Android): the phone's own document scanner — edge detection,
  *    perspective correction, crop (see shared/platform/documentScanner).
- *  - Browser: a live camera with a document-shaped frame; the photo is cropped
- *    to the frame at full camera resolution.
+ *  - Browser: a live camera with a document-shaped guide frame. The server
+ *    finds the document's corners in the photo, the borrower can drag them,
+ *    and the page is straightened on the device (CornerAdjust). Uploaded
+ *    photos get the same treatment; PDFs are kept as they are.
  *  - Either way, "Upload a file instead" keeps the plain picker (gallery, PDF),
  *    and it is the fallback when there is no camera or permission is refused.
  */
@@ -37,6 +41,7 @@ function humanFileSize(bytes: number): string {
 
 export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shape, accept = "image/jpeg,image/png" }: Props) {
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [adjust, setAdjust] = useState<{ image: HTMLCanvasElement; fallback: Pt[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const pickerRef = useRef<HTMLInputElement>(null);
 
@@ -77,16 +82,48 @@ export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shap
           Upload a file instead
         </label>
         <input id={inputId} ref={pickerRef} type="file" accept={accept} className="hidden"
-          onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            if (!f || !f.type.startsWith("image/")) { onFile(f); return; }   // PDFs as they are
+            void photoToCanvas(f).then((image) => {
+              if (image) setAdjust({ image, fallback: INSET });
+              else onFile(f);                                              // undecodable: keep the original
+            });
+          }} />
       </div>
       {cameraOpen && (
-        <CameraFrame shape={shape} name={inputId}
+        <CameraFrame shape={shape}
           onCancel={() => setCameraOpen(false)}
-          onCapture={(f) => { setCameraOpen(false); onFile(f); }}
+          onCapture={(image, fallback) => { setCameraOpen(false); setAdjust({ image, fallback }); }}
           onUnavailable={() => { setCameraOpen(false); pickerRef.current?.click(); }} />
+      )}
+      {adjust && (
+        <CornerAdjust image={adjust.image} name={inputId} fallback={adjust.fallback}
+          onCancel={() => setAdjust(null)}
+          onDone={(f) => { setAdjust(null); onFile(f); }} />
       )}
     </>
   );
+}
+
+/** Start corners when nothing is detected in an uploaded photo: 6% in from the edges. */
+const INSET: Pt[] = [{ x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 }, { x: 0.94, y: 0.94 }, { x: 0.06, y: 0.94 }];
+const MAX_SIDE = 3000;
+
+/** Decode a photo (EXIF rotation applied), capped at MAX_SIDE. null if it can't be decoded. */
+async function photoToCanvas(f: File): Promise<HTMLCanvasElement | null> {
+  try {
+    const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return c;
+  } catch {
+    return null;
+  }
 }
 
 function canUseCamera(): boolean {
@@ -123,9 +160,9 @@ export function frameToVideo(
   };
 }
 
-function CameraFrame({ shape, name, onCapture, onCancel, onUnavailable }: {
-  shape: DocumentShape; name: string;
-  onCapture: (f: File) => void; onCancel: () => void; onUnavailable: () => void;
+function CameraFrame({ shape, onCapture, onCancel, onUnavailable }: {
+  shape: DocumentShape;
+  onCapture: (image: HTMLCanvasElement, frame: Pt[]) => void; onCancel: () => void; onUnavailable: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -168,15 +205,21 @@ function CameraFrame({ shape, name, onCapture, onCancel, onUnavailable }: {
 
   const frame = frameRect(view.w, view.h, ASPECT[shape]);
 
+  // Keep the whole camera frame: the document may stick out of the guide.
+  // The guide's position becomes the starting corners if none are detected.
   const capture = () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return;
-    const { sx, sy, sw, sh } = frameToVideo(frame, view.w, view.h, v.videoWidth, v.videoHeight);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(sw);
-    canvas.height = Math.round(sh);
-    canvas.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob((b) => { if (b) onCapture(new File([b], `${name}.jpg`, { type: "image/jpeg" })); }, "image/jpeg", 0.92);
+    canvas.width = v.videoWidth;
+    canvas.height = v.videoHeight;
+    canvas.getContext("2d")!.drawImage(v, 0, 0);
+    const { sx, sy, sw, sh } = frameToVideo(frame, view.w, view.h, v.videoWidth, v.videoHeight);
+    const W = v.videoWidth, H = v.videoHeight;
+    onCapture(canvas, [
+      { x: sx / W, y: sy / H }, { x: (sx + sw) / W, y: sy / H },
+      { x: (sx + sw) / W, y: (sy + sh) / H }, { x: sx / W, y: (sy + sh) / H },
+    ]);
   };
 
   return (

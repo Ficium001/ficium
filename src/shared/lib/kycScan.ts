@@ -61,3 +61,23 @@ export async function claimSignupId(): Promise<SignupId> {
     return { found: false };
   }
 }
+
+/**
+ * Corners of the document in a photo (fractions of width/height, clockwise
+ * from top-left), found on the server. null if none was found or the call
+ * failed: the borrower then places the corners by hand.
+ */
+export async function detectDocumentCorners(imageB64: string): Promise<{ x: number; y: number }[] | null> {
+  try {
+    const res = await apiFetch("/api/kyc?action=detect-edges", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ imageB64 }),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { found?: boolean; corners?: { x: number; y: number }[] | null };
+    return body.found && Array.isArray(body.corners) && body.corners.length === 4 ? body.corners : null;
+  } catch {
+    return null;
+  }
+}
