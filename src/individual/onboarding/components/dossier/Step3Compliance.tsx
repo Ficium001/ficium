@@ -18,6 +18,8 @@ interface Step3Props {
   isSubmitting:   boolean;
 }
 
+const CREDIT_ITEMS = ["missedRepayments", "blacklisted", "bankruptcy", "legalDisputes"] as const;
+
 export function Step3Compliance({
   control, register, errors, setValue, isPep, sourceOfWealth,
   h, submitError, isSubmitting,
@@ -115,7 +117,11 @@ export function Step3Compliance({
             { name: "legalDisputes"    as const, label: "Legal financial disputes",        icon: "⚖️" },
           ].map((item) => (
             <Controller key={item.name} control={control} name={item.name} render={({ field }) => (
-              <button type="button" onClick={() => field.onChange(!field.value)}
+              <button type="button" aria-pressed={!!field.value}
+                onClick={() => {
+                  field.onChange(!field.value);
+                  if (!field.value) setValue("creditHistoryNone", false, { shouldValidate: true });
+                }}
                 className={[
                   "flex items-center gap-3 px-4 py-3.5 rounded-2xl border-[1.5px] text-left transition-all",
                   field.value
@@ -131,7 +137,31 @@ export function Step3Compliance({
               </button>
             )} />
           ))}
+          <Controller control={control} name="creditHistoryNone" render={({ field }) => (
+            <button type="button" aria-pressed={!!field.value}
+              onClick={() => {
+                const on = !field.value;
+                if (on) for (const k of CREDIT_ITEMS) setValue(k, false);
+                setValue("creditHistoryNone", on, { shouldValidate: true });
+              }}
+              className={[
+                "flex items-center gap-3 px-4 py-3.5 rounded-2xl border-[1.5px] text-left transition-all",
+                field.value
+                  ? "bg-green-50 border-green-400 text-green-800"
+                  : "bg-white border-ink/8 text-ink hover:border-ink/20",
+              ].join(" ")}>
+              <span className="text-xl w-7 text-center">✅</span>
+              <span className="text-sm font-medium flex-1">None of these</span>
+              <div className={["w-5 h-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0",
+                field.value ? "bg-green-500 border-green-500" : "border-ink/20"].join(" ")}>
+                {field.value && <Check size={11} className="text-white" strokeWidth={3} />}
+              </div>
+            </button>
+          )} />
         </div>
+        {errors.creditHistoryNone?.message && (
+          <p role="alert" className="text-[12px] text-red-700 mt-2">{errors.creditHistoryNone.message}</p>
+        )}
       </div>
 
       {/* Privacy note */}
