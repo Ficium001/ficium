@@ -6,6 +6,8 @@
 -- across devices and is never left behind on a shared browser. Owner-only by RLS,
 -- capped at 32 KB, gone after 30 days without a change, and deleted on account
 -- closure (it is not a regulated record).
+--
+-- compat: nothing is emptied; "TRUNCATE" below is a privilege list kept identical to live.
 
 BEGIN;
 
