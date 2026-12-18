@@ -7,7 +7,7 @@ import { ArrowRight, ArrowLeft, Camera, ShieldCheck, MapPin, FileText, Globe, Sc
 import { submitKyc, getKycRequirements, STRICT_REQUIREMENTS, type KycRequirements } from "../api/kyc";
 import { scanIdDocument, claimSignupId } from "../../../shared/lib/kycScan";
 import { supabase , getCachedUser } from "../../../shared/lib/supabase";
-import { Button, Card, Field, Input, Select, UploadZone, ScanStatusBanner } from "../../../shared/ui";
+import { Button, Card, Field, Input, Select, UploadZone, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
 /* ---------- Schema ---------- */
 
@@ -292,11 +292,11 @@ export default function Kyc() {
                 </div>
               </div>
             ) : (
-              <UploadZone icon={<ScanLine size={20} />} title="Scan or upload your ID document"
-                hint="Clear photo of the front — we'll auto-read your document number. JPG or PNG, max 5MB."
-                file={idFile}
+              <DocumentCapture icon={<ScanLine size={20} />} title="Scan your ID document"
+                hint="The front of your card. We crop it to the card and read your document number."
+                file={idFile} shape="card"
                 onFile={(f) => { setIdFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); } }}
-                inputId="idFile" capture="environment" />
+                inputId="idFile" />
             )}
 
             {scanState !== "idle" && (
@@ -340,11 +340,11 @@ export default function Kyc() {
 
             {/* Permit upload — conditional */}
             {needsPermit && (
-              <UploadZone
+              <DocumentCapture
                 icon={<FileText size={20} />}
-                title={`${residenceStatus === "work_permit" ? "Upload work permit" : "Upload student permit"}${req.permit ? "" : " (optional)"}`}
-                hint="Clear photo or scan of your valid permit. JPG, PNG or PDF, max 5MB."
-                file={permitFile}
+                title={`${residenceStatus === "work_permit" ? "Scan your work permit" : "Scan your student permit"}${req.permit ? "" : " (optional)"}`}
+                hint="Your valid permit, cropped to the page. Or upload a JPG, PNG or PDF, max 5MB."
+                file={permitFile} shape="page"
                 onFile={setPermitFile}
                 inputId="permitFile"
                 accept="image/jpeg,image/png,application/pdf"
@@ -387,11 +387,11 @@ export default function Kyc() {
               <FileText size={12} /> Proof of address{!req.proof_of_address && <span className="normal-case tracking-normal font-normal">(optional)</span>}
             </div>
 
-            <UploadZone
+            <DocumentCapture
               icon={<FileText size={20} />}
-              title="Upload proof of address"
-              hint="Utility bill, bank statement or official letter dated within 3 months. If your utility bill is not in your name, use your bank statement instead. JPG, PNG or PDF, max 5MB."
-              file={proofFile}
+              title="Scan your proof of address"
+              hint="Utility bill, bank statement or official letter dated within 3 months. If your utility bill is not in your name, use your bank statement instead. Or upload a JPG, PNG or PDF, max 5MB."
+              file={proofFile} shape="page"
               onFile={setProofFile}
               inputId="proofFile"
               accept="image/jpeg,image/png,application/pdf"

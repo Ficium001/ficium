@@ -7,7 +7,7 @@ import { ArrowRight, ScanLine } from "lucide-react";
 import { signUpIndividual } from "../../../shared/lib/auth";
 import { scanIdDocument } from "../../../shared/lib/kycScan";
 import { RegisterShell } from "../../../shared/components/RegisterShell";
-import { Button, Field, Input, Select, UploadZone, ScanStatusBanner } from "../../../shared/ui";
+import { Button, Field, Input, Select, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
 const schema = z.object({
   title: z.string().optional(),
@@ -122,11 +122,11 @@ export default function RegisterIndividual() {
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
 
           {/* ── SCAN NIC ── */}
-          <UploadZone icon={<ScanLine size={20} />} title="Scan your NIC to speed this up"
+          <DocumentCapture icon={<ScanLine size={20} />} title="Scan your NIC to speed this up" shape="card"
             hint="Optional — we'll read your name, sex and date of birth, and keep the photo for your identity check so you won't need to scan it again. JPG or PNG."
             file={scanFile}
             onFile={(f) => { setScanFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); setScanCarry({}); } }}
-            inputId="signupScanFile" capture="environment" />
+            inputId="signupScanFile" />
 
           {scanState !== "idle" && (
             <ScanStatusBanner state={scanState} message={scanMessage} scanningLabel="Scanning your ID…" />
