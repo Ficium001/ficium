@@ -18,6 +18,8 @@ import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav } from "../../../shared/ui";
 import NamedBidderConsent from "../components/NamedBidderConsent";
+import { FinancingSplit } from "../components/FinancingSplit";
+import { splitProblem, type Split } from "../lib/financingSplit";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
 import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
@@ -133,7 +135,7 @@ function scoreToBucket(total: number): RiskBucket {
 }
 
 /* ─── Question definition ───────────────────────────────── */
-type QuestionType = "amount" | "term" | "select" | "text" | "number";
+type QuestionType = "amount" | "term" | "select" | "text" | "number" | "financing";
 type Question = {
   key:          string;
   question:     string;
@@ -146,18 +148,19 @@ type Question = {
   max?:         number;
   step?:        number;
   unit?:        string;
+  /** "financing" only: where the price is kept, and what to call it. */
+  costKey?:     string;
+  costLabel?:   string;
 };
 
 /* ─── Per-product question sequences ────────────────────── */
 const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
   mortgage: [
-    { key: "__amount",        question: "How much do you need?",                  subtext: "Total loan amount in MUR",                                          type: "amount"  },
+    { key: "__amount",        question: "What does the property cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "property_value", costLabel: "Property price or value" },
     { key: "__term",          question: "Over how many years?",                   subtext: "Typical home loans run 15–25 years",                                type: "term"    },
     { key: "purpose",         question: "What's this for?",                       type: "select",  options: ["Purchase", "Construction", "Refinance"],           required: true  },
     { key: "property_type",   question: "What type of property?",                 type: "select",  options: ["Apartment", "House", "Land + build", "Commercial"],required: true  },
     { key: "property_location", question: "Where is the property?",              subtext: "Town or region",                                                    type: "text",    placeholder: "e.g. Flic en Flac, Grand Baie", required: true },
-    { key: "property_value",  question: "What is the property value? (MUR)",      subtext: "Estimated market value",                                            type: "number",  placeholder: "e.g. 6000000", required: true },
-    { key: "deposit_amount",  question: "How much deposit do you have? (MUR)",    subtext: "Leave 0 if none",                                                   type: "number",  placeholder: "e.g. 500000", required: true },
   ],
   personal_loan: [
     { key: "__amount",        question: "How much do you need?",                  subtext: "Loan amount in MUR",                                                type: "amount"  },
@@ -171,12 +174,10 @@ const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
     { key: "existing_cards",  question: "Do you have existing credit cards?",     type: "select",  options: ["No cards", "1 card", "2 cards", "3 or more"],     required: false },
   ],
   leasing: [
-    { key: "__amount",        question: "How much do you need to finance?",       subtext: "Loan amount in MUR",                                                type: "amount"  },
+    { key: "__amount",        question: "What does the vehicle cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "vehicle_value", costLabel: "Vehicle price" },
     { key: "__term",          question: "Over how many months?",                  type: "term"    },
     { key: "vehicle_type",    question: "What type of vehicle?",                  type: "select",  options: ["Car", "Motorcycle", "Van / pickup", "Commercial vehicle"], required: true },
     { key: "vehicle_condition", question: "New or used?",                         type: "select",  options: ["New", "Used"],                                    required: true  },
-    { key: "vehicle_value",   question: "What is the vehicle value? (MUR)",       type: "number",  placeholder: "e.g. 800000", required: true },
-    { key: "deposit_amount",  question: "Deposit available? (MUR)",               subtext: "Enter 0 if none",                                                   type: "number",  placeholder: "0", required: true },
   ],
   business_loan: [
     { key: "__amount",        question: "How much does your business need?",      subtext: "Loan amount in MUR",                                                type: "amount"  },
@@ -287,13 +288,23 @@ function QuestionScreen({
   const amountVal = Number(answers["__amount"] || product.defaultAmount);
   const termVal   = Number(answers["__term"]   || product.defaultTerm);
 
-  const canContinue = question.required === false
+  // Price / financing / own contribution, for asset finance.
+  const limits = { minFinancing: product.minAmount, maxFinancing: product.maxAmount };
+  const costAnswer = question.costKey ? answers[question.costKey] : undefined;
+  const split: Split | null = question.type === "financing" && costAnswer
+    ? { cost: Number(costAnswer), financing: Number(answers["__amount"] || 0), contribution: Number(answers["deposit_amount"] || 0) }
+    : null;
+  const splitError = question.type === "financing" ? splitProblem(split, limits, fmtMUR) : null;
+
+  const canContinue = question.type === "financing" ? splitError === null
+    : question.required === false
     ? true
     : question.type === "amount" ? amountVal > 0
     : question.type === "term"   ? termVal > 0
     : !!localVal.trim();
 
   const handleContinue = () => {
+    if (question.type === "financing") { onAdvance(); return; }
     if (question.type === "amount") { onAnswer("__amount", String(amountVal)); onAdvance(); return; }
     if (question.type === "term")   { onAnswer("__term",   String(termVal));   onAdvance(); return; }
     onAnswer(question.key, localVal);
@@ -344,6 +355,18 @@ function QuestionScreen({
               onChange={e => onAnswer("__amount", String(Math.min(product.maxAmount, Math.max(product.minAmount, Number(e.target.value)))))}
               className="w-full bg-surface border border-ink/10 rounded-xl px-4 py-3 text-[16px] font-bold text-ink outline-hidden focus:border-ficium transition-colors" />
           </div>
+        )}
+
+        {question.type === "financing" && question.costKey && (
+          <>
+            <FinancingSplit costLabel={question.costLabel ?? "Price"} split={split} limits={limits}
+              onChange={(s) => {
+                onAnswer(question.costKey!, String(s.cost));
+                onAnswer("__amount", String(s.financing));
+                onAnswer("deposit_amount", String(s.contribution));
+              }} />
+            {split && splitError && <p role="alert" className="text-[12px] text-red-700 mt-3">{splitError}</p>}
+          </>
         )}
 
         {/* Term slider */}
@@ -411,7 +434,7 @@ function QuestionScreen({
         <button onClick={onBack} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
           Back
         </button>
-        {!question.required && onSkip && question.type !== "amount" && question.type !== "term" && (
+        {!question.required && onSkip && question.type !== "amount" && question.type !== "term" && question.type !== "financing" && (
           <button onClick={onSkip} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
             Skip
           </button>
@@ -1156,13 +1179,13 @@ export default function NewRequest() {
               </div>
 
               <div className="px-6 py-5 space-y-3">
-                <ReviewRow label="Amount" value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
+                <ReviewRow label={isAssetFinance(product.type) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
                 {answers["__term"] && product.type !== "credit_card" && product.type !== "fixed_deposit" && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}
                 {Object.entries(answers)
                   .filter(([k, v]) => v && !k.startsWith("__"))
-                  .map(([k, v]) => <ReviewRow key={k} label={k.replace(/_/g, " ")} value={v} />)
+                  .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
                 }
               </div>
 
@@ -1263,6 +1286,20 @@ export default function NewRequest() {
       <BottomNav />
     </div>
   );
+}
+
+/* ─── Review helpers ─────────────────────────────────────── */
+function isAssetFinance(t: ProductType): boolean {
+  return (QUESTION_SETS[t] ?? []).some(q => q.type === "financing");
+}
+const REVIEW_LABELS: Record<string, string> = {
+  property_value: "Property price", vehicle_value: "Vehicle price", deposit_amount: "Your contribution",
+};
+const MONEY_KEYS = new Set(["property_value", "vehicle_value", "deposit_amount", "annual_turnover",
+  "credit_limit", "target_amount", "monthly_contribution"]);
+function reviewLabel(k: string): string { return REVIEW_LABELS[k] ?? k.replace(/_/g, " "); }
+function reviewValue(k: string, v: string): string {
+  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? fmtMUR(Number(v)) : v;
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {
