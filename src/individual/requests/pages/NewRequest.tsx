@@ -135,7 +135,7 @@ function scoreToBucket(total: number): RiskBucket {
 }
 
 /* ─── Question definition ───────────────────────────────── */
-type QuestionType = "amount" | "term" | "select" | "text" | "number" | "financing";
+type QuestionType = "amount" | "term" | "select" | "text" | "number" | "financing" | "choices";
 type Question = {
   key:          string;
   question:     string;
@@ -151,16 +151,29 @@ type Question = {
   /** "financing" only: where the price is kept, and what to call it. */
   costKey?:     string;
   costLabel?:   string;
+  /** "choices" only: several short pick-one questions on one page. */
+  groups?:      { key: string; label: string; options: string[] }[];
 };
+
+/** The price field's name follows what the money is for. */
+function costLabelFor(q: Question, answers: Record<string, string>): string {
+  if (q.costKey === "property_value") {
+    if (answers["purpose"] === "Refinance")    return "Current property value";
+    if (answers["purpose"] === "Construction") return "Total cost (land and build)";
+  }
+  return q.costLabel ?? "Price";
+}
 
 /* ─── Per-product question sequences ────────────────────── */
 const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
   mortgage: [
-    { key: "__amount",        question: "What does the property cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "property_value", costLabel: "Property price or value" },
-    { key: "__term",          question: "Over how many years?",                   subtext: "Typical home loans run 15–25 years",                                type: "term"    },
-    { key: "purpose",         question: "What's this for?",                       type: "select",  options: ["Purchase", "Construction", "Refinance"],           required: true  },
-    { key: "property_type",   question: "What type of property?",                 type: "select",  options: ["Apartment", "House", "Land + build", "Commercial"],required: true  },
+    { key: "__what",          question: "What do you want to do?",                type: "choices", groups: [
+        { key: "purpose",       label: "This loan is for",  options: ["Purchase", "Construction", "Refinance"] },
+        { key: "property_type", label: "Type of property",  options: ["Apartment", "House", "Land + build", "Commercial"] },
+      ] },
     { key: "property_location", question: "Where is the property?",              subtext: "Town or region",                                                    type: "text",    placeholder: "e.g. Flic en Flac, Grand Baie", required: true },
+    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "property_value", costLabel: "Property price" },
+    { key: "__term",          question: "Over how many years?",                   subtext: "Typical home loans run 15–25 years",                                type: "term"    },
   ],
   personal_loan: [
     { key: "__amount",        question: "How much do you need?",                  subtext: "Loan amount in MUR",                                                type: "amount"  },
@@ -174,10 +187,12 @@ const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
     { key: "existing_cards",  question: "Do you have existing credit cards?",     type: "select",  options: ["No cards", "1 card", "2 cards", "3 or more"],     required: false },
   ],
   leasing: [
-    { key: "__amount",        question: "What does the vehicle cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "vehicle_value", costLabel: "Vehicle price" },
+    { key: "__what",          question: "What do you want to finance?",          type: "choices", groups: [
+        { key: "vehicle_type",      label: "Type of vehicle", options: ["Car", "Motorcycle", "Van / pickup", "Commercial vehicle"] },
+        { key: "vehicle_condition", label: "New or used",     options: ["New", "Used"] },
+      ] },
+    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "vehicle_value", costLabel: "Vehicle price" },
     { key: "__term",          question: "Over how many months?",                  type: "term"    },
-    { key: "vehicle_type",    question: "What type of vehicle?",                  type: "select",  options: ["Car", "Motorcycle", "Van / pickup", "Commercial vehicle"], required: true },
-    { key: "vehicle_condition", question: "New or used?",                         type: "select",  options: ["New", "Used"],                                    required: true  },
   ],
   business_loan: [
     { key: "__amount",        question: "How much does your business need?",      subtext: "Loan amount in MUR",                                                type: "amount"  },
@@ -296,7 +311,10 @@ function QuestionScreen({
     : null;
   const splitError = question.type === "financing" ? splitProblem(split, limits, fmtMUR) : null;
 
+  const choicesDone = question.type === "choices" && (question.groups ?? []).every(g => !!answers[g.key]);
+
   const canContinue = question.type === "financing" ? splitError === null
+    : question.type === "choices" ? choicesDone
     : question.required === false
     ? true
     : question.type === "amount" ? amountVal > 0
@@ -304,7 +322,7 @@ function QuestionScreen({
     : !!localVal.trim();
 
   const handleContinue = () => {
-    if (question.type === "financing") { onAdvance(); return; }
+    if (question.type === "financing" || question.type === "choices") { onAdvance(); return; }
     if (question.type === "amount") { onAnswer("__amount", String(amountVal)); onAdvance(); return; }
     if (question.type === "term")   { onAnswer("__term",   String(termVal));   onAdvance(); return; }
     onAnswer(question.key, localVal);
@@ -357,9 +375,34 @@ function QuestionScreen({
           </div>
         )}
 
+        {question.type === "choices" && (
+          <div className="space-y-6">
+            {question.groups?.map(g => (
+              <div key={g.key} role="radiogroup" aria-label={g.label}>
+                <div className="text-[13px] font-semibold text-ink mb-2">{g.label}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {g.options.map(opt => {
+                    const on = answers[g.key] === opt;
+                    return (
+                      <button key={opt} type="button" role="radio" aria-checked={on}
+                        onClick={() => onAnswer(g.key, opt)}
+                        className={[
+                          "px-4 py-3.5 rounded-2xl border text-[14px] font-medium text-left transition-all",
+                          on ? "border-ficium bg-ficium/5 text-ficium font-semibold" : "border-ink/10 bg-white text-ink hover:border-ink/30",
+                        ].join(" ")}>
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {question.type === "financing" && question.costKey && (
           <>
-            <FinancingSplit costLabel={question.costLabel ?? "Price"} split={split} limits={limits}
+            <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits}
               onChange={(s) => {
                 onAnswer(question.costKey!, String(s.cost));
                 onAnswer("__amount", String(s.financing));
@@ -434,7 +477,7 @@ function QuestionScreen({
         <button onClick={onBack} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
           Back
         </button>
-        {!question.required && onSkip && question.type !== "amount" && question.type !== "term" && question.type !== "financing" && (
+        {!question.required && onSkip && question.type !== "amount" && question.type !== "term" && question.type !== "financing" && question.type !== "choices" && (
           <button onClick={onSkip} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
             Skip
           </button>
