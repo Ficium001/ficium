@@ -55,7 +55,11 @@ export default function Dossier() {
   const { register, handleSubmit, control, setValue, trigger, reset, formState: { errors, isSubmitting } } = form;
 
   useEffect(() => {
-    if (loaded.data?.exists) reset({ ...DEFAULTS, ...loaded.data.values });
+    if (!loaded.data?.exists) return;
+    const v = { ...DEFAULTS, ...loaded.data.values };
+    // A saved profile with nothing ticked was already answered "none".
+    const none = !v.missedRepayments && !v.blacklisted && !v.bankruptcy && !v.legalDisputes;
+    reset({ ...v, creditHistoryNone: none });
   }, [loaded.data, reset]);
 
   const allWatched       = useWatch({ control });
