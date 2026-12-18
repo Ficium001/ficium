@@ -2,7 +2,7 @@
 // Ficium — New Request Wizard v3
 // One question at a time, full-screen step per field
 // =============================================================
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
@@ -18,6 +18,9 @@ import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav } from "../../../shared/ui";
 import NamedBidderConsent from "../components/NamedBidderConsent";
+import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
+import { useRequestDraft } from "../hooks/useRequestDraft";
+import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
 
 /* ─── Product catalogue ─────────────────────────────────── */
 type Product = {
@@ -465,6 +468,45 @@ export default function NewRequest() {
   const [multiTermMonths,setMultiTermMonths]= useState(24);
   const [wantsMonthly,   setWantsMonthly]   = useState(false);
 
+  // ── Draft: saved as they go; leaving asks keep going / save / delete ──
+  const snapshot = useMemo<RequestDraft>(() => ({
+    v: DRAFT_VERSION, stage, productType: product?.type ?? null, qIndex, answers, isJoint, partnerEmail,
+    deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
+    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly,
+  }), [stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
+       quizStep, quizScores, quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose,
+       multiTermMonths, wantsMonthly]);
+  const draft = useRequestDraft(snapshot, stage !== "product" && !submitted && !submitting);
+
+  const restoreDraft = (d: RequestDraft) => {
+    const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) ?? null : null;
+    // A product that no longer exists: the draft can't be resumed.
+    if ((d.stage === "questions" || d.stage === "review") && !p) { void draft.discard(); return; }
+    setProduct(p);
+    setQIndex(Math.max(0, Math.min(d.qIndex, p ? (QUESTION_SETS[p.type]?.length ?? 1) - 1 : 0)));
+    setAnswers(d.answers);
+    setIsJoint(d.isJoint); setPartnerEmail(d.partnerEmail); setDeadlineDays(d.deadlineDays);
+    setNamedConsent(d.namedConsent); setMonthlyAmount(d.monthlyAmount);
+    setQuizStep(Math.max(0, Math.min(d.quizStep, QUIZ_QUESTIONS.length - 1)));
+    setQuizScores(d.quizScores as Partial<Record<QuizQuestion["key"], number>>);
+    setQuizAmount(d.quizAmount); setBucket(d.bucket as RiskBucket | null);
+    setSelectedTypes(d.selectedTypes as ProductType[]); setAllocationMode(d.allocationMode as AllocationMode);
+    setLineAmounts(d.lineAmounts); setMultiPurpose(d.multiPurpose); setMultiTermMonths(d.multiTermMonths);
+    setWantsMonthly(d.wantsMonthly);
+    setStage(d.stage as typeof stage);
+    draft.resumed();
+  };
+
+  const draftSummary = (d: RequestDraft): string => {
+    const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) : null;
+    if (p) {
+      const amt = Number(d.answers["__amount"]);
+      return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
+    }
+    if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
+    return "Finding the right product for you";
+  };
+
   const toggleProduct = (type: ProductType) => {
     setSelectedTypes(prev => prev.includes(type) ? prev.filter(t => t !== type) : [...prev, type]);
   };
@@ -519,6 +561,7 @@ export default function NewRequest() {
       namedBidderConsent: namedConsent,
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
+    void draft.complete();
     setSubmitted(true);
     setTimeout(() => navigate("/requests"), 2500);
   };
@@ -567,7 +610,9 @@ export default function NewRequest() {
   const questions = product ? (QUESTION_SETS[product.type] ?? []) : [];
   const currentQ  = questions[qIndex];
 
+  const draftChecked = draft.load.status === "none";
   useEffect(() => {
+    if (!draftChecked) return;
     if (searchParams.get("quiz") === "1") {
       startQuiz();
       return;
@@ -583,7 +628,7 @@ export default function NewRequest() {
       setQIndex(0);
       setStage("questions");
     }
-  }, [searchParams]);
+  }, [searchParams, draftChecked]);
 
   const selectProduct = (p: Product) => {
     setProduct(p);
@@ -638,6 +683,7 @@ export default function NewRequest() {
       );
     }
 
+    void draft.complete();
     setSubmitted(true);
     setTimeout(() => navigate("/requests"), 2500);
   };
@@ -692,8 +738,22 @@ export default function NewRequest() {
 
       <div className="relative z-10 flex-1 max-w-[680px] mx-auto w-full px-5 pb-32">
 
+        {draft.leave.open && (
+          <LeaveApplicationDialog saveError={draft.saveError} onStay={draft.leave.stay}
+            onSave={draft.leave.saveAndLeave} onDelete={draft.leave.deleteAndLeave} />
+        )}
+
+        {stage === "product" && draft.load.status === "loading" && (
+          <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>
+        )}
+        {stage === "product" && draft.load.status === "found" && (
+          <ResumeDraftCard summary={draftSummary(draft.load.saved.draft)} updatedAt={draft.load.saved.updatedAt}
+            onResume={() => { if (draft.load.status === "found") restoreDraft(draft.load.saved.draft); }}
+            onStartOver={draft.discard} />
+        )}
+
         {/* ── Product picker ── */}
-        {stage === "product" && (
+        {stage === "product" && draft.load.status === "none" && (
           <div>
             <button
               type="button"
