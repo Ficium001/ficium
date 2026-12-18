@@ -220,8 +220,8 @@ export default function Profile() {
                 <Lock size={16} className="text-muted" />
               </div>
               <div className="flex-1">
-                <p className="text-[14px] font-semibold text-ink">Security & password</p>
-                <p className="text-[12px] text-muted mt-0.5">Change password, manage sessions</p>
+                <p className="text-[14px] font-semibold text-ink">Security & privacy</p>
+                <p className="text-[12px] text-muted mt-0.5">Password, signed-in devices, activity</p>
               </div>
               <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
             </Link>
