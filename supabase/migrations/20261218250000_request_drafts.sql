@@ -20,12 +20,17 @@ COMMENT ON TABLE public.request_draft IS 'A borrower''s unfinished request appli
 ALTER TABLE public.request_draft ENABLE ROW LEVEL SECURITY;
 CREATE POLICY request_draft_own ON public.request_draft FOR ALL TO authenticated
   USING (client_id = (SELECT auth.uid())) WITH CHECK (client_id = (SELECT auth.uid()));
-REVOKE ALL ON public.request_draft FROM PUBLIC, anon;
+-- Spelled out so the repo build and the live database agree. The API never
+-- needs the rows (service_role has no data access, as on the other client tables).
+REVOKE ALL ON public.request_draft FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.request_draft TO authenticated;
+GRANT REFERENCES, TRIGGER, TRUNCATE, MAINTAIN ON public.request_draft TO service_role;
+GRANT SELECT ON public.request_draft TO ci_readonly;
 
 CREATE FUNCTION public.request_draft_touch() RETURNS trigger
 LANGUAGE plpgsql SET search_path TO '' AS $$
 BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.request_draft_touch() FROM PUBLIC, anon, authenticated, service_role;
 CREATE TRIGGER request_draft_touch BEFORE UPDATE ON public.request_draft
   FOR EACH ROW EXECUTE FUNCTION public.request_draft_touch();
 
