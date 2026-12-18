@@ -11,5 +11,8 @@
     "src/**/*.{ts,tsx}",
     "api/**/*.ts",
     "server/**/*.ts"
+  ],
+  "ignoreDependencies": [
+    "@techstark/opencv-js"
   ]
 }
