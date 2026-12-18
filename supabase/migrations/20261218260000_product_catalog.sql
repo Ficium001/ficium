@@ -38,6 +38,8 @@ COMMENT ON TABLE admin.product_limits IS 'Limits per catalogue product, rebuilt 
 ALTER TABLE admin.product_catalog ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin.product_limits  ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON admin.product_catalog, admin.product_limits FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON admin.product_catalog TO ci_readonly;   -- as live grants every new table
+GRANT SELECT ON admin.product_limits TO ci_readonly;
 
 -- ── Keep the limits in step with the document ──
 CREATE FUNCTION admin._catalog_limits_rebuild() RETURNS void
