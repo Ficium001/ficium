@@ -16,7 +16,7 @@ export type VaultDocType =
   | "brn_certificate" | "audited_accounts"
   | "insurance_policy" | "other"
   // Filed by identity verification only (read-only copies):
-  | "proof_of_address" | "residence_permit";
+  | "proof_of_address" | "residence_permit" | "marriage_certificate";
 
 export type ExtractStatus =
   | "pending" | "processing" | "extracted" | "attested" | "failed" | "manual_review";
@@ -210,6 +210,7 @@ export const DOC_TYPE_LABELS: Record<VaultDocType, string> = {
   other:                 "Other Document",
   proof_of_address:      "Proof of Address",
   residence_permit:      "Residence / Work Permit",
+  marriage_certificate:  "Marriage Certificate",
 };
 
 export const EXTRACT_STATUS_LABELS: Record<ExtractStatus, string> = {

@@ -23,13 +23,15 @@ type Tab = "documents" | "properties";
 
 // ── Document grouping ─────────────────────────────────────────────────────────
 const CATEGORY_ORDER: Record<string, string[]> = {
-  "Identity":         ["nic", "passport", "birth_certificate", "driving_licence"],
+  "Identity":         ["nic", "passport", "birth_certificate", "driving_licence", "residence_permit", "proof_of_address", "marriage_certificate"],
   "Property":         ["title_deed", "valuation_report", "land_registry_extract"],
   "Income":           ["payslip", "employment_letter", "tax_return"],
   "Banking & Loans":  ["bank_statement", "loan_statement", "credit_card_statement"],
   "Business":         ["brn_certificate", "audited_accounts"],
   "Other":            ["insurance_policy", "other"],
 };
+
+const KNOWN_TYPES = new Set(Object.values(CATEGORY_ORDER).flat());
 
 function fmtMUR(n: number) {
   return `MUR ${new Intl.NumberFormat("en-MU").format(Math.round(n))}`;
@@ -52,9 +54,12 @@ export default function Vault() {
   }, [view]);
 
   // ── Grouped documents for list ───────────────────────────────────────────
+  // Every document is listed: a type no category names goes under "Other"
+  // (a type added in the DB must never be counted but hidden).
   const grouped = Object.entries(CATEGORY_ORDER).reduce<Record<string, typeof documents>>(
     (acc, [cat, types]) => {
-      const docs = documents.filter(d => types.includes(d.doc_type));
+      const docs = documents.filter(d => types.includes(d.doc_type) ||
+        (cat === "Other" && !KNOWN_TYPES.has(d.doc_type)));
       if (docs.length) acc[cat] = docs;
       return acc;
     },
