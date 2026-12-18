@@ -6,6 +6,7 @@ import { PublicOnlyRoute, ClientOnlyRoute } from "./ProtectedRoute";
 // Splash is the anonymous landing route — keep it eager so it paints immediately.
 import Splash    from "../features/marketing/pages/Splash";
 import PortalRedirect from "../shared/components/PortalRedirect";
+import { isChunkError, reloadForNewVersion } from "./chunkReload";
 
 // Login pulls in react-hook-form + zod + @hookform/resolvers. Importing it
 // statically forced that entire chunk (~124 kB raw) into the first-paint
@@ -59,29 +60,26 @@ function PageLoader() {
   );
 }
 
-class ChunkErrorBoundary extends Component<{ children: ReactNode }, { errored: boolean }> {
-  state = { errored: false };
-  static getDerivedStateFromError() { return { errored: true }; }
+class ChunkErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
   componentDidCatch(err: Error, _info: ErrorInfo) {
-    const isChunkError = err.message.includes("Failed to fetch dynamically imported module")
-      || err.message.includes("Importing a module script failed")
-      || err.name === "ChunkLoadError";
-    if (isChunkError && !sessionStorage.getItem("chunk_reload")) {
-      sessionStorage.setItem("chunk_reload", "1");
-      window.location.reload();
-    }
+    if (isChunkError(err)) reloadForNewVersion();
   }
   render() {
-    if (this.state.errored) {
+    const { error } = this.state;
+    if (error) {
       return (
         <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-4 px-6 text-center">
           <p className="text-ink font-semibold">Something went wrong loading this page.</p>
           <button
-            onClick={() => { sessionStorage.removeItem("chunk_reload"); window.location.reload(); }}
+            onClick={() => window.location.reload()}
             className="px-4 py-2 bg-ficium text-white rounded-xl text-sm font-semibold"
           >
             Reload
           </button>
+          {/* Shown so a screenshot says what broke. Browser error text only, no data. */}
+          <p className="text-[11px] text-muted max-w-xs break-words">{String(error.message).slice(0, 160)}</p>
         </div>
       );
     }
