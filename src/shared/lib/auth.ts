@@ -89,6 +89,52 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
 }
 
 /* ============================================================
+   SIGNUP CODE (in-app email confirmation)
+   ------------------------------------------------------------
+   The app confirms the email with the code from the signup email
+   instead of the link, so the user never leaves the app. Needs the
+   Supabase "Confirm signup" template to include {{ .Token }}
+   (keep the link too: the web signup still uses it).
+   ============================================================ */
+
+export type VerifyCodeResult =
+  | { ok: true; userId: string }
+  | { ok: false; error: { code: "invalid_code" | "network" | "unknown"; message: string } };
+
+export async function verifySignupCode(email: string, code: string): Promise<VerifyCodeResult> {
+  const { data, error } = await withNetworkRetry(() =>
+    supabase.auth.verifyOtp({ email, token: code, type: "signup" })
+  );
+  if (error) {
+    const msg = (error.message || "").toLowerCase();
+    if (msg.includes("expired") || msg.includes("invalid") || msg.includes("token")) {
+      return { ok: false, error: { code: "invalid_code", message: "That code is wrong or has expired. Check it, or send a new one." } };
+    }
+    if (msg.includes("network") || msg.includes("fetch")) {
+      return { ok: false, error: { code: "network", message: "Network error. Check your connection and try again." } };
+    }
+    return { ok: false, error: { code: "unknown", message: error.message || "Something went wrong. Please try again." } };
+  }
+  if (!data.user || !data.session) {
+    return { ok: false, error: { code: "unknown", message: "Verification did not sign you in. Please try again." } };
+  }
+  await audit.login();
+  return { ok: true, userId: data.user.id };
+}
+
+export async function resendSignupCode(email: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { error } = await withNetworkRetry(() => supabase.auth.resend({ type: "signup", email }));
+  if (error) {
+    const msg = (error.message || "").toLowerCase();
+    if (msg.includes("rate") || msg.includes("seconds") || error.status === 429) {
+      return { ok: false, message: "Please wait a minute before asking for another code." };
+    }
+    return { ok: false, message: error.message || "Couldn't send a new code. Please try again." };
+  }
+  return { ok: true };
+}
+
+/* ============================================================
    SIGN IN
    ============================================================ */
 

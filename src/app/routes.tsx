@@ -7,6 +7,7 @@ import { PublicOnlyRoute, ClientOnlyRoute } from "./ProtectedRoute";
 import Splash    from "../features/marketing/pages/Splash";
 import PortalRedirect from "../shared/components/PortalRedirect";
 import { isChunkError, reloadForNewVersion } from "./chunkReload";
+import { isNativeApp } from "../shared/platform/runtime";
 
 // Login pulls in react-hook-form + zod + @hookform/resolvers. Importing it
 // statically forced that entire chunk (~124 kB raw) into the first-paint
@@ -17,6 +18,9 @@ const CheckEmail  = lazy(() => import("../features/auth/pages/CheckEmail"));
 
 const RegisterTypeSelect  = lazy(() => import("../features/auth/pages/RegisterTypeSelect"));
 const RegisterIndividual  = lazy(() => import("../individual/auth/pages/RegisterIndividual"));
+// App only (iOS/Android): first-launch intro and the step-by-step signup.
+const AppWelcome          = lazy(() => import("../features/welcome/pages/AppWelcome"));
+const AppSignup           = lazy(() => import("../individual/signup/pages/AppSignup"));
 const ApplyInstitution    = lazy(() => import("../features/auth/pages/ApplyInstitution"));
 const VerifyInstitutionApplication = lazy(() => import("../features/auth/pages/VerifyInstitutionApplication"));
 const ForgotPassword      = lazy(() => import("../features/auth/pages/ForgotPassword"));
@@ -95,9 +99,13 @@ function S({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Decided once at startup: the shell never changes while the app runs.
+const NATIVE = isNativeApp();
+
 export const router = createBrowserRouter([
 
-  { path: "/",                       element: <Splash /> },
+  // The app opens on a short intro (then sign-in); the web keeps the marketing page.
+  { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <Splash /> },
   { path: "/how-it-works",           element: <S><HowItWorks /></S> },
   { path: "/terms",                  element: <S><TermsPage /></S> },
   { path: "/privacy",                element: <S><PrivacyPage /></S> },
@@ -109,8 +117,9 @@ export const router = createBrowserRouter([
   { path: "/login",                  element: <S><PublicOnlyRoute><Login /></PublicOnlyRoute></S> },
   { path: "/forgot-password",        element: <S><ForgotPassword /></S> },
   { path: "/auth/reset-password",    element: <S><ResetPassword /></S> },
-  { path: "/register",               element: <S><RegisterTypeSelect /></S> },
-  { path: "/register/individual",    element: <S><RegisterIndividual /></S> },
+  // The app is for individuals: no account-type choice (institutions apply on the web).
+  { path: "/register",               element: NATIVE ? <Navigate to="/register/individual" replace /> : <S><RegisterTypeSelect /></S> },
+  { path: "/register/individual",    element: NATIVE ? <S><PublicOnlyRoute><AppSignup /></PublicOnlyRoute></S> : <S><RegisterIndividual /></S> },
   // /register/business returns with the SME phase (the old page is in git history, commit 860628e).
 
   // Institutions APPLY here (public, no account): the portal is restrictive and has no
