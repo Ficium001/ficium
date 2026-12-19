@@ -32,6 +32,9 @@ type Props = {
   inputId: string;
   shape: DocumentShape;
   accept?: string;
+  /** Open the camera (app: the phone's scanner) as soon as this appears, when
+   *  nothing is captured yet. Once per mount: closing it doesn't reopen it. */
+  autoStart?: boolean;
 };
 
 function humanFileSize(bytes: number): string {
@@ -39,7 +42,7 @@ function humanFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shape, accept = "image/jpeg,image/png" }: Props) {
+export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shape, accept = "image/jpeg,image/png", autoStart = false }: Props) {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [adjust, setAdjust] = useState<{ image: HTMLCanvasElement; fallback: Pt[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +64,17 @@ export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shap
     }
   }, [busy, inputId, onFile]);
 
+  // Auto-open once. The browser asks for camera permission; if it's refused,
+  // the camera view falls back to the file picker as usual.
+  const startRef = useRef(start);
+  useEffect(() => { startRef.current = start; }, [start]);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || file) return;
+    autoStarted.current = true;
+    void startRef.current();
+  }, [autoStart, file]);
+
   return (
     <>
       <div className={[
@@ -75,7 +89,9 @@ export function DocumentCapture({ icon, title, hint, file, onFile, inputId, shap
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold text-ink">{title}</div>
             <div className="text-xs text-muted mt-0.5">{hint}</div>
-            {file && <div className="mt-2 text-xs font-medium text-ink/80">✓ Captured ({humanFileSize(file.size)}) · tap to retake</div>}
+            {file
+              ? <div className="mt-2 text-xs font-medium text-ink/80">✓ Captured ({humanFileSize(file.size)}) · tap to retake</div>
+              : <span className="mt-3 inline-flex items-center h-9 px-4 rounded-pill bg-ficium text-white text-[13px] font-semibold">Open camera</span>}
           </div>
         </button>
         <label htmlFor={inputId} className="mt-3 ml-[52px] inline-block text-xs text-ficium underline cursor-pointer">
