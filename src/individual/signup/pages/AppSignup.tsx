@@ -199,7 +199,7 @@ function ScanStep({ onScanned, onManual }: {
         hint="Place the card flat, in good light."
         file={file}
         onFile={(f) => { setFile(f); if (f) void run(f); else { setState("idle"); setMessage(null); } }}
-        inputId="appSignupNic" />
+        inputId="appSignupNic" autoStart />
       {state !== "idle" && (
         <div className="mt-4"><ScanStatusBanner state={state} message={message} scanningLabel="Reading your card…" /></div>
       )}
