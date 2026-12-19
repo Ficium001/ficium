@@ -17,7 +17,6 @@ const Login       = lazy(() => import("../features/auth/pages/Login"));
 const CheckEmail  = lazy(() => import("../features/auth/pages/CheckEmail"));
 
 const RegisterTypeSelect  = lazy(() => import("../features/auth/pages/RegisterTypeSelect"));
-const RegisterIndividual  = lazy(() => import("../individual/auth/pages/RegisterIndividual"));
 // App only (iOS/Android): first-launch intro and the step-by-step signup.
 const AppWelcome          = lazy(() => import("../features/welcome/pages/AppWelcome"));
 const AppSignup           = lazy(() => import("../individual/signup/pages/AppSignup"));
@@ -119,7 +118,8 @@ export const router = createBrowserRouter([
   { path: "/auth/reset-password",    element: <S><ResetPassword /></S> },
   // The app is for individuals: no account-type choice (institutions apply on the web).
   { path: "/register",               element: NATIVE ? <Navigate to="/register/individual" replace /> : <S><RegisterTypeSelect /></S> },
-  { path: "/register/individual",    element: NATIVE ? <S><PublicOnlyRoute><AppSignup /></PublicOnlyRoute></S> : <S><RegisterIndividual /></S> },
+  // Same step-by-step signup in the app and the browser.
+  { path: "/register/individual",    element: <S><PublicOnlyRoute><AppSignup /></PublicOnlyRoute></S> },
   // /register/business returns with the SME phase (the old page is in git history, commit 860628e).
 
   // Institutions APPLY here (public, no account): the portal is restrictive and has no
