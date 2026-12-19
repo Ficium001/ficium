@@ -29,7 +29,7 @@ BEGIN
     coalesce(new.raw_user_meta_data->>'full_name', ''),
     new.raw_user_meta_data->>'first_name',
     new.raw_user_meta_data->>'last_name',
-    coalesce(NULLIF('+' || NULLIF(new.phone, ''), '+'), NULLIF(new.raw_user_meta_data->>'phone', '')),
+    coalesce('+' || NULLIF(to_jsonb(new)->>'phone', ''), NULLIF(new.raw_user_meta_data->>'phone', '')),
     NULLIF(lower(new.raw_user_meta_data->>'title'), '')::public.title_type,
     coalesce(new.raw_user_meta_data->>'user_type', 'individual'),
     new.raw_user_meta_data->>'company_name',
@@ -57,20 +57,22 @@ CREATE OR REPLACE FUNCTION public.handle_user_contact_change()
 AS $function$
 BEGIN
   UPDATE public.clients c
-     SET email = CASE WHEN new.email_confirmed_at IS NOT NULL THEN NULLIF(new.email, '') ELSE c.email END,
-         phone = coalesce(NULLIF('+' || NULLIF(new.phone, ''), '+'), c.phone)
+     SET email = CASE WHEN to_jsonb(new)->>'email_confirmed_at' IS NOT NULL THEN NULLIF(new.email, '') ELSE c.email END,
+         phone = coalesce('+' || NULLIF(to_jsonb(new)->>'phone', ''), c.phone)
    WHERE c.id = new.id;
   RETURN new;
 END;
 $function$;
 
 DROP TRIGGER IF EXISTS on_auth_user_contact_changed ON auth.users;
+-- phone and email_confirmed_at are read through to_jsonb so this also builds on
+-- the bare auth schema CI uses (GoTrue adds those columns on live).
 CREATE TRIGGER on_auth_user_contact_changed
-  AFTER UPDATE OF email, email_confirmed_at, phone ON auth.users
+  AFTER UPDATE ON auth.users
   FOR EACH ROW
   WHEN (old.email IS DISTINCT FROM new.email
-     OR old.email_confirmed_at IS DISTINCT FROM new.email_confirmed_at
-     OR old.phone IS DISTINCT FROM new.phone)
+     OR (to_jsonb(old)->>'email_confirmed_at') IS DISTINCT FROM (to_jsonb(new)->>'email_confirmed_at')
+     OR (to_jsonb(old)->>'phone') IS DISTINCT FROM (to_jsonb(new)->>'phone'))
   EXECUTE FUNCTION public.handle_user_contact_change();
 
 SELECT admin.migration_applied('20261219140000_phone_signup');
