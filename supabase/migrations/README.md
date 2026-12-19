@@ -244,7 +244,7 @@ Regulated records stay until `retain_until`; erasing them after that is an opera
 with compliance before enabling.
 
 Switched off until **both**: this migration is applied, and `ACCOUNT_CLOSURE_RETENTION_YEARS`
-(whole number, at least 7 per FIAMLA) is set on the `ficium` Vercel project.
+(whole number, at least 7 per FIAMLA) is set in the Doppler `prd` config.
 
 ---
 
