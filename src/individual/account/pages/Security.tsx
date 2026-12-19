@@ -60,10 +60,11 @@ function ChangePassword() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!user?.email || busy) return;
+    const signInId = user?.email || (user?.phone ? `+${user.phone}` : "");
+    if (!signInId || busy) return;
     setError(null);
     setDone(false);
-    const problem = checkNewPassword(current, next, confirm, user.email, minLength);
+    const problem = checkNewPassword(current, next, confirm, signInId, minLength);
     if (problem) { setError(problem); return; }
     setBusy(true);
     try {
@@ -71,7 +72,7 @@ function ChangePassword() {
         setError("Not confirmed. Your password was not changed.");
         return;
       }
-      if (!(await reauthenticate(user.email, current))) {
+      if (!(await reauthenticate(signInId, current))) {
         setError("Your current password isn't right. Nothing was changed.");
         return;
       }

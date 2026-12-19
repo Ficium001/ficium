@@ -1,146 +1,160 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail, ScanLine, Pencil } from "lucide-react";
-import { signUpIndividual, verifySignupCode, resendSignupCode } from "@/shared/lib/auth";
+import { AlertCircle, ArrowLeft, ArrowRight, Bell, Check, Eye, EyeOff, Mail, MessageCircle, MessageSquare, Smartphone, User } from "lucide-react";
+import {
+  finishSignup, resendPhoneCode, startPhoneSignup, verifyPhoneCode,
+  type CodeChannel, type SignupDetails,
+} from "@/shared/lib/auth";
 import { scanIdDocument } from "@/shared/lib/kycScan";
 import { usePasswordMin } from "@/shared/settings/passwordMin";
-import { Button, Field, Input, DocumentCapture, ScanStatusBanner } from "@/shared/ui";
-import { formatMauritianMobile, isMauritianMobile, toE164Mauritius } from "../lib/phone";
+import { Button, Input } from "@/shared/ui";
+import { LIVE_COUNTRIES, ageFrom, localDigits, toE164, type Country, type IdDocument } from "@/shared/config/countries";
+import { ScanIdScreen } from "../components/ScanIdScreen";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AppSignup — individual signup, the same in the iOS/Android app and the
-// browser. One task per screen:
+// AppSignup: sign-up, the same in the app and the browser, as designed.
 //
-//   1. Scan NIC        → name, sex, date of birth (and the photo is kept for KYC)
-//      (details)       → only when the scan fails or the user wants to edit
-//   2. Email + mobile
-//   3. Password
-//   4. Code from the email → signed in, no trip to the mail app's link
+//   1. Your ID        scan (NIC / passport) → "Is this you?" (where you live,
+//                     name, date of birth and age). Typing is the fallback.
+//   2. Mobile number  + how to get the code (SMS / WhatsApp, as enabled)
+//   3. Code           proves the number and creates the account
+//   4. Password       + optional email → Home
 //
-// The step lives in the URL (?step=) so the Android back button walks back
-// through the steps instead of leaving signup.
+// The mobile number is the sign-in ID. A number that already has a finished
+// account goes to "Welcome back" (sign in), never straight in.
+// Country rules come from shared/config/countries; with one live country the
+// country is chosen for the person (no screen).
+// The step is in the URL (?step=) so the Android back button walks the steps.
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Step = "scan" | "details" | "contact" | "password" | "code";
-
-const STEP_NO: Record<Step, number> = { scan: 1, details: 1, contact: 2, password: 3, code: 4 };
+type Step = "scan" | "details" | "mobile" | "code" | "secure" | "elsewhere" | "registered";
+const STEP_NO: Partial<Record<Step, number>> = { scan: 1, details: 1, mobile: 2, code: 3, secure: 4 };
 const TOTAL = 4;
-
-type Identity = { firstName: string; lastName: string; dateOfBirth: string; sex?: "M" | "F" };
-type ScanCarry = { token?: string; number?: string; type?: "national_id" | "passport" };
-
 const emailSchema = z.string().trim().email();
+
+type Identity = { firstName: string; lastName: string; dateOfBirth: string; sex?: "M" | "F"; dobUnsure?: boolean };
+type ScanCarry = { token?: string; number?: string; type?: "national_id" | "passport"; preview?: string };
 
 export default function AppSignup() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const step = (params.get("step") as Step | null) ?? "scan";
+  const country: Country = LIVE_COUNTRIES[0];
 
+  const [doc, setDoc] = useState<IdDocument>(country.ids[0]);
   const [identity, setIdentity] = useState<Identity>({ firstName: "", lastName: "", dateOfBirth: "" });
-  const [scanCarry, setScanCarry] = useState<ScanCarry>({});
-  const [email, setEmail] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [contactError, setContactError] = useState<string | null>(null);
+  const [scan, setScan] = useState<ScanCarry>({});
+  const [phone, setPhone] = useState("");                    // E.164
+  const [channel, setChannel] = useState<CodeChannel>("sms");
+  const [reading, setReading] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
 
-  const go = (s: Step) => setParams({ step: s });                       // pushes: back button works
-  const identityComplete = !!(identity.firstName.trim() && identity.lastName.trim() && identity.dateOfBirth);
+  // Signed in already: a finished account goes home; one that proved its
+  // number but has no password yet comes back to the password step.
+  // (This page isn't behind "logged-out only": the code signs the person in
+  // before step 4.)
+  const { user, isLoading } = useAuth();
+  const finished = user?.user_metadata?.signup_completed === true || !!user?.email_confirmed_at;   // older email accounts count as finished
+  const midSignup = step === "secure" || step === "registered" || step === "code";
 
+  const go = (s: Step) => setParams({ step: s });              // pushes: back button works
+  const replace = (s: Step) => setParams({ step: s }, { replace: true });
+  const identityOk = !!(identity.firstName.trim() && identity.lastName.trim() && identity.dateOfBirth);
+
+  if (!isLoading && user && finished && step !== "registered") return <Navigate to="/dashboard" replace />;
+  if (!isLoading && user && !finished && !midSignup) return <Navigate to="?step=secure" replace />;
   // A reload or deep link into a later step without the earlier data starts over.
-  if ((step === "contact" || step === "password") && !identityComplete) return <Navigate to="?step=scan" replace />;
-  if (step === "password" && (!email || !mobile)) return <Navigate to="?step=contact" replace />;
-  if (step === "code" && !email) return <Navigate to="?step=scan" replace />;
+  if ((step === "mobile" || step === "code") && !identityOk) return <Navigate to="?step=scan" replace />;
+  if (step === "code" && !phone) return <Navigate to="?step=mobile" replace />;
+  if (step === "secure" && !isLoading && !user) return <Navigate to="?step=scan" replace />;
+
+  const details: SignupDetails = {
+    firstName: identity.firstName.trim(), lastName: identity.lastName.trim(),
+    dateOfBirth: identity.dateOfBirth, gender: identity.sex, country: country.code,
+    kycScanToken: scan.token, kycDocumentNumber: scan.number, kycDocumentType: scan.type,
+  };
+
+  const readScan = async (file: File) => {
+    setReading(true); setScanMessage(null);
+    try {
+      const r = await scanIdDocument(file);
+      if (!r.found) { setScanMessage(r.reason ?? "We couldn't read this card. Try again in good light, or type your details."); return; }
+      setIdentity({
+        firstName: r.firstName ?? "", lastName: r.lastName ?? "", dateOfBirth: r.dateOfBirth ?? "", sex: r.sex,
+        dobUnsure: r.confidence === "low" || !r.dateOfBirth,
+      });
+      setScan({ token: r.scanToken, number: r.documentNumber, type: r.documentType ?? doc.id, preview: URL.createObjectURL(file) });
+      go("details");
+    } catch {
+      setScanMessage("Scan failed. Try again, or type your details.");
+    } finally {
+      setReading(false);
+    }
+  };
+
+  if (step === "scan") {
+    return (
+      <ScanIdScreen country={country} doc={doc} onDoc={setDoc} stepLabel={`1 of ${TOTAL}`}
+        reading={reading} message={scanMessage} onFile={(f) => void readScan(f)}
+        onManual={() => { setScan({}); go("details"); }} onBack={() => navigate(-1)} />
+    );
+  }
 
   return (
-    <SignupFrame step={step} onBack={() => navigate(-1)}>
-      {step === "scan" && (
-        <ScanStep
-          onScanned={(id, carry, complete) => {
-            setIdentity(id); setScanCarry(carry);
-            go(complete ? "contact" : "details");
-          }}
-          onManual={() => go("details")} />
-      )}
-
+    <Frame step={step} onBack={() => navigate(-1)}>
       {step === "details" && (
-        <DetailsStep initial={identity} onDone={(id) => { setIdentity(id); go("contact"); }} />
+        <DetailsStep country={country} doc={doc} scan={scan} initial={identity}
+          onRescan={() => go("scan")} onElsewhere={() => go("elsewhere")}
+          onDone={(id) => { setIdentity(id); go("mobile"); }} />
       )}
-
-      {step === "contact" && (
-        <ContactStep identity={identity} email={email} mobile={mobile} error={contactError}
-          onEdit={() => go("details")}
-          onDone={(e, m) => { setEmail(e); setMobile(m); setContactError(null); go("password"); }} />
+      {step === "mobile" && (
+        <MobileStep country={country} phone={phone} channel={channel} details={details}
+          onSent={(p, c) => { setPhone(p); setChannel(c); go("code"); }} />
       )}
-
-      {step === "password" && (
-        <PasswordStep
-          onSubmit={async (password) => {
-            const res = await signUpIndividual({
-              email, password,
-              firstName: identity.firstName.trim(),
-              lastName: identity.lastName.trim(),
-              dateOfBirth: identity.dateOfBirth,
-              gender: identity.sex,
-              phone: toE164Mauritius(mobile) ?? undefined,
-              country: "Mauritius",
-              kycScanToken: scanCarry.token,
-              kycDocumentNumber: scanCarry.number,
-              kycDocumentType: scanCarry.type,
-            });
-            if (!res.ok) {
-              if (res.error.code === "email_already_registered" || res.error.code === "invalid_email") {
-                setContactError(res.error.message);
-                go("contact");
-                return null;
-              }
-              return res.error.message;
-            }
-            if (!res.needsEmailConfirmation) { navigate("/dashboard", { replace: true }); return null; }
-            setParams({ step: "code" }, { replace: true });             // no "back" into a finished signup
-            return null;
-          }} />
-      )}
-
       {step === "code" && (
-        <CodeStep email={email}
-          onVerified={() => navigate("/dashboard", { replace: true })}
-          onChangeEmail={() => go("contact")} />
+        <CodeStep country={country} phone={phone} channel={channel} details={details}
+          onChannel={setChannel}
+          onVerified={(existing) => replace(existing ? "registered" : "secure")}
+          onWrongNumber={() => go("mobile")} />
       )}
-    </SignupFrame>
+      {step === "secure" && <SecureStep country={country} phone={phone || (user?.phone ? `+${user.phone}` : "")} onDone={() => navigate("/dashboard", { replace: true })} />}
+      {step === "elsewhere" && <ElsewhereStep country={country} onBack={() => navigate(-1)} />}
+      {step === "registered" && (
+        <RegisteredStep name={identity.firstName} onSignIn={() => navigate("/login", { replace: true })} onNotMine={() => go("mobile")} />
+      )}
+    </Frame>
   );
 }
 
-// ── Frame: back, progress, content, sign-in link ───────────────────────────────
+// ── Frame: back, progress, content ─────────────────────────────────────────────
 
-function SignupFrame({ step, onBack, children }: { step: Step; onBack: () => void; children: ReactNode }) {
+function Frame({ step, onBack, children }: { step: Step; onBack: () => void; children: ReactNode }) {
   const n = STEP_NO[step];
   return (
-    <div className="min-h-dvh bg-paper text-ink flex flex-col"
+    <div className="min-h-dvh bg-canvas text-fg flex flex-col"
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
       {/* One phone-width column, centred on wider screens (web) */}
       <div className="w-full max-w-[480px] mx-auto flex-1 flex flex-col sm:pt-8">
-      <div className="px-6 pt-4">
-        <div className="flex items-center justify-between h-12">
-          <button type="button" onClick={onBack} aria-label="Back"
-            className="w-10 h-10 -ml-2 rounded-xl grid place-items-center text-ink hover:bg-ink/5">
-            <ArrowLeft size={20} />
-          </button>
-          <span className="text-xs font-semibold text-muted">Step {n} of {TOTAL}</span>
+        <div className="px-6 pt-[52px] sm:pt-4">
+          <div className="flex items-center justify-between h-11">
+            <button type="button" onClick={onBack} aria-label="Back"
+              className="w-11 h-11 -ml-2.5 grid place-items-center text-fg rounded-xl hover:bg-fg/5">
+              <ArrowLeft size={22} />
+            </button>
+            {n && <span className="text-[13px] font-semibold text-fg-muted">{n} of {TOTAL}</span>}
+          </div>
+          {n && (
+            <div className="grid gap-1.5 mt-1.5" style={{ gridTemplateColumns: `repeat(${TOTAL}, minmax(0, 1fr))` }}
+              role="progressbar" aria-valuemin={1} aria-valuemax={TOTAL} aria-valuenow={n} aria-label={`Step ${n} of ${TOTAL}`}>
+              {Array.from({ length: TOTAL }, (_, i) => (
+                <span key={i} className={["h-1 rounded-pill transition-colors", i < n ? "bg-primary" : "bg-fg/10"].join(" ")} />
+              ))}
+            </div>
+          )}
         </div>
-        <div className="grid gap-1.5 mt-2" style={{ gridTemplateColumns: `repeat(${TOTAL}, 1fr)` }}
-          role="progressbar" aria-valuemin={1} aria-valuemax={TOTAL} aria-valuenow={n}>
-          {Array.from({ length: TOTAL }, (_, i) => (
-            <span key={i} className={["h-1 rounded-pill transition-colors", i < n ? "bg-ficium" : "bg-ink/10"].join(" ")} />
-          ))}
-        </div>
-      </div>
-      <div className="flex-1 flex flex-col px-6 pt-7 pb-6">{children}</div>
-      {step !== "code" && (
-        <p className="text-center text-sm text-muted pb-5 m-0">
-          Already have an account?{" "}
-          <Link to="/login" className="text-ficium font-semibold no-underline">Sign in</Link>
-        </p>
-      )}
+        <div className="flex-1 flex flex-col px-6 pt-6 pb-[34px]">{children}</div>
       </div>
     </div>
   );
@@ -148,230 +162,187 @@ function SignupFrame({ step, onBack, children }: { step: Step; onBack: () => voi
 
 function Heading({ title, sub }: { title: string; sub: string }) {
   return (
-    <div className="mb-6">
-      <h1 className="font-display text-[28px] leading-[1.1] font-bold tracking-display m-0">{title}</h1>
-      <p className="text-[15px] text-muted mt-2 m-0">{sub}</p>
+    <div className="mb-5">
+      <h1 className="font-display text-[30px] leading-[1.08] font-bold tracking-display m-0">{title}</h1>
+      <p className="text-[15px] leading-normal text-fg-muted mt-2.5 m-0">{sub}</p>
     </div>
   );
 }
 
-/** Pins the step's main action to the bottom of the screen, above the keyboard. */
+/** The step's main action, pinned to the bottom of the screen. */
 function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-auto pt-6 flex flex-col gap-3">{children}</div>;
 }
 
-// ── 1. Scan NIC ────────────────────────────────────────────────────────────────
-
-function ScanStep({ onScanned, onManual }: {
-  onScanned: (id: Identity, carry: ScanCarry, complete: boolean) => void;
-  onManual: () => void;
-}) {
-  const [file, setFile] = useState<File | null>(null);
-  const [state, setState] = useState<"idle" | "scanning" | "done" | "error">("idle");
-  const [message, setMessage] = useState<string | null>(null);
-
-  const run = async (f: File) => {
-    setState("scanning"); setMessage(null);
-    try {
-      const r = await scanIdDocument(f);
-      if (!r.found) {
-        setState("error");
-        setMessage(r.reason ?? "We couldn't read this card. Try again in good light, or enter your details.");
-        return;
-      }
-      const id: Identity = {
-        firstName: r.firstName ?? "", lastName: r.lastName ?? "",
-        dateOfBirth: r.dateOfBirth ?? "", sex: r.sex,
-      };
-      const complete = !!(id.firstName && id.lastName && id.dateOfBirth) && r.confidence !== "low";
-      setState("done");
-      onScanned(id, { token: r.scanToken, number: r.documentNumber, type: r.documentType }, complete);
-    } catch {
-      setState("error");
-      setMessage("Scan failed. Try again, or enter your details.");
-    }
-  };
-
-  return (
-    <>
-      <Heading title="Scan your NIC" sub="We read your name and date of birth from the card, and keep the photo for your identity check so you won't scan it again." />
-      <DocumentCapture icon={<ScanLine size={20} />} title="Scan the front of your NIC" shape="card"
-        hint="Place the card flat, in good light."
-        file={file}
-        onFile={(f) => { setFile(f); if (f) void run(f); else { setState("idle"); setMessage(null); } }}
-        inputId="appSignupNic" autoStart />
-      {state !== "idle" && (
-        <div className="mt-4"><ScanStatusBanner state={state} message={message} scanningLabel="Reading your card…" /></div>
-      )}
-      <Actions>
-        <Button variant="ghost" fullWidth onClick={onManual}>Enter my details instead</Button>
-      </Actions>
-    </>
-  );
+function Label({ htmlFor, children }: { htmlFor: string; children: ReactNode }) {
+  return <label htmlFor={htmlFor} className="block text-[13px] font-semibold mb-1.5">{children}</label>;
 }
 
-// ── 1b. Details (scan failed, or edit) ─────────────────────────────────────────
+function Flag({ country }: { country: Country }) {
+  return <img src={`/flags/${country.code.toLowerCase()}.svg`} alt="" className="w-[30px] h-5 rounded-[4px] shrink-0" />;
+}
 
-function DetailsStep({ initial, onDone }: { initial: Identity; onDone: (id: Identity) => void }) {
+// ── 1b. Is this you? ───────────────────────────────────────────────────────────
+
+function DetailsStep({ country, doc, scan, initial, onRescan, onElsewhere, onDone }: {
+  country: Country; doc: IdDocument; scan: ScanCarry; initial: Identity;
+  onRescan: () => void; onElsewhere: () => void; onDone: (id: Identity) => void;
+}) {
   const [id, setId] = useState<Identity>(initial);
   const [tried, setTried] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
+  const age = ageFrom(id.dateOfBirth);
+  const scanned = !!scan.number || !!scan.preview;
   const err = {
-    firstName: !id.firstName.trim() ? "First name is required" : undefined,
-    lastName: !id.lastName.trim() ? "Last name is required" : undefined,
-    dateOfBirth: !id.dateOfBirth ? "Date of birth is required" : id.dateOfBirth > today ? "Check the date" : undefined,
+    firstName: !id.firstName.trim() ? "Enter your first name" : undefined,
+    lastName: !id.lastName.trim() ? "Enter your last name" : undefined,
+    dateOfBirth: !id.dateOfBirth || age === null ? "Enter your date of birth"
+      : age < country.minAge ? `You must be ${country.minAge} or older to use Ficium.` : undefined,
   };
   const valid = !err.firstName && !err.lastName && !err.dateOfBirth;
 
   return (
-    <form className="flex-1 flex flex-col" noValidate
-      onSubmit={(e) => { e.preventDefault(); setTried(true); if (valid) onDone(id); }}>
-      <Heading title="Your details" sub="As they appear on your NIC." />
-      <div className="flex flex-col gap-4">
-        <Field label="First name" error={tried ? err.firstName : undefined}>
-          <Input autoComplete="given-name" value={id.firstName} invalid={tried && !!err.firstName}
-            onChange={(e) => setId({ ...id, firstName: e.target.value })} />
-        </Field>
-        <Field label="Last name" error={tried ? err.lastName : undefined}>
-          <Input autoComplete="family-name" value={id.lastName} invalid={tried && !!err.lastName}
-            onChange={(e) => setId({ ...id, lastName: e.target.value })} />
-        </Field>
-        <Field label="Date of birth" error={tried ? err.dateOfBirth : undefined}>
-          <Input type="date" autoComplete="bday" max={today} value={id.dateOfBirth} invalid={tried && !!err.dateOfBirth}
-            onChange={(e) => setId({ ...id, dateOfBirth: e.target.value })} />
-        </Field>
-      </div>
-      <Actions>
-        <Button type="submit" size="lg" fullWidth rightIcon={<ArrowRight size={18} />}>Continue</Button>
-      </Actions>
-    </form>
-  );
-}
-
-// ── 2. Email + mobile ──────────────────────────────────────────────────────────
-
-function ContactStep({ identity, email: email0, mobile: mobile0, error, onEdit, onDone }: {
-  identity: Identity; email: string; mobile: string; error: string | null;
-  onEdit: () => void; onDone: (email: string, mobile: string) => void;
-}) {
-  const [email, setEmail] = useState(email0);
-  const [mobile, setMobile] = useState(formatMauritianMobile(mobile0));
-  const [tried, setTried] = useState(false);
-  const emailErr = !emailSchema.safeParse(email).success ? "Enter a valid email address" : undefined;
-  const mobileErr = !isMauritianMobile(mobile) ? "Enter a Mauritian mobile number (8 digits, starts with 5)" : undefined;
-
-  return (
-    <form className="flex-1 flex flex-col" noValidate
-      onSubmit={(e) => { e.preventDefault(); setTried(true); if (!emailErr && !mobileErr) onDone(email.trim().toLowerCase(), mobile); }}>
-      <Heading title="How can we reach you?" sub="We'll email you a code to confirm it's you, and use your mobile for sign-in codes." />
-
-      {/* What the scan gave us — one tap to correct */}
-      <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface border border-ink/6 px-4 py-3 mb-5">
-        <div className="min-w-0">
-          <div className="text-[15px] font-semibold truncate">{identity.firstName} {identity.lastName}</div>
-          <div className="text-xs text-muted">Born {formatDob(identity.dateOfBirth)}</div>
-        </div>
-        <button type="button" onClick={onEdit} className="inline-flex items-center gap-1 text-sm font-semibold text-ficium px-2 py-1">
-          <Pencil size={14} /> Edit
-        </button>
-      </div>
-
-      {error && (
-        <div role="alert" className="px-3.5 py-3 mb-4 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">
-          {error}{" "}
-          {/already exists/i.test(error) && <Link to="/login" className="font-semibold text-danger-strong">Sign in</Link>}
-        </div>
-      )}
-
-      <div className="flex flex-col gap-4">
-        <Field label="Email address" error={tried ? emailErr : undefined}>
-          <Input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-            value={email} invalid={tried && !!emailErr} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field label="Mobile number" htmlFor="appSignupMobile" error={tried ? mobileErr : undefined}>
-          {/* The wrapper has its own id so Field doesn't put the input's id on it */}
-          <div id="appSignupMobileWrap" className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted pointer-events-none">+230</span>
-            <Input id="appSignupMobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="5XXX XXXX"
-              className="pl-[60px]" value={mobile} invalid={tried && !!mobileErr}
-              onChange={(e) => setMobile(formatMauritianMobile(e.target.value))} />
+    <form className="flex-1 flex flex-col" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (valid) onDone(id); }}>
+      <Heading title={scanned ? "Is this you?" : "Your details"}
+        sub={scanned ? "Read from your card. Fix anything we got wrong." : `As they appear on your ${doc.label}.`} />
+      <div className="flex flex-col gap-3.5">
+        {scanned && (
+          <div className="flex items-center gap-3 bg-surface rounded-2xl p-3">
+            {scan.preview
+              ? <img src={scan.preview} alt="" className="w-16 h-10 rounded-md object-cover" />
+              : <span className="w-16 h-10 rounded-md bg-line" />}
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] text-fg-muted">{doc.label} number</div>
+              <div className="text-base font-semibold tracking-[0.04em] truncate">{scan.number ? doc.mask(scan.number) : "Not read"}</div>
+            </div>
+            <button type="button" onClick={onRescan} className="text-sm font-semibold text-primary px-1 py-2.5">Rescan</button>
           </div>
-        </Field>
+        )}
+
+        <div className="flex items-center gap-3 border-[1.5px] border-fg/10 rounded-[14px] px-3.5 py-2.5">
+          <Flag country={country} />
+          <span className="flex-1 text-[15px]">I live in <b>{country.name}</b></span>
+          <button type="button" onClick={onElsewhere} className="text-sm font-semibold text-primary py-2">Not me</button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label htmlFor="su-first">First name</Label>
+            <Input id="su-first" autoComplete="given-name" value={id.firstName} invalid={tried && !!err.firstName}
+              onChange={(e) => setId({ ...id, firstName: e.target.value })} />
+          </div>
+          <div>
+            <Label htmlFor="su-last">Last name</Label>
+            <Input id="su-last" autoComplete="family-name" value={id.lastName} invalid={tried && !!err.lastName}
+              onChange={(e) => setId({ ...id, lastName: e.target.value })} />
+          </div>
+        </div>
+        {tried && (err.firstName || err.lastName) && <p role="alert" className="text-[13px] text-danger-strong -mt-1.5 m-0">{err.firstName ?? err.lastName}</p>}
+
+        <div>
+          <div className="flex items-baseline justify-between">
+            <Label htmlFor="su-dob">Date of birth</Label>
+            {age !== null && <span className="text-[13px] text-fg-muted">{age} years old</span>}
+          </div>
+          <Input id="su-dob" type="date" autoComplete="bday" max={today} value={id.dateOfBirth}
+            invalid={tried && !!err.dateOfBirth}
+            className={id.dobUnsure && !(tried && err.dateOfBirth) ? "border-warning ring-4 ring-warning/15" : ""}
+            onChange={(e) => setId({ ...id, dateOfBirth: e.target.value, dobUnsure: false })} />
+          {tried && err.dateOfBirth
+            ? <p role="alert" className="text-[13px] text-danger-strong mt-1.5 m-0">{err.dateOfBirth}</p>
+            : id.dobUnsure && scanned && <p className="flex items-center gap-1.5 text-[13px] text-warning-strong mt-1.5 m-0"><AlertCircle size={15} /> Hard to read on the card. Please check it.</p>}
+        </div>
       </div>
       <Actions>
-        <Button type="submit" size="lg" fullWidth rightIcon={<ArrowRight size={18} />}>Continue</Button>
+        <Button type="submit" size="lg" fullWidth rightIcon={<ArrowRight size={18} />}>{scanned ? "Yes, that’s me" : "Continue"}</Button>
       </Actions>
     </form>
   );
 }
 
-function formatDob(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+// ── 2. Mobile number ───────────────────────────────────────────────────────────
+
+function ChannelChips({ country, value, onChange }: { country: Country; value: CodeChannel; onChange: (c: CodeChannel) => void }) {
+  const items: { id: CodeChannel; label: string; icon: ReactNode }[] = [];
+  if (country.channels.sms) items.push({ id: "sms", label: "SMS", icon: <MessageSquare size={18} /> });
+  if (country.channels.whatsapp) items.push({ id: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={18} /> });
+  if (items.length < 2) return null;
+  return (
+    <fieldset className="border-0 p-0 m-0 flex flex-col gap-2">
+      <legend className="text-[13px] font-semibold mb-2">Send my code by</legend>
+      <div className="flex gap-2">
+        {items.map((c) => (
+          <button key={c.id} type="button" aria-pressed={value === c.id} onClick={() => onChange(c.id)}
+            className={["flex-1 h-[52px] rounded-[14px] flex items-center justify-center gap-2 text-sm font-semibold",
+              value === c.id ? "border-2 border-primary bg-primary/6 text-primary" : "border-[1.5px] border-fg/12 bg-white text-fg"].join(" ")}>
+            {c.icon}{c.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
-// ── 3. Password ────────────────────────────────────────────────────────────────
-
-function PasswordStep({ onSubmit }: { onSubmit: (password: string) => Promise<string | null> }) {
-  const min = usePasswordMin();
-  const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
+function MobileStep({ country, phone, channel: channel0, details, onSent }: {
+  country: Country; phone: string; channel: CodeChannel; details: SignupDetails;
+  onSent: (phone: string, channel: CodeChannel) => void;
+}) {
+  const [value, setValue] = useState(country.mobile.group(localDigits(country, phone)));
+  const [channel, setChannel] = useState<CodeChannel>(country.channels.sms ? channel0 : "whatsapp");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tooShort = password.length < min;
+  const e164 = toE164(country, value);
 
   return (
-    <form className="flex-1 flex flex-col" noValidate
-      onSubmit={async (e) => {
-        e.preventDefault(); setTried(true);
-        if (tooShort || busy) return;
-        setBusy(true); setError(null);
-        try { setError(await onSubmit(password)); } finally { setBusy(false); }
-      }}>
-      <Heading title="Create a password" sub="You'll use it with your email to sign in." />
-      <Field label="Password" htmlFor="appSignupPassword" hint={`At least ${min} characters`} error={tried && tooShort ? `At least ${min} characters` : undefined}>
-        <div id="appSignupPasswordWrap" className="relative">
-          <Input id="appSignupPassword" type={show ? "text" : "password"} autoComplete="new-password" className="pr-12"
-            value={password} invalid={tried && tooShort} onChange={(e) => setPassword(e.target.value)} />
-          <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center text-muted">
-            {show ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
+    <form className="flex-1 flex flex-col" noValidate onSubmit={async (e) => {
+      e.preventDefault(); setTried(true);
+      if (!e164 || busy) return;
+      setBusy(true); setError(null);
+      const r = await startPhoneSignup(e164, channel, details);
+      setBusy(false);
+      if (r.ok) onSent(e164, channel); else setError(r.message);
+    }}>
+      <Heading title="Your mobile number" sub="You’ll use it to sign in. We’ll send a code to check it’s yours." />
+      <div className="flex flex-col gap-5">
+        <div>
+          <Label htmlFor="su-mobile">Mobile</Label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base text-fg-muted pointer-events-none">{country.dial}</span>
+            <Input id="su-mobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={country.mobile.placeholder}
+              className="pl-[64px]" value={value} invalid={tried && !e164}
+              onChange={(e) => setValue(country.mobile.group(localDigits(country, e.target.value).slice(0, 8)))} />
+          </div>
+          {tried && !e164 && <p role="alert" className="text-[13px] text-danger-strong mt-1.5 m-0">Enter a {country.name} mobile number ({country.mobile.hint}).</p>}
         </div>
-      </Field>
-
-      {error && (
-        <div role="alert" className="px-3.5 py-3 mt-4 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">{error}</div>
-      )}
-
+        <ChannelChips country={country} value={channel} onChange={setChannel} />
+        {error && <p role="alert" className="text-[13px] text-danger-strong bg-danger-soft border border-danger-line rounded-xl px-3.5 py-3 m-0">{error}</p>}
+      </div>
       <Actions>
-        <p className="text-center text-xs text-muted m-0">
-          By creating an account you agree to our{" "}
-          <Link to="/terms" className="text-ficium no-underline">Terms of Use</Link> and{" "}
-          <Link to="/privacy" className="text-ficium no-underline">Privacy Notice</Link>.
-        </p>
         <Button type="submit" size="lg" fullWidth loading={busy} rightIcon={!busy && <ArrowRight size={18} />}>
-          Create account
+          {channel === "whatsapp" ? "Send code by WhatsApp" : "Text me a code"}
         </Button>
       </Actions>
     </form>
   );
 }
 
-// ── 4. Code from the email ─────────────────────────────────────────────────────
+// ── 3. Code ────────────────────────────────────────────────────────────────────
 
-const RESEND_AFTER_S = 60;
+const RESEND_AFTER_S = 45;
 
-function CodeStep({ email, onVerified, onChangeEmail }: {
-  email: string; onVerified: () => void; onChangeEmail: () => void;
+function CodeStep({ country, phone, channel, details, onChannel, onVerified, onWrongNumber }: {
+  country: Country; phone: string; channel: CodeChannel; details: SignupDetails;
+  onChannel: (c: CodeChannel) => void; onVerified: (existing: boolean) => void; onWrongNumber: () => void;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [wait, setWait] = useState(RESEND_AFTER_S);
-  const submitted = useRef<string | null>(null);
+  const tried = useRef<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const shown = `${country.dial} ${country.mobile.group(localDigits(country, phone))}`;
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -380,57 +351,172 @@ function CodeStep({ email, onVerified, onChangeEmail }: {
   }, [wait]);
 
   const verify = async (value: string) => {
-    if (busy || submitted.current === value) return;
-    submitted.current = value;
+    if (busy || tried.current === value) return;
+    tried.current = value;
     setBusy(true); setError(null); setInfo(null);
-    const r = await verifySignupCode(email, value);
+    const r = await verifyPhoneCode(phone, value);
     setBusy(false);
-    if (r.ok) { onVerified(); return; }
-    setError(r.error.message);
+    if (r.ok) onVerified(r.existing); else setError(r.message);
   };
 
+  const send = async (c: CodeChannel) => {
+    setError(null); setInfo(null);
+    const first = await startPhoneSignup(phone, c, details);
+    const r = first.ok ? first : await resendPhoneCode(phone, c);
+    if (r.ok) { onChannel(c); setInfo(c === "whatsapp" ? "Code sent by WhatsApp." : "New code sent."); setWait(RESEND_AFTER_S); tried.current = null; }
+    else setError(r.message);
+  };
+
+  const other: CodeChannel | null = channel === "sms" && country.channels.whatsapp ? "whatsapp" : channel === "whatsapp" && country.channels.sms ? "sms" : null;
+
   return (
-    <form className="flex-1 flex flex-col" noValidate
-      onSubmit={(e) => { e.preventDefault(); if (code.length >= 6) { submitted.current = null; void verify(code); } }}>
-      <div className="w-14 h-14 rounded-2xl bg-ficium/10 text-ficium grid place-items-center mb-5"><Mail size={26} /></div>
-      <Heading title="Enter the code" sub={`We sent a code to ${email}. It may take a minute to arrive.`} />
-
-      <Input aria-label="Code from the email" inputMode="numeric" autoComplete="one-time-code" maxLength={10}
-        className="text-center text-2xl font-display font-bold tracking-[0.4em]"
-        value={code} invalid={!!error}
-        onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, "").slice(0, 10);
-          setCode(v); setError(null);
-          if (v.length === 6) void verify(v);       // most projects send 6 digits; longer codes use the button
-        }} />
-
-      {error && <div role="alert" className="text-[13px] text-danger-strong mt-3">{error}</div>}
-      {info && <div role="status" className="text-[13px] text-good mt-3">{info}</div>}
-
-      <div className="flex items-center justify-between mt-5 text-sm">
-        <button type="button" onClick={onChangeEmail} className="font-semibold text-muted">Change email</button>
-        <button type="button" disabled={wait > 0}
-          onClick={async () => {
-            setError(null); setInfo(null);
-            const r = await resendSignupCode(email);
-            if (r.ok) { setInfo("New code sent."); setWait(RESEND_AFTER_S); submitted.current = null; }
-            else setError(r.message);
+    <div className="flex-1 flex flex-col">
+      <Heading title="Enter the 6-digit code" sub={`Sent by ${channel === "whatsapp" ? "WhatsApp" : "SMS"} to ${shown}.`} />
+      {/* Six boxes drawn over one real input, so paste and SMS autofill work. */}
+      <div className="relative">
+        <input ref={inputRef} id="su-code" aria-label="Code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus
+          value={code} aria-invalid={!!error}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+            setCode(v); setError(null);
+            if (v.length === 6) void verify(v);
           }}
-          className="font-semibold text-ficium disabled:text-muted">
-          {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
+          className="absolute inset-0 w-full h-full opacity-0 text-transparent caret-transparent" />
+        <div className="grid grid-cols-6 gap-2 pointer-events-none" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => {
+            const active = i === Math.min(code.length, 5) && !busy;
+            return (
+              <div key={i} className={["h-[60px] rounded-[14px] bg-white grid place-items-center font-display text-[26px] font-bold",
+                error ? "border-[1.5px] border-danger" : active ? "border-[1.5px] border-primary ring-4 ring-primary/12" : "border-[1.5px] border-fg/12"].join(" ")}>
+                {code[i] ?? ""}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-sm text-fg-muted mt-5 m-0">{busy ? "Checking…" : "The code fills in by itself when the message arrives."}</p>
+      {error && <p role="alert" className="text-[13px] text-danger-strong mt-3 m-0">{error}</p>}
+      {info && <p role="status" className="text-[13px] text-success-strong mt-3 m-0">{info}</p>}
+      <div className="flex justify-between text-[15px] font-semibold mt-3">
+        <button type="button" onClick={onWrongNumber} className="text-fg-muted py-2.5">Wrong number?</button>
+        <button type="button" disabled={wait > 0} onClick={() => void send(channel)} className="text-primary py-2.5 disabled:text-fg-muted">
+          {wait > 0 ? `Resend in 0:${String(wait).padStart(2, "0")}` : "Resend code"}
         </button>
       </div>
+      {other && (
+        <button type="button" onClick={() => void send(other)}
+          className="mt-4 h-[52px] rounded-pill border-[1.5px] border-fg/12 bg-white flex items-center justify-center gap-2 text-[15px] font-semibold">
+          <MessageCircle size={18} className="text-success" /> Send it by {other === "whatsapp" ? "WhatsApp" : "SMS"} instead
+        </button>
+      )}
+    </div>
+  );
+}
 
-      {/* If the email holds a link rather than a code, the link confirms the
-          account in the browser; the person then signs in here. */}
-      <p className="text-[13px] text-muted mt-6 m-0">
-        Email has a link instead of a code? Tap it, then{" "}
-        <Link to="/login" className="text-ficium font-semibold no-underline">sign in here</Link>.
-      </p>
+// ── 4. Password + optional email ───────────────────────────────────────────────
 
+function SecureStep({ country, phone, onDone }: { country: Country; phone: string; onDone: () => void }) {
+  const min = usePasswordMin();
+  const display = `${country.dial} ${country.mobile.group(localDigits(country, phone))}`;
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [email, setEmail] = useState("");
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const longEnough = password.length >= min;
+  const notEasy = password.length > 0 && !/^(.)\1+$/.test(password)
+    && !/^(0123456789|1234567890|password|qwerty|azerty)/i.test(password) && !password.includes(phone.slice(-8));
+  const emailOk = !email.trim() || emailSchema.safeParse(email).success;
+  const valid = longEnough && notEasy && emailOk;
+  const rule = (ok: boolean, text: string) => (
+    <span className={["flex items-center gap-1.5 text-[13px]", ok ? "text-success-strong" : "text-fg-muted"].join(" ")}>
+      {ok ? <Check size={14} /> : <span className="w-3.5 h-3.5 rounded-full border-[1.5px] border-current" />}{text}
+    </span>
+  );
+
+  return (
+    <form className="flex-1 flex flex-col" noValidate onSubmit={async (e) => {
+      e.preventDefault(); setTried(true);
+      if (!valid || busy) return;
+      setBusy(true); setError(null);
+      const r = await finishSignup(password, email.trim().toLowerCase() || undefined);
+      setBusy(false);
+      if (r.ok) onDone(); else setError(r.message);
+    }}>
+      <Heading title="Secure your account" sub="For signing in on the website or a new phone." />
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-3 bg-surface rounded-2xl px-4 py-3.5">
+          <Smartphone size={20} className="text-primary" />
+          <span><span className="block text-[13px] text-fg-muted">You sign in with</span><span className="block text-base font-semibold">{display}</span></span>
+        </div>
+        <div>
+          <Label htmlFor="su-password">Password</Label>
+          <div className="relative">
+            <Input id="su-password" type={show ? "text" : "password"} autoComplete="new-password" className="pr-12"
+              value={password} invalid={tried && !(longEnough && notEasy)} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 grid place-items-center text-fg-muted">
+              {show ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">{rule(longEnough, `${min}+ characters`)}{rule(notEasy, "Not easy to guess")}</div>
+        </div>
+        <div>
+          <Label htmlFor="su-email">Email <span className="font-medium text-fg-muted">(optional)</span></Label>
+          <div className="relative">
+            <Input id="su-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+              placeholder="you@example.com" className="pr-11" value={email} invalid={tried && !emailOk}
+              onChange={(e) => setEmail(e.target.value)} />
+            <Mail size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-fg-muted pointer-events-none" />
+          </div>
+          <p className={["text-[13px] mt-1.5 m-0", tried && !emailOk ? "text-danger-strong" : "text-fg-muted"].join(" ")}>
+            {tried && !emailOk ? "That email doesn’t look right." : "For statements and getting back in if you lose your phone."}
+          </p>
+        </div>
+        {error && <p role="alert" className="text-[13px] text-danger-strong bg-danger-soft border border-danger-line rounded-xl px-3.5 py-3 m-0">{error}</p>}
+      </div>
       <Actions>
-        <Button type="submit" size="lg" fullWidth loading={busy} disabled={code.length < 6}>Verify</Button>
+        <p className="text-center text-[13px] leading-normal text-fg-muted m-0">
+          By continuing you agree to the <Link to="/terms" className="text-primary">Terms of Use</Link> and{" "}
+          <Link to="/privacy" className="text-primary">Privacy Notice</Link>.
+        </p>
+        <Button type="submit" size="lg" fullWidth loading={busy} rightIcon={!busy && <ArrowRight size={18} />}>Create account</Button>
       </Actions>
     </form>
+  );
+}
+
+// ── Other outcomes ─────────────────────────────────────────────────────────────
+
+function CenteredIcon({ children }: { children: ReactNode }) {
+  return <div className="w-16 h-16 rounded-[20px] bg-primary/8 text-primary grid place-items-center mb-4">{children}</div>;
+}
+
+function ElsewhereStep({ country, onBack }: { country: Country; onBack: () => void }) {
+  return (
+    <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col justify-center">
+        <CenteredIcon><Bell size={30} /></CenteredIcon>
+        <Heading title={`Ficium is in ${country.name} for now`} sub="We’re opening more countries. Check back soon." />
+      </div>
+      <Actions><Button size="lg" variant="secondary" fullWidth onClick={onBack}>I do live in {country.name}</Button></Actions>
+    </div>
+  );
+}
+
+function RegisteredStep({ name, onSignIn, onNotMine }: { name: string; onSignIn: () => void; onNotMine: () => void }) {
+  const first = useMemo(() => name.trim().split(/\s+/)[0] ?? "", [name]);
+  return (
+    <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col justify-center">
+        <CenteredIcon><User size={30} /></CenteredIcon>
+        <Heading title={first ? `Welcome back, ${first}` : "Welcome back"} sub="This number already has a Ficium account. Sign in instead: your details are safe." />
+      </div>
+      <Actions>
+        <Button size="lg" fullWidth onClick={onSignIn} rightIcon={<ArrowRight size={18} />}>Sign in</Button>
+        <Button size="lg" variant="secondary" fullWidth onClick={onNotMine}>This isn’t my account</Button>
+      </Actions>
+    </div>
   );
 }

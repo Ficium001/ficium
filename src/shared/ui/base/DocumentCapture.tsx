@@ -128,7 +128,7 @@ const INSET: Pt[] = [{ x: 0.06, y: 0.06 }, { x: 0.94, y: 0.06 }, { x: 0.94, y: 0
 const MAX_SIDE = 3000;
 
 /** Decode a photo (EXIF rotation applied), capped at MAX_SIDE. null if it can't be decoded. */
-async function photoToCanvas(f: File): Promise<HTMLCanvasElement | null> {
+export async function photoToCanvas(f: File): Promise<HTMLCanvasElement | null> {
   try {
     const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
     const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));

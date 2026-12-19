@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, Eye, EyeOff, Shield, Zap, Globe } from "lucide-react";
-import { signIn } from "../../../shared/lib/auth";
+import { signIn, credentialsFor } from "../../../shared/lib/auth";
 import { Button, Field } from "../../../shared/ui";
 import { GradText } from "@/shared/ui/dashboard";
 
@@ -30,7 +30,8 @@ function Blade({ className, both = true }: { className: string; both?: boolean }
 }
 
 const schema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
+  // The mobile number is the sign-in ID; older accounts can still use email.
+  email: z.string().trim().refine((v) => credentialsFor(v) !== null, "Enter your mobile number (8 digits) or email address"),
   password: z.string().min(1, "Password is required"),
   rememberMe: z.boolean().optional(),
 });
@@ -68,15 +69,14 @@ export default function Login() {
   useEffect(() => {
     const remembered = localStorage.getItem("ficium_remembered_email");
     if (remembered) {
-      setValue("email", remembered.trim().toLowerCase());
+      setValue("email", remembered.trim());
       setValue("rememberMe", true);
     }
   }, [setValue]);
 
   const onSubmit = async (data: FormData) => {
     setSubmitError(null);
-    const email = data.email.trim().toLowerCase();
-    const result = await signIn(email, data.password, data.rememberMe ?? false);
+    const result = await signIn(data.email.trim(), data.password, data.rememberMe ?? false);
     if (!result.ok) {
       // Surface the real failure reason (network/CORS vs actually wrong
       // credentials) instead of always claiming "incorrect email or
@@ -225,20 +225,19 @@ function LoginForm({ register, handleSubmit, onSubmit, errors, isSubmitting, sub
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
 
       {/* ── EMAIL ── */}
-      <Field label="Email address" htmlFor="email" error={errors.email?.message}>
+      <Field label="Mobile number or email" htmlFor="email" error={errors.email?.message}>
         <input
           id="email"
           ref={emailRef}
           {...emailRest}
-          type="email"
-          inputMode="email"
-          autoComplete="email"
+          type="text"
+          autoComplete="username"
           autoCapitalize="none"
           autoCorrect="off"
           autoFocus
           spellCheck={false}
           className={inputCls(!!errors.email)}
-          placeholder="you@example.com"
+          placeholder="5712 3456"
         />
       </Field>
 

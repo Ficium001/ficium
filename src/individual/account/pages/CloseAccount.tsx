@@ -29,7 +29,8 @@ export default function CloseAccount() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!user?.email || busy) return;
+    const signInId = user?.email || (user?.phone ? `+${user.phone}` : "");
+    if (!signInId || busy) return;
     setError(null);
     setBusy(true);
     try {
@@ -37,7 +38,7 @@ export default function CloseAccount() {
         setError("Not confirmed. Your account is still open.");
         return;
       }
-      if (!(await reauthenticate(user.email, password))) {
+      if (!(await reauthenticate(signInId, password))) {
         setError("That password isn't right. Your account is still open.");
         return;
       }
