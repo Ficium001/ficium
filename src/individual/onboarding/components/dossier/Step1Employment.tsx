@@ -53,7 +53,7 @@ export function Step1Employment({ control, register, errors, setValue, employmen
           );
         })}
       </div>
-      {errors.employmentStatus && <p className="text-xs text-red-600 -mt-3">{errors.employmentStatus.message}</p>}
+      {errors.employmentStatus && <p className="text-xs text-danger-strong -mt-3">{errors.employmentStatus.message}</p>}
 
       {/* Conditional detail panels */}
       {employmentStatus === "employed" && (

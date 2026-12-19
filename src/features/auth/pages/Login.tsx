@@ -17,10 +17,10 @@ function Blade({ className, both = true }: { className: string; both?: boolean }
       aria-hidden>
       <defs>
         <linearGradient id="loginBladeB" x1="85" y1="79" x2="266" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#3536DC" /><stop offset="0.5" stopColor="#356EF4" /><stop offset="1" stopColor="#4C90F6" />
+          <stop offset="0" style={{ stopColor: "var(--color-brand-1)" }} /><stop offset="0.5" style={{ stopColor: "var(--color-brand-2)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-4)" }} />
         </linearGradient>
         <linearGradient id="loginBladeP" x1="85" y1="141" x2="238" y2="91" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#3A148F" /><stop offset="1" stopColor="#8231EC" />
+          <stop offset="0" style={{ stopColor: "var(--color-brand-deep)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-3)" }} />
         </linearGradient>
       </defs>
       {both && <path d="M 121.78,31.83 Q 131,20 146,20 L 251,20 Q 266,20 257.28,32.21 L 244.72,49.79 Q 236,62 221.09,63.68 L 99.91,77.32 Q 85,79 94.22,67.17 Z" fill="url(#loginBladeB)" />}
@@ -43,7 +43,7 @@ const inputCls = (invalid: boolean) =>
     "w-full rounded-xl border px-4 py-3.5 text-[16px] outline-hidden transition-all",
     "bg-white text-ink placeholder:text-ink/30",
     invalid
-      ? "border-red-400 focus:ring-2 focus:ring-red-200"
+      ? "border-danger-bright focus:ring-2 focus:ring-danger-line"
       : "border-ink/12 focus:border-ficium focus:ring-2 focus:ring-ficium/20",
   ].join(" ");
 
@@ -92,7 +92,7 @@ export default function Login() {
 
       {/* ── LEFT PANEL ── */}
       <div className="hidden lg:flex lg:w-[45%] xl:w-[40%] flex-col relative overflow-hidden text-white">
-        <div className="absolute inset-0" style={{ background: "radial-gradient(120% 160% at 8% 0%, #181842 0%, #0B0B1E 55%)" }} />
+        <div className="absolute inset-0" style={{ background: "radial-gradient(120% 160% at 8% 0%, var(--color-night-2) 0%, var(--color-fg) 55%)" }} />
         <Blade className="w-[420px] -top-20 -right-16 [animation-delay:-2s]" />
         <Blade className="w-[320px] bottom-[12%] -right-10 [animation-duration:18s]" both={false} />
         <div className="relative z-10 flex flex-col h-full p-10 xl:p-14">
@@ -100,13 +100,13 @@ export default function Login() {
             <FiciumLogo heightPx={22} withWordmark wordmarkClassName="text-[20px] text-white" />
           </Link>
           <div className="py-16">
-            <div className="text-[11px] font-bold tracking-[0.15em] uppercase text-indigo-300/80 mb-5">
+            <div className="text-[11px] font-bold tracking-[0.15em] uppercase text-primary-line/80 mb-5">
               The reverse-banking marketplace
             </div>
             <h2 className="font-display text-5xl xl:text-6xl font-bold tracking-display leading-[1.08] mb-6">
               Banks compete.<br /><GradText>You choose.</GradText>
             </h2>
-            <p className="text-[#A6A6C8] text-[17px] leading-relaxed max-w-[320px]">
+            <p className="text-[var(--color-on-night-muted)] text-[17px] leading-relaxed max-w-[320px]">
               Post what you need once. Banks across Mauritius bid against each other with their best offer.
             </p>
             <div className="flex flex-col gap-4 mt-12">
@@ -117,10 +117,10 @@ export default function Login() {
               ].map((item) => (
                 <div key={item.text} className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg grid place-items-center shrink-0"
-                       style={{ background: "linear-gradient(135deg,rgba(30,108,245,.16),rgba(124,58,237,.16))" }}>
+                       style={{ background: "linear-gradient(135deg,color-mix(in srgb, var(--color-brand-cta-1) 16%, transparent),color-mix(in srgb, var(--color-brand-cta-2) 16%, transparent))" }}>
                     <item.icon size={17} className="text-white/80" />
                   </div>
-                  <span className="text-[15px] text-[#8E8EB4]">{item.text}</span>
+                  <span className="text-[15px] text-[var(--color-on-night-faint)]">{item.text}</span>
                 </div>
               ))}
             </div>
@@ -133,7 +133,7 @@ export default function Login() {
       <div className="flex-1 flex flex-col min-h-screen relative bg-paper">
 
         {/* Mobile dark bg */}
-        <div className="absolute inset-0 lg:hidden" style={{ background: "radial-gradient(120% 160% at 8% 0%, #181842 0%, #0B0B1E 55%)" }} />
+        <div className="absolute inset-0 lg:hidden" style={{ background: "radial-gradient(120% 160% at 8% 0%, var(--color-night-2) 0%, var(--color-fg) 55%)" }} />
         
 
         <div className="relative z-10 flex flex-col h-full">
@@ -287,7 +287,7 @@ function LoginForm({ register, handleSubmit, onSubmit, errors, isSubmitting, sub
 
       {/* ── ERROR ── */}
       {submitError && (
-        <div role="alert" className="px-4 py-3.5 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[14px]">
+        <div role="alert" className="px-4 py-3.5 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[14px]">
           {submitError}
         </div>
       )}

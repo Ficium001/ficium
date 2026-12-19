@@ -406,7 +406,7 @@ export default function Kyc() {
             </div>
 
             {submitError && (
-              <div role="alert" className="px-3.5 py-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[13px]">
+              <div role="alert" className="px-3.5 py-3 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">
                 {submitError}
               </div>
             )}

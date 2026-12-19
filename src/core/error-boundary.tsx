@@ -22,9 +22,9 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.props.fallback)  return this.props.fallback;
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[200px] p-8 bg-white rounded-2xl border border-red-100 text-center">
-        <div className="w-12 h-12 rounded-full bg-red-50 grid place-items-center mb-4">
-          <AlertTriangle size={22} className="text-red-400" />
+      <div className="flex flex-col items-center justify-center min-h-[200px] p-8 bg-white rounded-2xl border border-danger-tint text-center">
+        <div className="w-12 h-12 rounded-full bg-danger-soft grid place-items-center mb-4">
+          <AlertTriangle size={22} className="text-danger-bright" />
         </div>
         <p className="font-display text-[16px] font-bold text-ink mb-1">Something went wrong</p>
         <p className="text-[13px] text-muted mb-5 max-w-[280px]">

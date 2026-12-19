@@ -17,22 +17,22 @@ export type InsightItem = {
 export const FALLBACK_INSIGHTS: InsightItem[] = [
   {
     icon:  TrendingUp,
-    color: "#16a34a",
-    bg:    "rgba(22,163,74,0.12)",
+    color: "var(--color-success)",
+    bg:    "color-mix(in srgb, var(--color-success) 12%, transparent)",
     text:  "Providers compete when you post a request — you don't have to shop around",
     type:  "positive",
   },
   {
     icon:  CheckCircle2,
-    color: "#4f46e5",
-    bg:    "rgba(79,70,229,0.12)",
+    color: "var(--color-primary)",
+    bg:    "color-mix(in srgb, var(--color-primary) 12%, transparent)",
     text:  "A verified profile gets you offers faster — complete your KYC to start",
     type:  "info",
   },
   {
     icon:  AlertTriangle,
-    color: "#d97706",
-    bg:    "rgba(217,119,6,0.12)",
+    color: "var(--color-warning)",
+    bg:    "color-mix(in srgb, var(--color-warning) 12%, transparent)",
     text:  "Already have a loan elsewhere? Compare it against live market rates",
     type:  "warning",
   },
@@ -53,8 +53,8 @@ export function formatAmount(n: number): string {
 }
 
 export function healthLabel(score: number | null): { label: string; color: string } {
-  if (score == null)  return { label: "—",    color: "#888"    };
-  if (score >= 70)    return { label: "Good", color: "#16a34a" };
-  if (score >= 50)    return { label: "Fair", color: "#d97706" };
-  return                     { label: "Low",  color: "#dc2626" };
+  if (score == null)  return { label: "—",    color: "var(--color-fg-subtle)"    };
+  if (score >= 70)    return { label: "Good", color: "var(--color-success)" };
+  if (score >= 50)    return { label: "Fair", color: "var(--color-warning)" };
+  return                     { label: "Low",  color: "var(--color-danger)" };
 }

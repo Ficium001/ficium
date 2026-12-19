@@ -46,17 +46,17 @@ export function FiaMark({
         height: size,
         borderRadius: r,
         boxShadow: glow
-          ? 'inset 0 0 0 1px rgba(124,58,237,.55), 0 10px 24px -6px rgba(130,49,236,.55)'
-          : 'inset 0 0 0 1px rgba(124,58,237,.5)',
+          ? 'inset 0 0 0 1px color-mix(in srgb, var(--color-brand-cta-2) 55%, transparent), 0 10px 24px -6px color-mix(in srgb, var(--color-brand-3) 55%, transparent)'
+          : 'inset 0 0 0 1px color-mix(in srgb, var(--color-brand-cta-2) 50%, transparent)',
       }}
       aria-hidden
     >
       <svg width={glyph} height={glyph} viewBox='0 0 24 24' fill='none'>
         <defs>
           <linearGradient id={`fm-${uid}`} x1='0' y1='0' x2='24' y2='24' gradientUnits='userSpaceOnUse'>
-            <stop offset='0' stopColor='#62A8FF' />
-            <stop offset='0.5' stopColor='#A78BFA' />
-            <stop offset='1' stopColor='#E879F9' />
+            <stop offset='0' style={{ stopColor: "var(--color-brand-sky)" }} />
+            <stop offset='0.5' style={{ stopColor: "var(--color-brand-violet)" }} />
+            <stop offset='1' style={{ stopColor: "var(--color-brand-pink)" }} />
           </linearGradient>
         </defs>
         <path

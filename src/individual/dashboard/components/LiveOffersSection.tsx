@@ -85,24 +85,24 @@ function institutionInitials(name: string) {
 /** Deterministic pastel bg from institution name */
 function institutionColor(name: string): string {
   const PALETTES = [
-    { bg: "#dbeafe", text: "#1d4ed8" },
-    { bg: "#ede9fe", text: "#6d28d9" },
-    { bg: "#d1fae5", text: "#065f46" },
-    { bg: "#fce7f3", text: "#9d174d" },
-    { bg: "#fef9c3", text: "#854d0e" },
-    { bg: "#fee2e2", text: "#991b1b" },
+    { bg: "var(--color-info-tint)", text: "var(--color-info-strong)" },
+    { bg: "var(--color-primary-tint)", text: "var(--color-brand-deep)" },
+    { bg: "var(--color-success-tint)", text: "var(--color-success-strong)" },
+    { bg: "var(--color-highlight-tint)", text: "var(--color-highlight-strong)" },
+    { bg: "var(--color-warning-tint)", text: "var(--color-warning-strong)" },
+    { bg: "var(--color-danger-tint)", text: "var(--color-danger-strong)" },
   ];
   const idx = name.charCodeAt(0) % PALETTES.length;
   return PALETTES[idx]!.bg;
 }
 function institutionTextColor(name: string): string {
   const PALETTES = [
-    { bg: "#dbeafe", text: "#1d4ed8" },
-    { bg: "#ede9fe", text: "#6d28d9" },
-    { bg: "#d1fae5", text: "#065f46" },
-    { bg: "#fce7f3", text: "#9d174d" },
-    { bg: "#fef9c3", text: "#854d0e" },
-    { bg: "#fee2e2", text: "#991b1b" },
+    { bg: "var(--color-info-tint)", text: "var(--color-info-strong)" },
+    { bg: "var(--color-primary-tint)", text: "var(--color-brand-deep)" },
+    { bg: "var(--color-success-tint)", text: "var(--color-success-strong)" },
+    { bg: "var(--color-highlight-tint)", text: "var(--color-highlight-strong)" },
+    { bg: "var(--color-warning-tint)", text: "var(--color-warning-strong)" },
+    { bg: "var(--color-danger-tint)", text: "var(--color-danger-strong)" },
   ];
   const idx = name.charCodeAt(0) % PALETTES.length;
   return PALETTES[idx]!.text;
@@ -154,7 +154,7 @@ function HeroBidRow({
 
   return (
     <div
-      className="group rounded-[16px] bg-emerald-50 border border-emerald-100 p-4 cursor-pointer hover:bg-emerald-100/50 transition-colors"
+      className="group rounded-[16px] bg-success-soft border border-success-tint p-4 cursor-pointer hover:bg-success-tint/50 transition-colors"
       onClick={() => navigate(`/requests/${requestId}`)}
       role="button"
       tabIndex={0}
@@ -166,7 +166,7 @@ function HeroBidRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[13px] font-bold text-ink truncate">{bid.institutionName}</span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-tint text-success-strong shrink-0">
               <Zap size={9} />
               Best Offer
             </span>
@@ -175,7 +175,7 @@ function HeroBidRow({
             <Clock size={10} />
             {timeAgo(bid.submittedAt)}
             {bid.rateType === "variable" && (
-              <span className="ml-1 text-amber-600 font-medium">· variable</span>
+              <span className="ml-1 text-warning-strong font-medium">· variable</span>
             )}
           </div>
         </div>
@@ -184,7 +184,7 @@ function HeroBidRow({
       <div className="flex items-center gap-4 sm:gap-6 flex-wrap sm:flex-nowrap">
         <div className="flex-1 min-w-[70px]">
           <div className="text-[10px] text-muted font-medium mb-0.5">Interest rate</div>
-          <div className="text-[16px] sm:text-[18px] font-extrabold font-display text-emerald-700 leading-none">
+          <div className="text-[16px] sm:text-[18px] font-extrabold font-display text-success-strong leading-none">
             {Number(bid.rate).toFixed(2)}% <span className="text-[10px] font-medium text-muted">p.a.</span>
           </div>
         </div>
@@ -208,7 +208,7 @@ function HeroBidRow({
         )}
 
         <span
-          className="shrink-0 text-[12px] sm:text-[13px] font-bold px-4 py-2.5 rounded-[10px] bg-emerald-600 text-white group-hover:bg-emerald-700 transition-colors w-full sm:w-auto text-center"
+          className="shrink-0 text-[12px] sm:text-[13px] font-bold px-4 py-2.5 rounded-[10px] bg-success text-white group-hover:bg-success-strong transition-colors w-full sm:w-auto text-center"
           aria-hidden="true"
         >
           View offer
@@ -235,7 +235,7 @@ function BidRow({
       className={[
         "group flex items-center gap-3 px-4 py-3.5 rounded-[14px] transition-colors cursor-pointer",
         isBest
-          ? "bg-emerald-50 border border-emerald-100 hover:bg-emerald-100/60"
+          ? "bg-success-soft border border-success-tint hover:bg-success-tint/60"
           : "bg-white border border-ink/6 hover:bg-ink/2",
       ].join(" ")}
       onClick={() => navigate(`/requests/${requestId}`)}
@@ -254,7 +254,7 @@ function BidRow({
             {bid.institutionName}
           </span>
           {isBest && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-tint text-success-strong shrink-0">
               <Zap size={9} />
               Best Offer
             </span>
@@ -264,7 +264,7 @@ function BidRow({
           <Clock size={10} />
           {timeAgo(bid.submittedAt)}
           {bid.rateType === "variable" && (
-            <span className="ml-1 text-amber-600 font-medium">· variable</span>
+            <span className="ml-1 text-warning-strong font-medium">· variable</span>
           )}
         </div>
       </div>
@@ -274,7 +274,7 @@ function BidRow({
         <div
           className={[
             "text-[18px] font-extrabold font-display leading-none",
-            isBest ? "text-emerald-700" : "text-ink",
+            isBest ? "text-success-strong" : "text-ink",
           ].join(" ")}
         >
           {Number(bid.rate).toFixed(2)}%
@@ -287,7 +287,7 @@ function BidRow({
         className={[
           "shrink-0 text-[12px] font-bold px-3 py-1.5 rounded-[8px] transition-colors",
           isBest
-            ? "bg-emerald-600 text-white group-hover:bg-emerald-700"
+            ? "bg-success text-white group-hover:bg-success-strong"
             : "border border-ink/12 text-ink group-hover:bg-ink/4",
         ].join(" ")}
         aria-hidden="true"
@@ -463,13 +463,13 @@ export function LiveOffersSection() {
             </h2>
           </div>
         </div>
-        <div className="flex items-center gap-3 p-4 rounded-[14px] bg-amber-50 border border-amber-100">
-          <Clock size={18} className="text-amber-500 shrink-0" />
+        <div className="flex items-center gap-3 p-4 rounded-[14px] bg-warning-soft border border-warning-tint">
+          <Clock size={18} className="text-warning-strong shrink-0" />
           <div>
-            <p className="text-[13px] font-semibold text-amber-800">
+            <p className="text-[13px] font-semibold text-warning-strong">
               {openCount} request{openCount > 1 ? "s" : ""} live — providers are reviewing
             </p>
-            <p className="text-[11px] text-amber-600 mt-0.5">
+            <p className="text-[11px] text-warning-strong mt-0.5">
               Bids typically arrive within 24 hours
             </p>
           </div>
@@ -497,14 +497,14 @@ export function LiveOffersSection() {
             Live offers{" "}
             <span className="text-ficium">for you</span>
           </h2>
-          <p className="text-[12px] text-emerald-600 font-medium mt-0.5 flex items-center gap-1">
+          <p className="text-[12px] text-success-strong font-medium mt-0.5 flex items-center gap-1">
             <TrendingDown size={12} />
             {totalBids} bid{totalBids !== 1 ? "s" : ""} across {liveRequests.length} request{liveRequests.length !== 1 ? "s" : ""}
           </p>
         </div>
         <div className="text-right shrink-0 ml-4">
           {activeBestRate !== null && (
-            <p className="text-[13px] font-extrabold font-display text-emerald-600 leading-none mb-1.5">
+            <p className="text-[13px] font-extrabold font-display text-success-strong leading-none mb-1.5">
               Best {activeBestRate.toFixed(2)}% p.a.
             </p>
           )}

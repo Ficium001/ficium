@@ -20,13 +20,11 @@ problem.
    the certificate of incorporation, a one-page description of the introducer
    model (Ficium never lends, holds money or makes credit decisions), and the
    signed agreement with at least one licensed institution. **OWNER**
-2. **The app is served from `ficium.vercel.app`.** For a finance app, privacy,
-   support and marketing URLs on a domain Ficium does not own are a likely
-   3.2.1(viii) rejection, and they look wrong to users. Move the borrower app
-   to a Ficium domain (for example `app.ficium.net`) **before** the first
-   submission: the universal-link domain is compiled into the apps, so changing
-   it later needs a new release. The three places to change are listed in
-   README.md and enforced by `npm run check:native`. **OWNER**
+2. **Done (Dec 2026): the apps are bound to `app.ficium.net`.** The universal /
+   App Link domain and the API origin compiled into both apps are the production
+   Cloudflare Worker on a Ficium-owned domain. Privacy, support and marketing
+   URLs in the store listings must use `ficium.net` too. Changing the domain
+   later needs a new release; `npm run check:native` enforces the three places.
 3. **Google Play's personal-loans policy covers apps that connect borrowers to
    lenders**, not only lenders. It requires the Finance category, the Financial
    features declaration, and these disclosures in the store description:

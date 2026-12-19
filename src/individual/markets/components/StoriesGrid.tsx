@@ -28,8 +28,8 @@ export function StoriesGrid({ stories, mode }: Props) {
       {stories.map((s) => {
         const content  = mode === "everyday" ? s.everyday : s.finance;
         const isOpen   = expandedId === s.id;
-        const tagColor = NEWS_CATEGORY_COLORS[s.category] ?? "#64748b";
-        const tagBg    = NEWS_CATEGORY_BG[s.category]    ?? "#f1f5f9";
+        const tagColor = NEWS_CATEGORY_COLORS[s.category] ?? "var(--color-fg-muted)";
+        const tagBg    = NEWS_CATEGORY_BG[s.category]    ?? "var(--color-surface)";
 
         return (
           <button
@@ -39,7 +39,7 @@ export function StoriesGrid({ stories, mode }: Props) {
             className={[
               "w-full text-left bg-white rounded-2xl border transition-all",
               isOpen
-                ? "border-ficium/30 shadow-[0_0_0_2px_rgba(42,31,230,0.08)]"
+                ? "border-ficium/30 shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-primary)_8%,transparent)]"
                 : "border-ink/6 hover:border-ink/[0.14]",
             ].join(" ")}
           >

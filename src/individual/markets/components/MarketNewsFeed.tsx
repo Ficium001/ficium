@@ -101,8 +101,8 @@ export function MarketNewsFeed({ news, forYouIds, onPersonalise, personalised }:
       ) : (
         <div className="bg-white rounded-2xl border border-ink/6 divide-y divide-ink/4">
           {shown.map((item) => {
-            const tagColor = NEWS_CATEGORY_COLORS[item.category] ?? "#64748b";
-            const tagBg    = NEWS_CATEGORY_BG[item.category]    ?? "#f1f5f9";
+            const tagColor = NEWS_CATEGORY_COLORS[item.category] ?? "var(--color-fg-muted)";
+            const tagBg    = NEWS_CATEGORY_BG[item.category]    ?? "var(--color-surface)";
             const isForYou = forYouIds?.has(item.id) ?? false;
             const isOpen   = expandedId === item.id;
             const hasMore  = Boolean(item.body || item.sourceUrl);

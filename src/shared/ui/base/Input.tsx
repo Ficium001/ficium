@@ -19,7 +19,7 @@ export const Input = forwardRef<HTMLInputElement, Props>(function Input(
         "bg-white border-[1.5px] rounded-xl outline-hidden",
         "transition-colors",
         invalid
-          ? "border-red-600 focus:ring-2 focus:ring-red-600/20"
+          ? "border-danger focus:ring-2 focus:ring-danger/20"
           : "border-ink/12 focus:border-ficium focus:ring-2 focus:ring-ficium/15",
         "placeholder:text-muted",
         "disabled:bg-ink/5 disabled:cursor-not-allowed",

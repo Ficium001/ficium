@@ -17,12 +17,12 @@ export function RegisterShell({ back, children }: Props) {
         <div className="absolute inset-0 bg-hero-deep" />
         <div className="absolute inset-0"
           style={{
-            background: "radial-gradient(ellipse at 30% 40%, rgba(79,70,229,0.5) 0%, transparent 60%), radial-gradient(ellipse at 80% 80%, rgba(139,92,246,0.3) 0%, transparent 50%)",
+            background: "radial-gradient(ellipse at 30% 40%, color-mix(in srgb, var(--color-primary) 50%, transparent) 0%, transparent 60%), radial-gradient(ellipse at 80% 80%, color-mix(in srgb, var(--color-brand-violet) 30%, transparent) 0%, transparent 50%)",
           }}
         />
         {/* Orbs */}
         <div className="absolute top-1/3 -left-10 w-72 h-72 rounded-full bg-ficium/20 blur-[80px] animate-pulse" />
-        <div className="absolute bottom-1/4 right-0 w-64 h-64 rounded-full bg-violet-500/20 blur-[80px] animate-pulse" style={{ animationDelay: "1.5s" }} />
+        <div className="absolute bottom-1/4 right-0 w-64 h-64 rounded-full bg-brand-cta-2/20 blur-[80px] animate-pulse" style={{ animationDelay: "1.5s" }} />
 
         {/* Content */}
         <div className="relative z-10 flex flex-col h-full p-10 xl:p-14">
@@ -74,11 +74,11 @@ export function RegisterShell({ back, children }: Props) {
         <div className="absolute inset-0 lg:hidden bg-hero-deep" />
         <div className="absolute inset-0 lg:hidden"
           style={{
-            background: "radial-gradient(ellipse at 20% 50%, rgba(79,70,229,0.4) 0%, transparent 60%)",
+            background: "radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--color-primary) 40%, transparent) 0%, transparent 60%)",
           }}
         />
         {/* Desktop white bg */}
-        <div className="absolute inset-0 hidden lg:block bg-[#f8f7f4]" />
+        <div className="absolute inset-0 hidden lg:block bg-[var(--color-cream)]" />
 
         {/* Content */}
         <div className="relative z-10 flex flex-col h-full">

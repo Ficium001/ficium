@@ -189,7 +189,7 @@ export default function RequestChat({
       </div>
 
       {error && (
-        <div className="px-4 py-2 text-[11px] text-red-600 bg-red-50 border-t border-red-100 shrink-0">
+        <div className="px-4 py-2 text-[11px] text-danger-strong bg-danger-soft border-t border-danger-tint shrink-0">
           {error}
         </div>
       )}

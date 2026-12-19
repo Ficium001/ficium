@@ -6,10 +6,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
-  Loader2, AlertCircle, HandCoins, Building2,
-  PiggyBank, LineChart, CreditCard, Briefcase,
-  Banknote, Home, Car, BarChart2,
-  TrendingUp, Layers, CalendarDays, Landmark, Globe, Sparkles,
+  Loader2, AlertCircle, BarChart2, CalendarDays, Sparkles,
 } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { createRequest, createMultiProductRequest, type ProductType, type AllocationMode } from "../api/requests";
@@ -23,152 +20,46 @@ import { splitProblem, type Split } from "../lib/financingSplit";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
 import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
+import { COLORS, type CatalogProduct, type CatalogQuestion } from "../catalog/types";
+import { PRODUCT_ICONS } from "../catalog/icons";
+import { offered, productForLink, useCatalog } from "../catalog/useCatalog";
 
-/* ─── Product catalogue ─────────────────────────────────── */
-type Product = {
-  type: ProductType; label: string; icon: React.ElementType;
-  color: string; iconBg: string; hint: string;
-  minAmount: number; maxAmount: number;
-  minTerm: number; maxTerm: number;
-  defaultTerm: number; defaultAmount: number;
+/* ─── Product catalogue ─────────────────────────────────────
+   Products, their limits and questions, and the quiz come from the catalogue
+   set in the admin site (Setup > Products), with a built-in copy as fallback.
+   See requests/catalog. */
+type Product = Omit<CatalogProduct, "icon" | "color"> & {
+  /** The product type banks receive (several products may share one). */
+  type: ProductType;
+  icon: React.ElementType; iconName: string;
+  color: string; iconBg: string;
 };
+type Question = CatalogQuestion;
+type RiskBucket = string;
 
-const PRODUCTS: Product[] = [
-  { type: "personal_loan",      label: "Personal Loan",   icon: HandCoins,  color: "text-ficium",      iconBg: "bg-ficium/10",    hint: "For personal expenses, travel, education or debt consolidation", minAmount: 50_000,     maxAmount: 2_000_000,  minTerm: 12, maxTerm: 84,  defaultTerm: 36,  defaultAmount: 300_000   },
-  { type: "sme_loan",           label: "SME Loan",        icon: Building2,  color: "text-violet-600",  iconBg: "bg-violet-50",    hint: "Working capital, equipment or growth funding for your business",  minAmount: 200_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 1_000_000 },
-  { type: "mortgage",           label: "Home Loan",       icon: Home,       color: "text-amber-600",   iconBg: "bg-amber-50",     hint: "Finance your property purchase or construction",                  minAmount: 500_000,    maxAmount: 20_000_000, minTerm: 60, maxTerm: 360, defaultTerm: 240, defaultAmount: 3_000_000 },
-  { type: "fixed_deposit",      label: "Place a Deposit", icon: PiggyBank,  color: "text-emerald-600", iconBg: "bg-emerald-50",   hint: "Lock in your savings and let providers compete for your deposit", minAmount: 50_000,     maxAmount: 10_000_000, minTerm: 3,  maxTerm: 60,  defaultTerm: 12,  defaultAmount: 500_000   },
-  { type: "investment_account", label: "Grow My Savings", icon: LineChart,  color: "text-sky-600",     iconBg: "bg-sky-50",       hint: "Providers pitch their best savings and investment products",        minAmount: 100_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 60,  defaultTerm: 24,  defaultAmount: 500_000   },
-  { type: "business_loan",      label: "Business Loan",   icon: Briefcase,  color: "text-indigo-600",  iconBg: "bg-indigo-50",    hint: "Corporate credit, expansion or acquisition financing",             minAmount: 500_000,    maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 2_000_000 },
-  { type: "credit_card",        label: "Credit Card",     icon: CreditCard, color: "text-pink-600",    iconBg: "bg-pink-50",      hint: "Compare card offers — cashback, rewards, travel benefits",         minAmount: 10_000,     maxAmount: 500_000,    minTerm: 12, maxTerm: 36,  defaultTerm: 12,  defaultAmount: 50_000    },
-  { type: "leasing",            label: "Vehicle Loan",    icon: Car,        color: "text-orange-600",  iconBg: "bg-orange-50",    hint: "Car or commercial vehicle — providers compete on rates",           minAmount: 100_000,    maxAmount: 5_000_000,  minTerm: 12, maxTerm: 60,  defaultTerm: 36,  defaultAmount: 500_000   },
-  { type: "overdraft",          label: "Overdraft",       icon: Banknote,   color: "text-red-600",     iconBg: "bg-red-50",       hint: "Flexible revolving credit for short-term needs",                  minAmount: 20_000,     maxAmount: 2_000_000,  minTerm: 6,  maxTerm: 24,  defaultTerm: 12,  defaultAmount: 100_000   },
-  { type: "equities",           label: "Listed Shares",   icon: TrendingUp, color: "text-teal-600",    iconBg: "bg-teal-50",      hint: "Invest in SEM-listed companies — institutions compete on fees and access", minAmount: 25_000,  maxAmount: 10_000_000, minTerm: 6,  maxTerm: 120, defaultTerm: 12,  defaultAmount: 100_000   },
-  { type: "unit_trust",         label: "Unit Trusts",     icon: Layers,     color: "text-cyan-600",    iconBg: "bg-cyan-50",      hint: "FSC-regulated collective investment schemes — diversified portfolios",      minAmount: 10_000,  maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 100_000   },
-  { type: "savings_plan",       label: "Monthly Plan",    icon: CalendarDays, color: "text-emerald-700", iconBg: "bg-emerald-50", hint: "Systematic monthly investment — set a target and let providers compete",   minAmount: 2_000,   maxAmount: 200_000,    minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 5_000     },
-  { type: "government_bonds",   label: "Gov Bonds",       icon: Landmark,   color: "text-lime-700",    iconBg: "bg-lime-50",      hint: "Treasury bills and government securities — capital-protected returns",      minAmount: 50_000,  maxAmount: 20_000_000, minTerm: 3,  maxTerm: 120, defaultTerm: 24,  defaultAmount: 250_000   },
-  { type: "offshore_investment",label: "Offshore",        icon: Globe,      color: "text-sky-600",     iconBg: "bg-sky-50",       hint: "International exposure through Mauritius's global financial centre",        minAmount: 50_000,  maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 500_000   },
-];
-
-const URL_TYPE_MAP: Record<string, ProductType> = {
-  mortgage: "mortgage", personal: "personal_loan", credit: "credit_card",
-  vehicle: "leasing", business: "business_loan", education: "personal_loan", renovation: "personal_loan",
-  deposit: "fixed_deposit", savings: "investment_account",
-  equities: "equities", shares: "equities",
-  unit_trust: "unit_trust", funds: "unit_trust",
-  savings_plan: "savings_plan", monthly: "savings_plan",
-  government_bonds: "government_bonds", bonds: "government_bonds",
-  offshore: "offshore_investment", offshore_investment: "offshore_investment",
-};
-
-/* ─── "Not sure what fits?" risk quiz ───────────────────────
-   Scoped to product types that are fully wired end-to-end on the
-   institution side (catalog.product row + dedicated pipeline template) —
-   see ficium-portal-api migrations from Jul 2026. `savings_plan` is not in
-   the quiz yet. Its portal mapping now exists (checked on the Portal DB,
-   22 Oct 2026: savings_plan -> catalog 'savings_plan'), so adding it is a
-   product decision, no longer a wiring gap. */
-type RiskBucket = "preservation" | "balanced" | "growth";
-
-const BUCKET_LABEL: Record<RiskBucket, string> = {
-  preservation: "Capital Preservation",
-  balanced:     "Balanced",
-  growth:       "Growth",
-};
-
-const BUCKET_BLURB: Record<RiskBucket, string> = {
-  preservation: "You'd rather protect what you have than chase higher returns.",
-  balanced:     "You're comfortable with some ups and downs for better long-term growth.",
-  growth:       "You're investing for the long run and can ride out volatility.",
-};
-
-const BUCKET_PRODUCTS: Record<RiskBucket, ProductType[]> = {
-  preservation: ["fixed_deposit", "government_bonds"],
-  balanced:     ["unit_trust", "investment_account"],
-  growth:       ["equities", "offshore_investment"],
-};
-
-type QuizQuestion = {
-  key:      "horizon" | "risk_tolerance" | "liquidity";
-  question: string;
-  subtext?: string;
-  options:  { label: string; score: number }[];
-};
-
-const QUIZ_QUESTIONS: QuizQuestion[] = [
-  {
-    key: "horizon",
-    question: "How long can you leave this money invested?",
-    subtext: "Your investment horizon",
-    options: [
-      { label: "Under 1 year", score: 1 },
-      { label: "1–5 years", score: 2 },
-      { label: "5+ years", score: 3 },
-    ],
-  },
-  {
-    key: "risk_tolerance",
-    question: "If your investment dropped 15% in a year, what would you do?",
-    subtext: "There's no wrong answer — this just shapes what we show you",
-    options: [
-      { label: "Move it somewhere safer", score: 1 },
-      { label: "Wait it out", score: 2 },
-      { label: "See it as a buying opportunity", score: 3 },
-    ],
-  },
-  {
-    key: "liquidity",
-    question: "Do you need to be able to access these funds quickly?",
-    subtext: "Liquidity need",
-    options: [
-      { label: "Yes — I may need it any time", score: 1 },
-      { label: "Occasionally, with some notice", score: 2 },
-      { label: "No — this is money I can lock away", score: 3 },
-    ],
-  },
-];
-
-function scoreToBucket(total: number): RiskBucket {
-  if (total <= 4) return "preservation";
-  if (total <= 6) return "balanced";
-  return "growth";
+function toProduct(p: CatalogProduct): Product {
+  const c = COLORS[p.color];
+  return { ...p, type: p.productType as ProductType, iconName: p.icon, icon: PRODUCT_ICONS[p.icon], color: c.color, iconBg: c.iconBg };
 }
 
-/* ─── Question definition ───────────────────────────────── */
-type QuestionType = "amount" | "term" | "select" | "text" | "number" | "financing" | "choices";
-type Question = {
-  key:          string;
-  question:     string;
-  subtext?:     string;
-  type:         QuestionType;
-  options?:     string[];
-  placeholder?: string;
-  required?:    boolean;
-  min?:         number;
-  max?:         number;
-  step?:        number;
-  unit?:        string;
-  /** "financing" only: where the price is kept, and what to call it. */
-  costKey?:     string;
-  costLabel?:   string;
-  /** "choices" only: several short pick-one questions on one page. */
-  groups?:      { key: string; label: string; options: string[] }[];
-  /** "financing" only: use the price split only for these answers; otherwise a plain amount. */
-  financeWhen?: { key: string; values: string[] };
-};
+/** The price field's name follows what the money is for. */
+function costLabelFor(q: Question, answers: Record<string, string>): string {
+  const by = q.costLabels;
+  return (by && by.labels[answers[by.key] ?? ""]) || q.costLabel || "Price";
+}
 
 /** The question as it applies now: a conditional price split falls back to a plain amount. */
 function resolveQuestion(q: Question, answers: Record<string, string>): Question {
   if (q.type === "financing" && q.financeWhen && !q.financeWhen.values.includes(answers[q.financeWhen.key] ?? "")) {
-    return { key: "__amount", type: "amount", question: "How much does your business need?", subtext: "Loan amount in MUR" };
+    return { key: "__amount", type: "amount", question: q.fallbackQuestion || "How much do you need?", subtext: "Amount in MUR" };
   }
   return q;
 }
 
 /** Answers that still apply: drops a price and contribution left over from a purpose the borrower changed. */
-function activeAnswers(t: ProductType, answers: Record<string, string>): Record<string, string> {
+function activeAnswers(p: Product, answers: Record<string, string>): Record<string, string> {
   const out = { ...answers };
-  for (const q of QUESTION_SETS[t] ?? []) {
+  for (const q of p.questions) {
     if (q.type === "financing" && q.costKey && resolveQuestion(q, answers).type !== "financing") {
       delete out[q.costKey];
       delete out["deposit_amount"];
@@ -176,123 +67,6 @@ function activeAnswers(t: ProductType, answers: Record<string, string>): Record<
   }
   return out;
 }
-
-/** The price field's name follows what the money is for. */
-function costLabelFor(q: Question, answers: Record<string, string>): string {
-  if (q.costKey === "asset_value") {
-    return answers["loan_purpose"] === "Property acquisition" ? "Property price" : "Equipment price";
-  }
-  if (q.costKey === "property_value") {
-    if (answers["purpose"] === "Refinance")    return "Current property value";
-    if (answers["purpose"] === "Construction") return "Total cost (land and build)";
-  }
-  return q.costLabel ?? "Price";
-}
-
-/* ─── Per-product question sequences ────────────────────── */
-const QUESTION_SETS: Partial<Record<ProductType, Question[]>> = {
-  mortgage: [
-    { key: "__what",          question: "What do you want to do?",                type: "choices", groups: [
-        { key: "purpose",       label: "This loan is for",  options: ["Purchase", "Construction", "Refinance"] },
-        { key: "property_type", label: "Type of property",  options: ["Apartment", "House", "Land + build", "Commercial"] },
-      ] },
-    { key: "property_location", question: "Where is the property?",              subtext: "Town or region",                                                    type: "text",    placeholder: "e.g. Flic en Flac, Grand Baie", required: true },
-    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "property_value", costLabel: "Property price" },
-    { key: "__term",          question: "Over how many years?",                   subtext: "Typical home loans run 15–25 years",                                type: "term"    },
-  ],
-  personal_loan: [
-    { key: "__amount",        question: "How much do you need?",                  subtext: "Loan amount in MUR",                                                type: "amount"  },
-    { key: "__term",          question: "Over how many months?",                  subtext: "Repayment period",                                                  type: "term"    },
-    { key: "purpose",         question: "What do you need it for?",               subtext: "Providers see this — not your name",                                type: "text",    placeholder: "e.g. Debt consolidation, home renovation", required: true },
-    { key: "urgency",         question: "How soon do you need it?",               type: "select",  options: ["Within 1 week", "Within 1 month", "1–3 months", "No rush"], required: false },
-  ],
-  credit_card: [
-    { key: "credit_limit",    question: "What credit limit do you want? (MUR)",   subtext: "Desired monthly limit",                                             type: "number",  placeholder: "e.g. 50000", required: true },
-    { key: "primary_use",     question: "What will you use it for mainly?",       type: "select",  options: ["Everyday spend", "Travel", "Business expenses", "Online shopping"], required: true },
-    { key: "existing_cards",  question: "Do you have existing credit cards?",     type: "select",  options: ["No cards", "1 card", "2 cards", "3 or more"],     required: false },
-  ],
-  leasing: [
-    { key: "__what",          question: "What do you want to finance?",          type: "choices", groups: [
-        { key: "vehicle_type",      label: "Type of vehicle", options: ["Car", "Motorcycle", "Van / pickup", "Commercial vehicle"] },
-        { key: "vehicle_condition", label: "New or used",     options: ["New", "Used"] },
-      ] },
-    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "vehicle_value", costLabel: "Vehicle price" },
-    { key: "__term",          question: "Over how many months?",                  type: "term"    },
-  ],
-  business_loan: [
-    { key: "__what",          question: "What is the loan for?",                  type: "choices", groups: [
-        { key: "loan_purpose",  label: "The money is for",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"] },
-        { key: "business_type", label: "Your business",     options: ["Sole trader", "SME", "Company / Ltd", "Partnership"] },
-      ] },
-    { key: "years_operating", question: "How long have you been operating?",      type: "select",  options: ["Less than 1 year", "1–2 years", "3–5 years", "5+ years"], required: true },
-    { key: "annual_turnover", question: "Annual turnover? (MUR)",                 subtext: "Most recent financial year",                                        type: "number",  placeholder: "e.g. 5000000", required: true },
-    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "asset_value", costLabel: "Price",
-      financeWhen: { key: "loan_purpose", values: ["Equipment", "Property acquisition"] } },
-    { key: "__term",          question: "Over how many months?",                  type: "term"    },
-  ],
-  sme_loan: [
-    { key: "__what",          question: "What is the loan for?",                  type: "choices", groups: [
-        { key: "loan_purpose",  label: "The money is for",  options: ["Working capital", "Equipment", "Expansion", "Property acquisition", "Other"] },
-        { key: "business_type", label: "Your business",     options: ["Sole trader", "SME", "Company / Ltd", "Partnership"] },
-      ] },
-    { key: "years_operating", question: "How long have you been operating?",      type: "select",  options: ["Less than 1 year", "1–2 years", "3–5 years", "5+ years"], required: true },
-    { key: "annual_turnover", question: "Annual turnover? (MUR)",                 subtext: "Most recent financial year",                                        type: "number",  placeholder: "e.g. 5000000", required: true },
-    { key: "__amount",        question: "What does it cost, and how much do you want to finance?", subtext: "Change any figure; the others adjust so they always add up", type: "financing", costKey: "asset_value", costLabel: "Price",
-      financeWhen: { key: "loan_purpose", values: ["Equipment", "Property acquisition"] } },
-    { key: "__term",          question: "Over how many months?",                  type: "term"    },
-  ],
-  fixed_deposit: [
-    { key: "__amount",        question: "How much do you want to deposit?",       subtext: "Amount in MUR",                                                     type: "amount"  },
-    { key: "term_preference", question: "For how long?",                          type: "select",  options: ["3 months", "6 months", "12 months", "24 months", "Flexible"], required: true },
-    { key: "currency",        question: "In which currency?",                     type: "select",  options: ["MUR", "USD", "EUR", "GBP"],                       required: true  },
-    { key: "withdrawal",      question: "Do you need early access?",              type: "select",  options: ["No — fixed term", "Notice period acceptable", "Yes — instant access needed"], required: true },
-  ],
-  investment_account: [
-    { key: "__amount",        question: "How much do you have to invest?",        subtext: "Initial amount in MUR",                                             type: "amount"  },
-    { key: "monthly_contribution", question: "Monthly top-up? (MUR)",            subtext: "Optional — enter 0 if lump sum only",                               type: "number",  placeholder: "0", required: false },
-    { key: "investment_horizon", question: "How long is your investment horizon?", type: "select", options: ["Less than 1 year", "1–3 years", "3–5 years", "5–10 years", "10+ years"], required: true },
-    { key: "risk_appetite",   question: "What is your risk appetite?",            type: "select",  options: ["Low — preserve capital", "Medium — balanced growth", "High — maximise returns"], required: true },
-    { key: "liquidity",       question: "Can you lock the funds away?",           type: "select",  options: ["Yes — fully locked", "Partial access needed", "Need full flexibility"], required: true },
-  ],
-  equities: [
-    { key: "__amount",        question: "How much do you want to invest in shares?", subtext: "Initial amount in MUR",                                          type: "amount"  },
-    { key: "market_focus",    question: "Which markets interest you?",            type: "select",  options: ["SEM (Mauritius)", "Pan-Africa", "Global", "Mixed"], required: true },
-    { key: "investment_style",question: "What's your investment style?",          type: "select",  options: ["Buy and hold long-term", "Active trading", "Dividend income", "Growth"], required: true },
-    { key: "risk_appetite",   question: "What is your risk appetite?",            type: "select",  options: ["Low — blue-chip only", "Medium — balanced portfolio", "High — growth stocks"], required: true },
-    { key: "investment_horizon", question: "What is your investment horizon?",    type: "select",  options: ["Under 1 year", "1–3 years", "3–5 years", "5–10 years", "10+ years"], required: true },
-    { key: "sector_preference", question: "Any sector preference?",              subtext: "Optional",                                                           type: "text",    placeholder: "e.g. Banking, tourism, technology", required: false },
-  ],
-  unit_trust: [
-    { key: "__amount",        question: "How much do you want to invest?",        subtext: "Initial lump sum in MUR",                                           type: "amount"  },
-    { key: "monthly_contribution", question: "Monthly top-up? (MUR)",            subtext: "Optional — enter 0 for lump sum only",                              type: "number",  placeholder: "0", required: false },
-    { key: "fund_type",       question: "What type of fund?",                    type: "select",  options: ["Equity fund", "Bond fund", "Balanced fund", "Money market", "No preference"], required: true },
-    { key: "risk_appetite",   question: "What is your risk appetite?",            type: "select",  options: ["Low — capital preservation", "Medium — balanced growth", "High — maximum returns"], required: true },
-    { key: "investment_horizon", question: "How long can you stay invested?",     type: "select",  options: ["1–2 years", "3–5 years", "5–10 years", "10+ years"], required: true },
-    { key: "distribution",    question: "How do you want returns paid?",          type: "select",  options: ["Reinvested (accumulation)", "Paid out regularly (income)"], required: true },
-  ],
-  savings_plan: [
-    { key: "__amount",        question: "How much can you save each month?",      subtext: "Monthly contribution in MUR",                                       type: "amount"  },
-    { key: "target_amount",   question: "What is your savings target? (MUR)",    subtext: "Your goal amount",                                                   type: "number",  placeholder: "e.g. 1000000", required: true },
-    { key: "target_years",    question: "When do you want to reach your target?", type: "select",  options: ["1–2 years", "3–5 years", "5–10 years", "10–15 years", "15+ years"], required: true },
-    { key: "objective",       question: "What are you saving for?",              type: "select",  options: ["Retirement", "Children's education", "Buy property", "Emergency fund", "Wealth building", "Other"], required: true },
-    { key: "flexibility",     question: "Do you need to be able to pause or withdraw?", type: "select", options: ["Yes — need flexibility", "No — I can commit monthly", "Partial flexibility"], required: true },
-  ],
-  government_bonds: [
-    { key: "__amount",        question: "How much do you want to invest in bonds?", subtext: "Amount in MUR",                                                   type: "amount"  },
-    { key: "maturity",        question: "What maturity do you prefer?",           type: "select",  options: ["Short-term (under 2 years)", "Medium-term (2–7 years)", "Long-term (7+ years)", "No preference"], required: true },
-    { key: "income_preference", question: "How do you want income paid?",        type: "select",  options: ["Regular coupon payments", "Zero-coupon (lump sum at maturity)", "No preference"], required: true },
-    { key: "currency",        question: "In which currency?",                    type: "select",  options: ["MUR", "USD", "EUR", "GBP", "Mixed"],               required: true  },
-    { key: "rollover",        question: "At maturity, would you reinvest?",      type: "select",  options: ["Yes — auto-reinvest", "No — return funds", "Undecided"], required: false },
-  ],
-  offshore_investment: [
-    { key: "__amount",        question: "How much do you want to invest offshore?", subtext: "Amount in MUR equivalent",                                        type: "amount"  },
-    { key: "currency",        question: "Preferred currency?",                   type: "select",  options: ["USD", "EUR", "GBP", "Mixed / No preference"],       required: true  },
-    { key: "geography",       question: "Which regions interest you?",           type: "select",  options: ["Africa", "Europe", "USA / North America", "Asia-Pacific", "Emerging markets", "Global diversified"], required: true },
-    { key: "asset_class",     question: "What asset class?",                     type: "select",  options: ["Equities", "Bonds", "Multi-asset fund", "Real estate", "Private equity", "No preference"], required: true },
-    { key: "risk_appetite",   question: "What is your risk appetite?",           type: "select",  options: ["Low — capital preservation", "Medium — balanced", "High — growth"], required: true },
-    { key: "investment_horizon", question: "What is your investment horizon?",   type: "select",  options: ["1–3 years", "3–5 years", "5–10 years", "10+ years"], required: true },
-  ],
-};
 
 /* ─── Helpers ────────────────────────────────────────────── */
 function fmtMUR(n: number) {
@@ -435,12 +209,13 @@ function QuestionScreen({
         {question.type === "financing" && question.costKey && (
           <>
             <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits}
+              typicalMaxPct={product.typicalMaxFinancedPct}
               onChange={(s) => {
                 onAnswer(question.costKey!, String(s.cost));
                 onAnswer("__amount", String(s.financing));
                 onAnswer("deposit_amount", String(s.contribution));
               }} />
-            {split && splitError && <p role="alert" className="text-[12px] text-red-700 mt-3">{splitError}</p>}
+            {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
           </>
         )}
 
@@ -527,8 +302,8 @@ function QuestionScreen({
 
 /* ─── Main wizard ────────────────────────────────────────── */
 /* ─── Draft summary (for the resume card and banners) ─── */
-function draftSummary(d: RequestDraft): string {
-  const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) : null;
+function draftSummary(d: RequestDraft, products: Product[]): string {
+  const p = d.productType ? products.find(x => x.code === d.productType) ?? products.find(x => x.type === d.productType) : null;
   if (p) {
     const amt = Number(d.answers["__amount"]);
     return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
@@ -536,13 +311,27 @@ function draftSummary(d: RequestDraft): string {
   if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
   return "Finding the right product for you";
 }
-function withSummary(d: RequestDraft): RequestDraft { return { ...d, summary: draftSummary(d) }; }
+function withSummary(d: RequestDraft, products: Product[]): RequestDraft { return { ...d, summary: draftSummary(d, products) }; }
 
 export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { data: profile, isLoading: profileLoading } = useProfile();
   const { getRates } = useIntelligence();
+
+  // The catalogue: products offered, their questions, the quiz.
+  const { catalog, loading: catalogLoading } = useCatalog();
+  const PRODUCTS = useMemo(() => offered(catalog).map(toProduct), [catalog]);
+  const QUIZ = catalog.quiz;
+  const QUIZ_QUESTIONS = QUIZ.questions;
+  const byType = (t: string) => PRODUCTS.find(p => p.type === t);
+  const byCode = (c: string) => PRODUCTS.find(p => p.code === c);
+  const scoreToBucket = (total: number): RiskBucket =>
+    (QUIZ.buckets.find(b => b.upToScore === null || total <= b.upToScore) ?? QUIZ.buckets[QUIZ.buckets.length - 1]).key;
+  const bucketInfo = (k: RiskBucket) => QUIZ.buckets.find(b => b.key === k);
+  /** The product types a quiz result recommends, among those offered. */
+  const bucketTypes = (k: RiskBucket): ProductType[] =>
+    (bucketInfo(k)?.products ?? []).map(byCode).filter((p): p is Product => !!p).map(p => p.type);
 
   useEffect(() => {
     if (profileLoading || !profile) return;
@@ -565,7 +354,7 @@ export default function NewRequest() {
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
   const [quizStep,    setQuizStep]    = useState(0);
-  const [quizScores,  setQuizScores]  = useState<Partial<Record<QuizQuestion["key"], number>>>({});
+  const [quizScores,  setQuizScores]  = useState<Partial<Record<string, number>>>({});
   const [quizAmount,  setQuizAmount]  = useState(300_000);
   const [bucket,      setBucket]      = useState<RiskBucket | null>(null);
 
@@ -580,25 +369,25 @@ export default function NewRequest() {
 
   // ── Draft: saved as they go; leaving asks keep going / save / delete ──
   const snapshot = useMemo<RequestDraft>(() => withSummary({
-    v: DRAFT_VERSION, stage, productType: product?.type ?? null, qIndex, answers, isJoint, partnerEmail,
+    v: DRAFT_VERSION, stage, productType: product?.code ?? null, qIndex, answers, isJoint, partnerEmail,
     deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
     quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly,
-  }), [stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
+  }, PRODUCTS), [PRODUCTS, stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
        quizStep, quizScores, quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose,
        multiTermMonths, wantsMonthly]);
   const draft = useRequestDraft(snapshot, stage !== "product" && !submitted && !submitting);
 
   const restoreDraft = (d: RequestDraft) => {
-    const p = d.productType ? PRODUCTS.find(x => x.type === d.productType) ?? null : null;
+    const p = d.productType ? byCode(d.productType) ?? byType(d.productType) ?? null : null;
     // A product that no longer exists: the draft can't be resumed.
     if ((d.stage === "questions" || d.stage === "review") && !p) { void draft.discard(); return; }
     setProduct(p);
-    setQIndex(Math.max(0, Math.min(d.qIndex, p ? (QUESTION_SETS[p.type]?.length ?? 1) - 1 : 0)));
+    setQIndex(Math.max(0, Math.min(d.qIndex, p ? Math.max(0, p.questions.length - 1) : 0)));
     setAnswers(d.answers);
     setIsJoint(d.isJoint); setPartnerEmail(d.partnerEmail); setDeadlineDays(d.deadlineDays);
     setNamedConsent(d.namedConsent); setMonthlyAmount(d.monthlyAmount);
     setQuizStep(Math.max(0, Math.min(d.quizStep, QUIZ_QUESTIONS.length - 1)));
-    setQuizScores(d.quizScores as Partial<Record<QuizQuestion["key"], number>>);
+    setQuizScores(d.quizScores);
     setQuizAmount(d.quizAmount); setBucket(d.bucket as RiskBucket | null);
     setSelectedTypes(d.selectedTypes as ProductType[]); setAllocationMode(d.allocationMode as AllocationMode);
     setLineAmounts(d.lineAmounts); setMultiPurpose(d.multiPurpose); setMultiTermMonths(d.multiTermMonths);
@@ -621,10 +410,10 @@ export default function NewRequest() {
 
   // Any of the products already wired end-to-end (own catalog/pipeline) are
   // fair game to add manually, not just the ones the quiz recommended.
-  const ADDABLE_PRODUCT_TYPES: ProductType[] = [
+  const ADDABLE_PRODUCT_TYPES = ([
     "fixed_deposit", "investment_account", "equities", "unit_trust",
     "government_bonds", "offshore_investment", "savings_plan",
-  ];
+  ] as ProductType[]).filter(t => byType(t));
 
   // Monthly Plan's amount is a recurring monthly figure, not a slice of the
   // lump-sum total - it's excluded from the lump-sum split and from the
@@ -634,8 +423,8 @@ export default function NewRequest() {
   const proceedFromRecommend = () => {
     if (selectedTypes.length === 0) return;
     if (selectedTypes.length === 1) {
-      const p = PRODUCTS.find(p => p.type === selectedTypes[0])!;
-      selectRecommended(p);
+      const p = byType(selectedTypes[0]);
+      if (p) selectRecommended(p);
       return;
     }
     const lumpSum = lumpSumTypes(selectedTypes);
@@ -685,20 +474,21 @@ export default function NewRequest() {
   // Monthly-only path has exactly one fitting product today (Monthly Plan /
   // savings_plan) — no risk quiz needed, go straight to its own question flow.
   const continueMonthlyOnly = () => {
-    const savingsPlan = PRODUCTS.find(p => p.type === "savings_plan")!;
+    const savingsPlan = byType("savings_plan");
+    if (!savingsPlan) return;
     setProduct(savingsPlan);
     setAnswers({ __amount: String(monthlyAmount), __term: String(savingsPlan.defaultTerm), contribution_type: "Monthly" });
     setQIndex(0);
     setStage("questions");
   };
 
-  const answerQuiz = (key: QuizQuestion["key"], score: number) => {
+  const answerQuiz = (key: string, score: number) => {
     const next = { ...quizScores, [key]: score };
     setQuizScores(next);
     if (quizStep < QUIZ_QUESTIONS.length - 1) {
       setTimeout(() => setQuizStep(s => s + 1), 200);
     } else {
-      const total = Object.values(next).reduce((a, b) => a + (b ?? 0), 0);
+      const total = Object.values(next).reduce<number>((a, b) => a + (b ?? 0), 0);
       setBucket(scoreToBucket(total));
       setSelectedTypes(wantsMonthly ? ["savings_plan"] : []);
       setTimeout(() => setStage("recommend"), 200);
@@ -715,28 +505,28 @@ export default function NewRequest() {
     setStage("questions");
   };
 
-  const questions = product ? (QUESTION_SETS[product.type] ?? []) : [];
+  const questions = product ? product.questions : [];
   const currentQ  = questions[qIndex];
 
   const draftChecked = draft.load.status === "none";
   useEffect(() => {
     if (!draftChecked) return;
-    if (searchParams.get("quiz") === "1") {
+    if (searchParams.get("quiz") === "1" && !catalogLoading && QUIZ.enabled) {
       startQuiz();
       return;
     }
     const urlType = searchParams.get("type");
-    if (!urlType) return;
-    const pt = URL_TYPE_MAP[urlType];
-    if (!pt) return;
-    const matched = PRODUCTS.find(p => p.type === pt);
+    if (!urlType || catalogLoading) return;
+    const found = productForLink(catalog, urlType);
+    const matched = found ? toProduct(found) : null;
     if (matched) {
       setProduct(matched);
       setAnswers({ __amount: String(matched.defaultAmount), __term: String(matched.defaultTerm) });
       setQIndex(0);
       setStage("questions");
     }
-  }, [searchParams, draftChecked]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the draft and catalogue are known
+  }, [searchParams, draftChecked, catalogLoading]);
 
   const selectProduct = (p: Product) => {
     setProduct(p);
@@ -769,11 +559,11 @@ export default function NewRequest() {
     const result = await createRequest({
       productType:         product.type,
       amount,
-      purpose:             buildPurpose(activeAnswers(product.type, answers)),
+      purpose:             buildPurpose(activeAnswers(product, answers)),
       preferredTermMonths: termMonths,
       decisionDeadline,
       productAnswers:      Object.fromEntries(
-        Object.entries(activeAnswers(product.type, answers)).filter(([k, v]) => v && !k.startsWith("__"))
+        Object.entries(activeAnswers(product, answers)).filter(([k, v]) => v && !k.startsWith("__"))
       ),
       namedBidderConsent:  namedConsent,
     });
@@ -805,8 +595,8 @@ export default function NewRequest() {
   if (submitted) return (
     <div className="min-h-screen bg-paper flex items-center justify-center px-5">
       <div className="text-center">
-        <div className="w-20 h-20 rounded-full bg-emerald-100 grid place-items-center mx-auto mb-6">
-          <CheckCircle2 size={40} className="text-emerald-500" />
+        <div className="w-20 h-20 rounded-full bg-success-tint grid place-items-center mx-auto mb-6">
+          <CheckCircle2 size={40} className="text-success-strong" />
         </div>
         <h2 className="font-display text-3xl font-bold text-ink mb-2">Request posted!</h2>
         <p className="text-muted text-[15px]">Providers are reviewing your request. You'll be notified when offers arrive.</p>
@@ -851,19 +641,19 @@ export default function NewRequest() {
             onSave={draft.leave.saveAndLeave} onDelete={draft.leave.deleteAndLeave} />
         )}
 
-        {stage === "product" && draft.load.status === "loading" && (
+        {stage === "product" && (draft.load.status === "loading" || catalogLoading) && (
           <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>
         )}
-        {stage === "product" && draft.load.status === "found" && (
-          <ResumeDraftCard summary={draftSummary(draft.load.saved.draft)} updatedAt={draft.load.saved.updatedAt}
+        {stage === "product" && !catalogLoading && draft.load.status === "found" && (
+          <ResumeDraftCard summary={draftSummary(draft.load.saved.draft, PRODUCTS)} updatedAt={draft.load.saved.updatedAt}
             onResume={() => { if (draft.load.status === "found") restoreDraft(draft.load.saved.draft); }}
             onStartOver={draft.discard} />
         )}
 
         {/* ── Product picker ── */}
-        {stage === "product" && draft.load.status === "none" && (
+        {stage === "product" && !catalogLoading && draft.load.status === "none" && (
           <div>
-            <button
+            {QUIZ.enabled && <button
               type="button"
               onClick={startQuiz}
               className="w-full flex items-center gap-3 bg-white border border-ficium/20 rounded-2xl px-5 py-4 mb-5 text-left hover:border-ficium/40 hover:shadow-md transition-all group"
@@ -873,10 +663,10 @@ export default function NewRequest() {
               </div>
               <div className="flex-1">
                 <div className="font-display text-[14px] font-bold text-ink">Not sure what fits?</div>
-                <div className="text-[12px] text-muted">Answer 3 quick questions and we'll point you to the right investment options</div>
+                <div className="text-[12px] text-muted">Answer {QUIZ_QUESTIONS.length} quick questions and we'll point you to the right investment options</div>
               </div>
               <ArrowRight size={15} className="text-ficium opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-            </button>
+            </button>}
 
             <p className="text-[14px] text-muted mb-5">What are you looking for?</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -884,7 +674,7 @@ export default function NewRequest() {
                 const rates = getRates(p.type);
                 const Icon  = p.icon;
                 return (
-                  <button key={p.type} onClick={() => selectProduct(p)}
+                  <button key={p.code} onClick={() => selectProduct(p)}
                     className="bg-white border border-ink/6 rounded-2xl p-5 text-left hover:border-ficium/30 hover:shadow-md transition-all group">
                     <div className="flex items-start justify-between mb-3">
                       <div className={`w-10 h-10 rounded-xl grid place-items-center ${p.iconBg}`}>
@@ -918,12 +708,12 @@ export default function NewRequest() {
               <button onClick={() => chooseContrib("lump_sum")} className="w-full text-left px-5 py-4 rounded-2xl border border-ink/10 bg-white text-ink text-[14px] font-medium hover:border-ficium/30 transition-all">
                 A fixed amount, one-time
               </button>
-              <button onClick={() => chooseContrib("monthly")} className="w-full text-left px-5 py-4 rounded-2xl border border-ink/10 bg-white text-ink text-[14px] font-medium hover:border-ficium/30 transition-all">
+              {byType("savings_plan") && <button onClick={() => chooseContrib("monthly")} className="w-full text-left px-5 py-4 rounded-2xl border border-ink/10 bg-white text-ink text-[14px] font-medium hover:border-ficium/30 transition-all">
                 Monthly contributions only
-              </button>
-              <button onClick={() => chooseContrib("both")} className="w-full text-left px-5 py-4 rounded-2xl border border-ink/10 bg-white text-ink text-[14px] font-medium hover:border-ficium/30 transition-all">
+              </button>}
+              {byType("savings_plan") && <button onClick={() => chooseContrib("both")} className="w-full text-left px-5 py-4 rounded-2xl border border-ink/10 bg-white text-ink text-[14px] font-medium hover:border-ficium/30 transition-all">
                 Both — a lump sum plus monthly top-ups
-              </button>
+              </button>}
             </div>
             <button onClick={() => setStage("product")} className="mt-6 text-[13px] font-semibold text-muted hover:text-ink transition-colors">
               ← Back
@@ -1023,13 +813,13 @@ export default function NewRequest() {
           <div>
             <div className="bg-white rounded-2xl border border-ink/6 shadow-xs p-6 mb-5">
               <div className="text-[11px] font-bold text-ficium uppercase tracking-widest mb-1">Your profile</div>
-              <div className="font-display text-[22px] font-bold text-ink mb-2">{BUCKET_LABEL[bucket]}</div>
-              <p className="text-[13px] text-muted leading-relaxed">{BUCKET_BLURB[bucket]}</p>
+              <div className="font-display text-[22px] font-bold text-ink mb-2">{bucketInfo(bucket)?.label}</div>
+              <p className="text-[13px] text-muted leading-relaxed">{bucketInfo(bucket)?.blurb}</p>
             </div>
 
             <p className="text-[14px] text-muted mb-4">Products that typically suit this profile — select one or more:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-              {PRODUCTS.filter(p => BUCKET_PRODUCTS[bucket].includes(p.type)).map(p => {
+              {PRODUCTS.filter(p => bucketTypes(bucket).includes(p.type)).map(p => {
                 const Icon = p.icon;
                 const isSelected = selectedTypes.includes(p.type);
                 return (
@@ -1048,8 +838,8 @@ export default function NewRequest() {
               })}
 
               {/* Manually added products, outside the bucket's suggestions */}
-              {selectedTypes.filter(t => !BUCKET_PRODUCTS[bucket].includes(t)).map(t => {
-                const p = PRODUCTS.find(pp => pp.type === t)!;
+              {selectedTypes.filter(t => !bucketTypes(bucket).includes(t)).map(t => {
+                const p = byType(t)!;
                 const Icon = p.icon;
                 return (
                   <button key={p.type} onClick={() => toggleProduct(p.type)}
@@ -1079,7 +869,7 @@ export default function NewRequest() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {ADDABLE_PRODUCT_TYPES.filter(t => !selectedTypes.includes(t)).map(t => {
-                    const p = PRODUCTS.find(pp => pp.type === t)!;
+                    const p = byType(t)!;
                     return (
                       <button key={t} onClick={() => { toggleProduct(t); setShowAddPicker(false); }}
                         className="px-3.5 py-2 rounded-xl border border-ink/10 text-[13px] font-medium text-ink hover:border-ficium/30 transition-all">
@@ -1132,7 +922,7 @@ export default function NewRequest() {
 
             <div className="space-y-3 mb-5">
               {selectedTypes.map(t => {
-                const p = PRODUCTS.find(pp => pp.type === t)!;
+                const p = byType(t)!;
                 const Icon = p.icon;
                 return (
                   <div key={t} className="bg-white border border-ink/6 rounded-2xl p-4 flex items-center gap-3">
@@ -1171,7 +961,7 @@ export default function NewRequest() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {ADDABLE_PRODUCT_TYPES.filter(t => !selectedTypes.includes(t)).map(t => {
-                    const p = PRODUCTS.find(pp => pp.type === t)!;
+                    const p = byType(t)!;
                     return (
                       <button key={t} onClick={() => { setSelectedTypes(prev => [...prev, t]); setLineAmounts(prev => ({ ...prev, [t]: 0 })); setShowAddPicker(false); }}
                         className="px-3.5 py-2 rounded-xl border border-ink/10 text-[13px] font-medium text-ink hover:border-ficium/30 transition-all">
@@ -1184,7 +974,7 @@ export default function NewRequest() {
             )}
 
             {allocationMode === "client_specified" && !allocationValid && (
-              <p className="text-[12px] text-amber-600 mb-4">
+              <p className="text-[12px] text-warning-strong mb-4">
                 {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtMUR(lineAmountSum)} — needs to match the total ({fmtMUR(quizAmount)}).
               </p>
             )}
@@ -1205,7 +995,7 @@ export default function NewRequest() {
             <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
 
             {error && (
-              <div className="flex items-center gap-2 text-red-600 text-[13px] mb-4">
+              <div className="flex items-center gap-2 text-danger-strong text-[13px] mb-4">
                 <AlertCircle size={15} /> {error}
               </div>
             )}
@@ -1254,11 +1044,11 @@ export default function NewRequest() {
               </div>
 
               <div className="px-6 py-5 space-y-3">
-                <ReviewRow label={isAssetFinance(product.type, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
+                <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
                 {answers["__term"] && product.type !== "credit_card" && product.type !== "fixed_deposit" && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}
-                {Object.entries(activeAnswers(product.type, answers))
+                {Object.entries(activeAnswers(product, answers))
                   .filter(([k, v]) => v && !k.startsWith("__"))
                   .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
                 }
@@ -1338,9 +1128,9 @@ export default function NewRequest() {
               </div>
 
               {error && (
-                <div className="mx-6 mb-5 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                  <AlertCircle size={14} className="text-red-500 shrink-0" />
-                  <p className="text-[13px] text-red-600">{error}</p>
+                <div className="mx-6 mb-5 flex items-center gap-2 bg-danger-soft border border-danger-line rounded-xl px-4 py-3">
+                  <AlertCircle size={14} className="text-danger-strong shrink-0" />
+                  <p className="text-[13px] text-danger-strong">{error}</p>
                 </div>
               )}
 
@@ -1364,8 +1154,8 @@ export default function NewRequest() {
 }
 
 /* ─── Review helpers ─────────────────────────────────────── */
-function isAssetFinance(t: ProductType, answers: Record<string, string>): boolean {
-  return (QUESTION_SETS[t] ?? []).some(q => resolveQuestion(q, answers).type === "financing");
+function isAssetFinance(p: Product, answers: Record<string, string>): boolean {
+  return p.questions.some(q => resolveQuestion(q, answers).type === "financing");
 }
 const REVIEW_LABELS: Record<string, string> = {
   property_value: "Property price", vehicle_value: "Vehicle price", asset_value: "Price", deposit_amount: "Your contribution",

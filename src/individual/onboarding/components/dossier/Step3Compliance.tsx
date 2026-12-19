@@ -87,7 +87,7 @@ export function Step3Compliance({
                   className={[
                     "flex items-center justify-center gap-2 py-4 rounded-2xl border-[1.5px] text-sm font-bold transition-all",
                     field.value === opt.v
-                      ? opt.v ? "bg-amber-500 text-white border-amber-500" : "bg-green-500 text-white border-green-500"
+                      ? opt.v ? "bg-warning-bright text-white border-warning-bright" : "bg-success-bright text-white border-success-bright"
                       : "bg-white text-ink border-ink/15 hover:border-ink/30",
                   ].join(" ")}>
                   <span className="text-lg">{opt.e}</span> {opt.l}
@@ -125,13 +125,13 @@ export function Step3Compliance({
                 className={[
                   "flex items-center gap-3 px-4 py-3.5 rounded-2xl border-[1.5px] text-left transition-all",
                   field.value
-                    ? "bg-red-50 border-red-300 text-red-700"
+                    ? "bg-danger-soft border-danger-line text-danger-strong"
                     : "bg-white border-ink/8 text-ink hover:border-ink/20",
                 ].join(" ")}>
                 <span className="text-xl w-7 text-center">{item.icon}</span>
                 <span className="text-sm font-medium flex-1">{item.label}</span>
                 <div className={["w-5 h-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0",
-                  field.value ? "bg-red-500 border-red-500" : "border-ink/20"].join(" ")}>
+                  field.value ? "bg-danger-bright border-danger-bright" : "border-ink/20"].join(" ")}>
                   {field.value && <Check size={11} className="text-white" strokeWidth={3} />}
                 </div>
               </button>
@@ -147,20 +147,20 @@ export function Step3Compliance({
               className={[
                 "flex items-center gap-3 px-4 py-3.5 rounded-2xl border-[1.5px] text-left transition-all",
                 field.value
-                  ? "bg-green-50 border-green-400 text-green-800"
+                  ? "bg-success-soft border-success-bright text-success-strong"
                   : "bg-white border-ink/8 text-ink hover:border-ink/20",
               ].join(" ")}>
               <span className="text-xl w-7 text-center">✅</span>
               <span className="text-sm font-medium flex-1">None of these</span>
               <div className={["w-5 h-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0",
-                field.value ? "bg-green-500 border-green-500" : "border-ink/20"].join(" ")}>
+                field.value ? "bg-success-bright border-success-bright" : "border-ink/20"].join(" ")}>
                 {field.value && <Check size={11} className="text-white" strokeWidth={3} />}
               </div>
             </button>
           )} />
         </div>
         {errors.creditHistoryNone?.message && (
-          <p role="alert" className="text-[12px] text-red-700 mt-2">{errors.creditHistoryNone.message}</p>
+          <p role="alert" className="text-[12px] text-danger-strong mt-2">{errors.creditHistoryNone.message}</p>
         )}
       </div>
 
@@ -184,7 +184,7 @@ export function Step3Compliance({
       )}
 
       {submitError && (
-        <div role="alert" className="px-4 py-3 bg-red-50 border border-red-200 text-red-800 rounded-2xl text-[13px]">
+        <div role="alert" className="px-4 py-3 bg-danger-soft border border-danger-line text-danger-strong rounded-2xl text-[13px]">
           {submitError}
         </div>
       )}
