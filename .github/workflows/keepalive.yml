@@ -1,8 +1,12 @@
 name: DB Keepalive
 
+# Every 6 hours, not every 20 minutes: GitHub bills each run as at least one
+# minute, so every 20 minutes cost ~2,160 minutes a month on its own, more than
+# a private repo's free allowance. Every 6 hours still keeps the database awake
+# and catches an unapplied migration the same day.
 on:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions: {}
