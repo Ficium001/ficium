@@ -27,16 +27,17 @@ import { createHash } from "crypto";
 import { detectText } from "./aws.js";
 import { parseMrz, extractNic } from "./docExtract.js";
 import { extractIdFields } from "./claudeVision.js";
-import { supabaseQuery, supabaseInsert } from "./db.js";
+import { supabaseRpc } from "./db.js";
+import { setting } from "../_lib/appSettings.js";
 import { requireUser } from "../_lib/auth.js";
 import { Env } from "../_lib/env.js";
+import { stageSignupScan } from "./signupId.js";
 
 interface ScanInput {
   idB64?: string;
 }
 
-const ANON_LIMIT_PER_HOUR = 10;
-const USER_LIMIT_PER_HOUR = 30;
+// Per-hour limits: app settings kyc.scan_limit_anon_per_hour / _user_per_hour.
 
 function clientIp(req: any): string {
   const fwd = String(req.headers?.["x-forwarded-for"] ?? "");
@@ -47,13 +48,20 @@ function hashIp(ip: string): string {
   return createHash("sha256").update(ip).digest("hex");
 }
 
-/** Pre-auth calls are keyed by hashed IP; authenticated calls by client id. */
-async function tooManyAttempts(key: string, keyType: "ip_hash" | "client_id", limit: number): Promise<boolean> {
-  const since = new Date(Date.now() - 3600_000).toISOString();
-  const rows = await supabaseQuery(
-    `kyc_scan_attempts?${keyType}=eq.${encodeURIComponent(key)}&created_at=gte.${since}&select=id`
-  );
-  return rows.length >= limit;
+/**
+ * Check and record one attempt in a single DB call (kyc_scan_take): keyed by
+ * client id when signed in, by hashed IP before sign-in. Fails closed: if the
+ * limit can't be checked, the scan is refused. (The old direct table reads
+ * and writes were refused by the DB and the errors swallowed, so the limit
+ * never applied.)
+ */
+async function takeAttempt(ipHash: string, clientId: string | null): Promise<"ok" | "limited" | "unavailable"> {
+  const r = await supabaseRpc<boolean>("kyc_scan_take", {
+    p_ip_hash: ipHash, p_client: clientId,
+    p_limit: clientId ? await setting("kyc.scan_limit_user_per_hour") : await setting("kyc.scan_limit_anon_per_hour"),
+  });
+  if (!r.ok || typeof r.data !== "boolean") return "unavailable";
+  return r.data ? "ok" : "limited";
 }
 
 export async function scanHandler(req: any, res: any) {
@@ -80,14 +88,13 @@ export async function scanHandler(req: any, res: any) {
 
   const ip = clientIp(req);
 
-  const limited = clientId
-    ? await tooManyAttempts(clientId, "client_id", USER_LIMIT_PER_HOUR)
-    : await tooManyAttempts(hashIp(ip), "ip_hash",  ANON_LIMIT_PER_HOUR);
-  if (limited) {
+  const attempt = await takeAttempt(hashIp(ip), clientId);
+  if (attempt === "limited") {
     return res.status(429).json({ error: "Too many scan attempts. Please wait a bit and try again, or enter your details manually." });
   }
-  // Log the attempt (best-effort, never blocks the response).
-  void supabaseInsert("kyc_scan_attempts", { ip_hash: hashIp(ip), client_id: clientId });
+  if (attempt === "unavailable") {
+    return res.status(503).json({ error: "Scanning is unavailable right now. Please enter your details manually." });
+  }
 
   try {
     const [text, claudeFields] = await Promise.all([
@@ -125,8 +132,14 @@ export async function scanHandler(req: any, res: any) {
       });
     }
 
+    // Signup (no account yet): keep the photo so the KYC step can reuse it
+    // instead of asking for the NIC again. Signed-in scans are uploaded by the
+    // KYC form itself.
+    const scanToken = clientId ? undefined : (await stageSignupScan(input.idB64)) ?? undefined;
+
     return res.status(200).json({
       found: true,
+      scanToken,
       documentType,
       documentNumber,
       documentNumberConfidence: documentNumber ? numberConfidence : undefined,

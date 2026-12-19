@@ -88,7 +88,7 @@ export default function AccountFormModal({
         </Field>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-[13px] text-red-600">{error}</div>
+          <div className="bg-danger-soft border border-danger-line rounded-xl px-4 py-2.5 text-[13px] text-danger-strong">{error}</div>
         )}
 
         <Button onClick={submit} disabled={isPending} loading={isPending} fullWidth>

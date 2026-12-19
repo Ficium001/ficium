@@ -6,6 +6,8 @@
  */
 
 import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { apiFetch } from "@/shared/lib/apiClient";
+import { appSettingsNow, tooBig } from "@/shared/settings/appSettings";
 
 export type VaultDocType =
   | "nic" | "passport" | "birth_certificate" | "driving_licence"
@@ -13,7 +15,9 @@ export type VaultDocType =
   | "payslip" | "employment_letter" | "tax_return"
   | "bank_statement" | "loan_statement" | "credit_card_statement"
   | "brn_certificate" | "audited_accounts"
-  | "insurance_policy" | "other";
+  | "insurance_policy" | "other"
+  // Filed by identity verification only (read-only copies):
+  | "proof_of_address" | "residence_permit" | "marriage_certificate";
 
 export type ExtractStatus =
   | "pending" | "processing" | "extracted" | "attested" | "failed" | "manual_review";
@@ -29,6 +33,9 @@ export type VaultDocument = {
   expires_at:      string | null;
   created_at:      string;
   attested_at:     string | null;
+  /** "kyc": a read-only copy filed by identity verification. */
+  source:          "upload" | "kyc";
+  locked:          boolean;
 };
 
 export type VaultProperty = {
@@ -83,6 +90,8 @@ export async function uploadVaultDocument(
 ): Promise<UploadResult> {
   const { data: { user } } = await getCachedUser();
   if (!user) return { ok: false, error: "Not signed in" };
+  const big = tooBig(file, appSettingsNow()["app.vault_upload_max_mb"]);
+  if (big) return { ok: false, error: big };
 
   const ext         = file.name.split(".").pop() ?? "bin";
   const storagePath = `${user.id}/${docType}/${Date.now()}.${ext}`;
@@ -128,7 +137,7 @@ export async function uploadVaultDocument(
 export async function listVaultDocuments(): Promise<VaultDocument[]> {
   const { data, error } = await supabase
     .from("client_vault_document")
-    .select("id, doc_type, file_name, file_size_bytes, extract_status, confidence, doc_date, expires_at, created_at, attested_at")
+    .select("id, doc_type, file_name, file_size_bytes, extract_status, confidence, doc_date, expires_at, created_at, attested_at, source, locked")
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
@@ -202,6 +211,9 @@ export const DOC_TYPE_LABELS: Record<VaultDocType, string> = {
   audited_accounts:      "Audited Accounts",
   insurance_policy:      "Insurance Policy",
   other:                 "Other Document",
+  proof_of_address:      "Proof of Address",
+  residence_permit:      "Residence / Work Permit",
+  marriage_certificate:  "Marriage Certificate",
 };
 
 export const EXTRACT_STATUS_LABELS: Record<ExtractStatus, string> = {
@@ -212,3 +224,22 @@ export const EXTRACT_STATUS_LABELS: Record<ExtractStatus, string> = {
   failed:        "Extraction failed",
   manual_review: "Needs review",
 };
+
+/**
+ * Make sure the latest KYC documents are in the vault (borrowers verified
+ * before vault filing existed). Server-side and idempotent; asked once per
+ * app session. Returns how many documents were newly filed.
+ */
+let kycSyncAsked = false;
+export async function syncKycDocumentsToVault(): Promise<number> {
+  if (kycSyncAsked) return 0;
+  kycSyncAsked = true;
+  try {
+    const res = await apiFetch("/api/kyc?action=vault-sync", { method: "POST" });
+    if (!res.ok) return 0;
+    const body = (await res.json()) as { filed?: number };
+    return typeof body.filed === "number" ? body.filed : 0;
+  } catch {
+    return 0;
+  }
+}

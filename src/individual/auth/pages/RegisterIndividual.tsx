@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, ScanLine } from "lucide-react";
 import { signUpIndividual } from "../../../shared/lib/auth";
 import { scanIdDocument } from "../../../shared/lib/kycScan";
 import { RegisterShell } from "../../../shared/components/RegisterShell";
-import { Button, Field, Input, Select, UploadZone, ScanStatusBanner } from "../../../shared/ui";
+import { usePasswordMin, usePasswordMinResolver } from "../../../shared/settings/passwordMin";
+import { Button, Field, Input, Select, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
 const schema = z.object({
   title: z.string().optional(),
@@ -40,9 +40,13 @@ export default function RegisterIndividual() {
   const [scanState, setScanState] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  // Kept so the KYC step reuses this photo instead of asking for the NIC again.
+  const [scanCarry, setScanCarry] = useState<{ token?: string; number?: string; type?: "national_id" | "passport" }>({});
 
+  const passwordMin = usePasswordMin();
+  const passwordResolver = usePasswordMinResolver(schema, "password");
   const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: passwordResolver,
     mode: "onTouched",
     defaultValues: { country: "Mauritius" },
   });
@@ -57,8 +61,12 @@ export default function RegisterIndividual() {
   const runScan = async (file: File) => {
     setScanState("scanning");
     setScanMessage(null);
+    setScanCarry({});
     try {
       const result = await scanIdDocument(file);
+      if (result.found) {
+        setScanCarry({ token: result.scanToken, number: result.documentNumber, type: result.documentType });
+      }
       if (result.found && (result.firstName || result.lastName || result.sex || result.dateOfBirth)) {
         if (result.firstName)   setValue("firstName", result.firstName, { shouldValidate: true, shouldDirty: true });
         if (result.lastName)    setValue("lastName", result.lastName, { shouldValidate: true, shouldDirty: true });
@@ -93,6 +101,9 @@ export default function RegisterIndividual() {
       country: data.country,
       dateOfBirth: data.dateOfBirth || undefined,
       gender: data.sex || undefined,
+      kycScanToken: scanCarry.token,
+      kycDocumentNumber: scanCarry.number,
+      kycDocumentType: scanCarry.type,
     });
 
     if (!result.ok) { setSubmitError(result.error.message); return; }
@@ -113,11 +124,11 @@ export default function RegisterIndividual() {
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
 
           {/* ── SCAN NIC ── */}
-          <UploadZone icon={<ScanLine size={20} />} title="Scan your NIC to speed this up"
-            hint="Optional — we'll read your name, sex, and date of birth off the photo. JPG or PNG."
+          <DocumentCapture icon={<ScanLine size={20} />} title="Scan your NIC to speed this up" shape="card"
+            hint="Optional — we'll read your name, sex and date of birth, and keep the photo for your identity check so you won't need to scan it again. JPG or PNG."
             file={scanFile}
-            onFile={(f) => { setScanFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); } }}
-            inputId="signupScanFile" capture="environment" />
+            onFile={(f) => { setScanFile(f); if (f) { void runScan(f); } else { setScanState("idle"); setScanMessage(null); setScanCarry({}); } }}
+            inputId="signupScanFile" />
 
           {scanState !== "idle" && (
             <ScanStatusBanner state={scanState} message={scanMessage} scanningLabel="Scanning your ID…" />
@@ -180,7 +191,7 @@ export default function RegisterIndividual() {
           </div>
 
           <div className="border-t border-ink/6 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Password" htmlFor="password" error={errors.password?.message}>
+            <Field label="Password" htmlFor="password" hint={`At least ${passwordMin} characters`} error={errors.password?.message}>
               <Input id="password" type="password" autoComplete="new-password"
                 invalid={!!errors.password} {...register("password")} />
             </Field>
@@ -191,7 +202,7 @@ export default function RegisterIndividual() {
           </div>
 
           {submitError && (
-            <div role="alert" className="px-3.5 py-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[13px]">
+            <div role="alert" className="px-3.5 py-3 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">
               {submitError}
             </div>
           )}

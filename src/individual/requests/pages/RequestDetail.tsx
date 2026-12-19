@@ -19,7 +19,8 @@ import { Button, Card, BottomNav } from "../../../shared/ui";
 import RequestThreads from "../components/RequestThreads";
 import { supabase } from "../../../shared/lib/supabase";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
-import { useRequest, useRequestBids, useAcceptBid, useCancelRequest } from "../hooks/useRequests";
+import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
+import NamedBidderConsent from "../components/NamedBidderConsent";
 import { useVault } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
 import { apiUrl } from "@/shared/platform";
@@ -120,19 +121,19 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
 
       {/* Waiting / offers */}
       {bidCount === 0 ? (
-        <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4">
-          <Clock size={16} className="text-amber-600 shrink-0" />
+        <div className="flex items-center gap-3 bg-warning-soft border border-warning-line rounded-2xl px-5 py-4">
+          <Clock size={16} className="text-warning-strong shrink-0" />
           <div>
-            <div className="text-[14px] font-bold text-amber-800">Waiting for offers</div>
-            <div className="text-[12px] text-amber-600 mt-0.5">Providers typically respond within 24 hours.</div>
+            <div className="text-[14px] font-bold text-warning-strong">Waiting for offers</div>
+            <div className="text-[12px] text-warning-strong mt-0.5">Providers typically respond within 24 hours.</div>
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-5 py-4">
-          <Building2 size={16} className="text-emerald-600 shrink-0" />
+        <div className="flex items-center gap-3 bg-success-soft border border-success-line rounded-2xl px-5 py-4">
+          <Building2 size={16} className="text-success-strong shrink-0" />
           <div>
-            <div className="text-[14px] font-bold text-emerald-800">{bidCount} offer{bidCount !== 1 ? "s" : ""} received</div>
-            <div className="text-[12px] text-emerald-600 mt-0.5">Go to the Bids tab to compare and accept.</div>
+            <div className="text-[14px] font-bold text-success-strong">{bidCount} offer{bidCount !== 1 ? "s" : ""} received</div>
+            <div className="text-[12px] text-success-strong mt-0.5">Go to the Bids tab to compare and accept.</div>
           </div>
         </div>
       )}
@@ -167,7 +168,7 @@ function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted
           {loading ? (
             <div className="h-3 w-16 bg-ink/10 rounded-sm animate-pulse" />
           ) : (
-            <div className={`text-[11px] font-semibold ${missingCount > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+            <div className={`text-[11px] font-semibold ${missingCount > 0 ? "text-warning-strong" : "text-success-strong"}`}>
               {missingCount > 0 ? `${missingCount} missing` : "All verified"}
             </div>
           )}
@@ -182,14 +183,14 @@ function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted
               const ok = verified(doc.type);
               return (
                 <div key={doc.type} className={["flex items-center justify-between p-3 rounded-xl border",
-                  ok ? "border-emerald-100 bg-emerald-50/50" : "border-amber-100 bg-amber-50/50"].join(" ")}>
+                  ok ? "border-success-tint bg-success-soft/50" : "border-warning-tint bg-warning-soft/50"].join(" ")}>
                   <div className="flex items-center gap-3">
-                    <FileText size={16} className={ok ? "text-emerald-600" : "text-amber-500"} />
+                    <FileText size={16} className={ok ? "text-success-strong" : "text-warning-strong"} />
                     <span className="text-[13px] font-medium text-ink">{doc.label}</span>
                   </div>
                   {ok
-                    ? <span className="text-[11px] font-bold text-emerald-600">✓ Verified</span>
-                    : <button onClick={() => navigate("/vault")} className="text-[11px] font-bold text-amber-600 underline">Upload</button>}
+                    ? <span className="text-[11px] font-bold text-success-strong">✓ Verified</span>
+                    : <button onClick={() => navigate("/vault")} className="text-[11px] font-bold text-warning-strong underline">Upload</button>}
                 </div>
               );
             })}
@@ -246,19 +247,19 @@ function InsightsTab({ bids, request, profile }: {
         <div className="bg-white rounded-[22px] border border-ink/6 shadow-xs p-5 space-y-3">
           <div className="text-[12px] font-bold text-muted uppercase tracking-widest">Live bid signals</div>
           {bestRate !== null && (
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-              <BarChart3 size={16} className="text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-success-soft border border-success-tint">
+              <BarChart3 size={16} className="text-success-strong shrink-0" />
               <span className="text-[13px] font-medium text-ink">
                 Best rate so far: <strong>{bestRate.toFixed(2)}%</strong> APR
               </span>
             </div>
           )}
           {avgRate !== null && bestRate !== null && (
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-blue-50 border border-blue-100">
-              <BarChart3 size={16} className="text-blue-600 shrink-0" />
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-info-soft border border-info-tint">
+              <BarChart3 size={16} className="text-info-strong shrink-0" />
               <span className="text-[13px] font-medium text-ink">
                 Market avg: <strong>{avgRate.toFixed(2)}%</strong> — you are{" "}
-                <strong className="text-emerald-600">{(avgRate - bestRate).toFixed(2)}%</strong> below average
+                <strong className="text-success-strong">{(avgRate - bestRate).toFixed(2)}%</strong> below average
               </span>
             </div>
           )}
@@ -277,7 +278,7 @@ function InsightsTab({ bids, request, profile }: {
           <div className="text-[12px] font-bold text-muted uppercase tracking-widest">Your profile signals</div>
           {healthScore !== null && (
             <div className={["flex items-center gap-3 p-3 rounded-xl border",
-              healthScore >= 70 ? "bg-emerald-50 border-emerald-100" : healthScore >= 50 ? "bg-amber-50 border-amber-100" : "bg-red-50 border-red-100"].join(" ")}>
+              healthScore >= 70 ? "bg-success-soft border-success-tint" : healthScore >= 50 ? "bg-warning-soft border-warning-tint" : "bg-danger-soft border-danger-tint"].join(" ")}>
               <span className="text-[13px] font-medium text-ink">
                 Credit health score: <strong>{healthScore}/100</strong>
                 {healthScore >= 70 ? " · Likely to attract competitive offers" : healthScore >= 50 ? " · Good — room to improve" : " · Consider building history first"}
@@ -286,7 +287,7 @@ function InsightsTab({ bids, request, profile }: {
           )}
           {dsr !== null && (
             <div className={["flex items-center gap-3 p-3 rounded-xl border",
-              dsr <= 30 ? "bg-emerald-50 border-emerald-100" : dsr <= 50 ? "bg-amber-50 border-amber-100" : "bg-red-50 border-red-100"].join(" ")}>
+              dsr <= 30 ? "bg-success-soft border-success-tint" : dsr <= 50 ? "bg-warning-soft border-warning-tint" : "bg-danger-soft border-danger-tint"].join(" ")}>
               <span className="text-[13px] font-medium text-ink">
                 Estimated DSR: <strong>{dsr}%</strong>
                 {dsr <= 30 ? " · Healthy — lenders prefer below 35%" : dsr <= 50 ? " · Moderate — may affect rates" : " · High — consider smaller amount"}
@@ -407,18 +408,18 @@ function DealDeclinedState({ requestId, bankName }: { requestId: string; bankNam
   };
 
   return (
-    <div className="px-4 py-4 bg-red-50 border border-red-200 rounded-2xl">
-      <div className="font-semibold text-red-900 text-[14px] mb-1">Declined by {bank === "The bank" ? "the bank" : bank}</div>
-      <p className="text-[12px] text-red-800 leading-relaxed mb-3">
+    <div className="px-4 py-4 bg-danger-soft border border-danger-line rounded-2xl">
+      <div className="font-semibold text-danger-strong text-[14px] mb-1">Declined by {bank === "The bank" ? "the bank" : bank}</div>
+      <p className="text-[12px] text-danger-strong leading-relaxed mb-3">
         {bank} declined this deal during its review. Relisting sends the same request to every
         provider again, for a fresh round of offers.
       </p>
-      {error && <p className="text-[12px] text-red-700 mb-3">{error}</p>}
+      {error && <p className="text-[12px] text-danger-strong mb-3">{error}</p>}
       <button
         onClick={handleRelist}
         disabled={relisting}
         className="w-full py-3 rounded-xl text-[13px] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-        style={{ background: "linear-gradient(135deg,#3536DC,#8231EC)" }}
+        style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
       >
         {relisting ? "Relisting…" : "Relist this request"}
       </button>
@@ -451,10 +452,10 @@ function NoBidsState({
   };
 
   if (done) return (
-    <div className="mt-5 px-4 py-4 bg-green-50 border border-green-200 rounded-2xl text-center">
+    <div className="mt-5 px-4 py-4 bg-success-soft border border-success-line rounded-2xl text-center">
       <div className="text-[22px] mb-1">✓</div>
-      <div className="font-semibold text-green-800 text-[13px]">Request relisted!</div>
-      <div className="text-[12px] text-green-700 mt-0.5">Redirecting to your requests…</div>
+      <div className="font-semibold text-success-strong text-[13px]">Request relisted!</div>
+      <div className="text-[12px] text-success-strong mt-0.5">Redirecting to your requests…</div>
     </div>
   );
 
@@ -464,9 +465,9 @@ function NoBidsState({
   return (
     <div className="mt-5 space-y-3">
       {isRejected ? (
-        <div className="px-4 py-4 bg-red-50 border border-red-200 rounded-2xl">
-          <div className="font-semibold text-red-900 text-[14px] mb-1">Declined by the provider</div>
-          <p className="text-[12px] text-red-800 leading-relaxed mb-3">
+        <div className="px-4 py-4 bg-danger-soft border border-danger-line rounded-2xl">
+          <div className="font-semibold text-danger-strong text-[14px] mb-1">Declined by the provider</div>
+          <p className="text-[12px] text-danger-strong leading-relaxed mb-3">
             The institution reviewing this request wasn't able to proceed with it.
             This isn't necessarily a reflection of your profile — you can post a
             similar request to reach other providers.
@@ -476,19 +477,19 @@ function NoBidsState({
             disabled={relisting}
             className="w-full py-3 rounded-xl text-[13px] font-bold text-white
                        transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,#3536DC,#8231EC)" }}
+            style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
           >
             {relisting ? "Relisting…" : "Try again with a new request"}
           </button>
         </div>
       ) : isExpired ? (
-        <div className="px-4 py-4 bg-amber-50 border border-amber-200 rounded-2xl">
-          <div className="font-semibold text-amber-900 text-[14px] mb-1">No bids received</div>
-          <p className="text-[12px] text-amber-800 leading-relaxed mb-3">
+        <div className="px-4 py-4 bg-warning-soft border border-warning-line rounded-2xl">
+          <div className="font-semibold text-warning-strong text-[14px] mb-1">No bids received</div>
+          <p className="text-[12px] text-warning-strong leading-relaxed mb-3">
             Your bid window closed without any offers. You can relist to give institutions
             another 14 days to respond.
           </p>
-          <ul className="text-[11px] text-amber-700 space-y-1 mb-4 pl-3">
+          <ul className="text-[11px] text-warning-strong space-y-1 mb-4 pl-3">
             <li>• Consider increasing your max rate slightly</li>
             <li>• Complete any missing profile sections</li>
             <li>• Check that your dossier is fully verified</li>
@@ -498,7 +499,7 @@ function NoBidsState({
             disabled={relisting}
             className="w-full py-3 rounded-xl text-[13px] font-bold text-white
                        transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,#3536DC,#8231EC)" }}
+            style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
           >
             {relisting ? "Relisting…" : "Relist my request"}
           </button>
@@ -517,7 +518,7 @@ function NoBidsState({
               disabled={relisting}
               className="mt-3 w-full py-2.5 rounded-xl text-[12px] font-bold text-white
                          transition-opacity hover:opacity-90 disabled:opacity-60"
-              style={{ background: "linear-gradient(135deg,#3536DC,#8231EC)" }}
+              style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
             >
               {relisting ? "Relisting…" : "Relist request"}
             </button>
@@ -569,7 +570,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
   return (
     <div>
       {acceptError && (
-        <div role="alert" className="px-4 py-3 mb-4 rounded-2xl border bg-red-50 border-red-200 text-red-700 text-[13px]">
+        <div role="alert" className="px-4 py-3 mb-4 rounded-2xl border bg-danger-soft border-danger-line text-danger-strong text-[13px]">
           {acceptError}
         </div>
       )}
@@ -577,8 +578,8 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
       {!isClosed && countdown && (
         <div className={`flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border text-[12px] ${
           countdown.urgent
-            ? "bg-red-50 border-red-200 text-red-700"
-            : "bg-amber-50 border-amber-100 text-amber-700"
+            ? "bg-danger-soft border-danger-line text-danger-strong"
+            : "bg-warning-soft border-warning-tint text-warning-strong"
         }`}>
           <Clock size={14} className="shrink-0" />
           <span>Bidding closes in{" "}
@@ -663,8 +664,9 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                           <div className="flex items-center gap-2">
                             {isBest && <span className="w-1.5 h-1.5 rounded-full bg-ficium shrink-0" />}
                             <span className="font-semibold text-ink">{bid.institutionName}</span>
+                            <BidIdentityTag bid={bid} />
                             {isBest && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-ficium text-white rounded-full">BEST</span>}
-                            {isAccepted && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-500 text-white rounded-full">ACCEPTED</span>}
+                            {isAccepted && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-success-bright text-white rounded-full">ACCEPTED</span>}
                           </div>
                           <div className="text-[10px] text-muted mt-0.5 capitalize">{bid.rateType}</div>
                           {bid.allocations && bid.allocations.length > 0 && (
@@ -697,7 +699,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                               Accept
                             </Button>
                           )}
-                          {isAccepted && <span className="text-[11px] font-bold text-emerald-600">✓</span>}
+                          {isAccepted && <span className="text-[11px] font-bold text-success-strong">✓</span>}
                         </td>
                       </tr>
                     );
@@ -723,6 +725,34 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
       {isClosed && !acceptedBid && (
         <NoBidsState requestId={request.id} status={request.status} bidCount={bids.length} />
       )}
+    </div>
+  );
+}
+
+/* ── Provider name / shared details on an offer (contract 1.11.0) ── */
+function BidIdentityTag({ bid }: { bid: Bid }) {
+  if (bid.institutionDisclosure === "anonymous") {
+    return <span title="This provider shows its name only once you accept" className="text-[9px] font-bold px-1.5 py-0.5 bg-ink/8 text-muted rounded-full">NAME ON ACCEPT</span>;
+  }
+  if (bid.identityShared) {
+    return <span title="You agreed to share your details with providers that show their name" className="text-[9px] font-bold px-1.5 py-0.5 bg-success-soft text-success-strong border border-success-line rounded-full">YOUR DETAILS SHARED</span>;
+  }
+  return null;
+}
+
+/* ── Share details with named providers (open requests) ── */
+function NamedConsentCard({ requestId, consent }: { requestId: string; consent: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const { mutate, isPending } = useNamedBidderConsent(requestId);
+  return (
+    <div className="mt-6">
+      <NamedBidderConsent checked={consent} disabled={isPending} onChange={(v) => {
+        setError(null);
+        mutate(v, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
+                    onError: () => setError("Couldn't save your choice. Check your connection and try again.") });
+      }} />
+      {consent && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
+      {error && <p role="alert" className="text-[12px] text-danger-strong mt-2 px-1">{error}</p>}
     </div>
   );
 }
@@ -760,13 +790,13 @@ function CancelRequestCard({ requestId, bidCount }: { requestId: string; bidCoun
               : "Institutions will stop seeing it. "}
             This can't be undone, but you can post a new request at any time.
           </p>
-          {error && <p role="alert" className="text-[12px] text-red-700 mt-2">{error}</p>}
+          {error && <p role="alert" className="text-[12px] text-danger-strong mt-2">{error}</p>}
           <div className="flex gap-2 mt-3">
             <Button variant="secondary" size="sm" onClick={() => { setConfirming(false); setError(null); }} disabled={isPending}>
               Keep request
             </Button>
             <Button size="sm" onClick={onConfirm} disabled={isPending}
-              className="bg-red-700 hover:bg-red-800">
+              className="bg-danger-strong hover:bg-danger-strong">
               {isPending ? "Cancelling…" : "Yes, cancel it"}
             </Button>
           </div>
@@ -784,7 +814,7 @@ function Phase2RevealModal({ reveal, onClose }: { reveal: Phase2Reveal; onClose:
 
         {/* Header */}
         <div className="relative px-6 pt-8 pb-6 text-center"
-          style={{ background: "linear-gradient(135deg, #1B1B4B 0%, #3536DC 60%, #8231EC 100%)" }}>
+          style={{ background: "linear-gradient(135deg, var(--color-night-2) 0%, var(--color-brand-1) 60%, var(--color-brand-3) 100%)" }}>
           <div className="w-14 h-14 rounded-2xl bg-white/20 grid place-items-center mx-auto mb-4">
             <CheckCircle size={28} className="text-white" />
           </div>
@@ -853,7 +883,7 @@ function Phase2RevealModal({ reveal, onClose }: { reveal: Phase2Reveal; onClose:
           <button
             onClick={onClose}
             className="w-full py-4 rounded-2xl text-[15px] font-bold text-white transition-opacity hover:opacity-90"
-            style={{ background: "linear-gradient(135deg,#3536DC,#8231EC)" }}
+            style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
           >
             Done
           </button>
@@ -903,15 +933,15 @@ export default function RequestDetail() {
     <div className="min-h-screen bg-paper pb-28">
 
       {/* Hero header — brand ink radial + drifting blade */}
-      <div className="relative overflow-hidden text-white" style={{ background: "radial-gradient(120% 160% at 8% 0%, #181842 0%, #0B0B1E 55%)" }}>
+      <div className="relative overflow-hidden text-white" style={{ background: "radial-gradient(120% 160% at 8% 0%, var(--color-night-2) 0%, var(--color-fg) 55%)" }}>
         <svg viewBox="0 0 310 153" aria-hidden
           className="absolute w-[300px] -top-12 -right-12 opacity-40 blur-[2px] motion-safe:animate-drift will-change-transform pointer-events-none">
           <defs>
             <linearGradient id="rdBladeB" x1="85" y1="79" x2="266" y2="20" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stopColor="#3536DC" /><stop offset="0.5" stopColor="#356EF4" /><stop offset="1" stopColor="#4C90F6" />
+              <stop offset="0" style={{ stopColor: "var(--color-brand-1)" }} /><stop offset="0.5" style={{ stopColor: "var(--color-brand-2)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-4)" }} />
             </linearGradient>
             <linearGradient id="rdBladeP" x1="85" y1="141" x2="238" y2="91" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stopColor="#3A148F" /><stop offset="1" stopColor="#8231EC" />
+              <stop offset="0" style={{ stopColor: "var(--color-brand-deep)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-3)" }} />
             </linearGradient>
           </defs>
           <path d="M 121.78,31.83 Q 131,20 146,20 L 251,20 Q 266,20 257.28,32.21 L 244.72,49.79 Q 236,62 221.09,63.68 L 99.91,77.32 Q 85,79 94.22,67.17 Z" fill="url(#rdBladeB)" />
@@ -962,7 +992,7 @@ export default function RequestDetail() {
                     className="relative shrink-0 flex flex-col items-center gap-1.5 pt-2 pb-3 px-4 rounded-t-[10px] transition-all duration-200"
                     style={
                       active
-                        ? { background: "rgba(255,255,255,0.10)", color: "#fff" }
+                        ? { background: "rgba(255,255,255,0.10)", color: "var(--color-white)" }
                         : { background: "transparent", color: "rgba(255,255,255,0.38)" }
                     }
                   >
@@ -970,7 +1000,7 @@ export default function RequestDetail() {
                       <TabIcon size={15} />
                       {badgeCount > 0 && (
                         <span className="absolute -top-1.5 -right-2.5 text-[9px] font-black px-1 py-0 rounded-full leading-tight"
-                          style={{ background: "linear-gradient(135deg,#356EF4,#8231EC)", color: "#fff", minWidth: 14, textAlign: "center" }}>
+                          style={{ background: "linear-gradient(135deg,var(--color-brand-2),var(--color-brand-3))", color: "var(--color-white)", minWidth: 14, textAlign: "center" }}>
                           {badgeCount}
                         </span>
                       )}
@@ -978,7 +1008,7 @@ export default function RequestDetail() {
                     <span className="text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">{t.label}</span>
                     {active && (
                       <span className="absolute bottom-0 left-3 right-3 h-[2.5px] rounded-pill"
-                        style={{ background: "linear-gradient(90deg,#356EF4,#8231EC)" }} />
+                        style={{ background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
                     )}
                   </button>
                 );
@@ -992,7 +1022,10 @@ export default function RequestDetail() {
       <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-5">
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
         {tab === "plan" && request.status === "open" && (
-          <CancelRequestCard requestId={request.id} bidCount={bids.length} />
+          <>
+            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} />
+            <CancelRequestCard requestId={request.id} bidCount={bids.length} />
+          </>
         )}
         {tab === "documents" && <DocumentsTab requestId={request.id} isAccepted={isAccepted} />}
         {tab === "insights"  && <InsightsTab bids={bids} request={request} profile={profile} />}
@@ -1037,17 +1070,18 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
   const monthly     = cost.monthly;
 
   return (
-    <Card padded={false} className={["p-4", isBest ? "border-ficium/30 bg-ficium/2" : "", isAccepted ? "border-green-300 bg-green-50/50" : ""].join(" ")}>
+    <Card padded={false} className={["p-4", isBest ? "border-ficium/30 bg-ficium/2" : "", isAccepted ? "border-success-line bg-success-soft/50" : ""].join(" ")}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className={["w-8 h-8 rounded-full grid place-items-center text-xs font-bold shrink-0",
-            isBest ? "bg-ficium text-white" : isAccepted ? "bg-green-500 text-white" : "bg-ink/10 text-muted"].join(" ")}>
+            isBest ? "bg-ficium text-white" : isAccepted ? "bg-success-bright text-white" : "bg-ink/10 text-muted"].join(" ")}>
             {isAccepted ? "✓" : `#${rank}`}
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Building2 size={13} className="text-muted shrink-0" />
               <span className="text-[13px] font-semibold truncate">{bid.institutionName}</span>
+              <BidIdentityTag bid={bid} />
               {isBest && <span className="text-[10px] font-bold px-2 py-0.5 bg-ficium text-white rounded-pill">Best value</span>}
             </div>
             <div className="font-display text-2xl font-bold mt-0.5">
@@ -1117,11 +1151,11 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
                     className={[
                       "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-pill",
                       benefit.is_guaranteed
-                        ? "bg-amber-50 text-amber-700 border border-amber-200"
+                        ? "bg-warning-soft text-warning-strong border border-warning-line"
                         : "bg-surface text-muted border border-line",
                     ].join(" ")}
                   >
-                    {benefit.is_guaranteed && <span className="text-amber-500">★</span>}
+                    {benefit.is_guaranteed && <span className="text-warning-strong">★</span>}
                     {benefit.title}
                     {benefit.value_display && (
                       <span className="font-normal opacity-70">· {benefit.value_display}</span>
@@ -1144,7 +1178,7 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
           <Button size="sm" onClick={onAccept} loading={isAccepting} className="shrink-0">Accept</Button>
         )}
         {isAccepted && (
-          <span className="text-xs font-bold text-green-700 bg-green-100 px-2.5 py-1 rounded-pill shrink-0">Accepted</span>
+          <span className="text-xs font-bold text-success-strong bg-success-tint px-2.5 py-1 rounded-pill shrink-0">Accepted</span>
         )}
       </div>
     </Card>
@@ -1152,7 +1186,7 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
 }
 
 function ProfileStat({ label, value, accent }: { label: string; value: string; accent?: "green" | "amber" | "red" }) {
-  const valueCls = accent === "green" ? "text-green-600 font-bold" : accent === "amber" ? "text-amber-600 font-bold" : accent === "red" ? "text-red-500 font-bold" : "font-semibold text-ink";
+  const valueCls = accent === "green" ? "text-success-strong font-bold" : accent === "amber" ? "text-warning-strong font-bold" : accent === "red" ? "text-danger-strong font-bold" : "font-semibold text-ink";
   return (
     <div className="bg-paper rounded-xl px-3 py-2.5">
       <div className="text-[10px] text-muted mb-0.5">{label}</div>

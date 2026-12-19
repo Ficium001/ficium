@@ -85,13 +85,13 @@ function Blade({ className, both = true }: { className: string; both?: boolean }
     >
       <defs>
         <linearGradient id={`hb-${uid}`} x1='85' y1='79' x2='266' y2='20' gradientUnits='userSpaceOnUse'>
-          <stop offset='0' stopColor='#3536DC' />
-          <stop offset='0.5' stopColor='#356EF4' />
-          <stop offset='1' stopColor='#4C90F6' />
+          <stop offset='0' style={{ stopColor: "var(--color-brand-1)" }} />
+          <stop offset='0.5' style={{ stopColor: "var(--color-brand-2)" }} />
+          <stop offset='1' style={{ stopColor: "var(--color-brand-4)" }} />
         </linearGradient>
         <linearGradient id={`hp-${uid}`} x1='85' y1='141' x2='238' y2='91' gradientUnits='userSpaceOnUse'>
-          <stop offset='0' stopColor='#3A148F' />
-          <stop offset='1' stopColor='#8231EC' />
+          <stop offset='0' style={{ stopColor: "var(--color-brand-deep)" }} />
+          <stop offset='1' style={{ stopColor: "var(--color-brand-3)" }} />
         </linearGradient>
       </defs>
       {both && (
@@ -120,9 +120,9 @@ function HealthRing({ value, max = 100 }: { value: number; max?: number }) {
       <defs>
         <linearGradient id={gid} gradientUnits='userSpaceOnUse' x1='6' y1='20' x2='34' y2='20'
           gradientTransform={`rotate(${angle - 90} 20 20)`}>
-          <stop offset='0%'   stopColor='#4ADE80' />
-          <stop offset='55%'  stopColor='#FBBF24' />
-          <stop offset='100%' stopColor='#F87171' />
+          <stop offset='0%' style={{ stopColor: "var(--color-success-bright)" }} />
+          <stop offset='55%' style={{ stopColor: "var(--color-warning-bright)" }} />
+          <stop offset='100%' style={{ stopColor: "var(--color-danger-bright)" }} />
         </linearGradient>
       </defs>
       <circle cx='20' cy='20' r={r} fill='none' stroke='rgba(255,255,255,0.08)' strokeWidth='5' />
@@ -161,9 +161,9 @@ export default function Hero({
       <Blade className='w-[300px] -bottom-20 right-[24%] [animation-duration:18s]' both={false} />
 
       {eyebrow && (
-        <div className='relative z-1 inline-flex items-center gap-2 text-[12.5px] font-semibold tracking-[.06em] text-[#B9B9D9] mb-3.5'>
+        <div className='relative z-1 inline-flex items-center gap-2 text-[12.5px] font-semibold tracking-[.06em] text-[var(--color-on-night)] mb-3.5'>
           {live && (
-            <span className='w-[7px] h-[7px] rounded-full bg-emerald-400 animate-pulse-ring-green' aria-hidden />
+            <span className='w-[7px] h-[7px] rounded-full bg-success-bright animate-pulse-ring-green' aria-hidden />
           )}
           {eyebrow}
         </div>
@@ -175,7 +175,7 @@ export default function Hero({
       </h1>
 
       {subline && (
-        <p className='relative z-1 text-[#A6A6C8] mt-3.5 text-[15px] sm:text-[15.5px] max-w-[48ch]'>
+        <p className='relative z-1 text-[var(--color-on-night-muted)] mt-3.5 text-[15px] sm:text-[15.5px] max-w-[48ch]'>
           {subline}
         </p>
       )}
@@ -192,8 +192,8 @@ export default function Hero({
               className='relative overflow-hidden rounded-[16px] border border-white/8 bg-white/4 px-4 pt-4 pb-3 min-h-[128px] sm:min-h-[150px] flex flex-col'
             >
               {s.badge && (
-                <span className='absolute top-3 right-3 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 bg-emerald-400/15 px-2 py-0.5 rounded-pill'>
-                  <span className='w-[5px] h-[5px] rounded-full bg-emerald-400 animate-pulse-ring-green' aria-hidden />
+                <span className='absolute top-3 right-3 inline-flex items-center gap-1 text-[10px] font-bold text-success-line bg-success-bright/15 px-2 py-0.5 rounded-pill'>
+                  <span className='w-[5px] h-[5px] rounded-full bg-success-bright animate-pulse-ring-green' aria-hidden />
                   {s.badge}
                 </span>
               )}
@@ -202,7 +202,7 @@ export default function Hero({
                 <div className='flex-1 min-w-0'>
                   <div className='font-display font-bold tracking-display text-[20px] sm:text-[24px] leading-none'>
                     {s.display !== undefined ? (
-                      <span className='text-[#8E8EB4]'>{s.display}</span>
+                      <span className='text-[var(--color-on-night-faint)]'>{s.display}</span>
                     ) : (
                       <CountUp
                         value={s.value ?? 0}
@@ -216,16 +216,16 @@ export default function Hero({
                     {s.trend && (
                       <span
                         className={`text-[11px] font-semibold ml-1 font-body tracking-normal ${
-                          s.trendTone === 'bad' ? 'text-red-400' : 'text-emerald-400'
+                          s.trendTone === 'bad' ? 'text-danger-bright' : 'text-success-bright'
                         }`}
                       >
                         {s.trend}
                       </span>
                     )}
                   </div>
-                  <div className='text-[11px] text-[#8E8EB4] font-medium mt-0.5'>{s.label}</div>
+                  <div className='text-[11px] text-[var(--color-on-night-faint)] font-medium mt-0.5'>{s.label}</div>
                   {s.hint && (
-                    <div className='text-[10px] text-[#6E6E96] font-medium mt-0.5'>{s.hint}</div>
+                    <div className='text-[10px] text-[var(--color-fg-muted)] font-medium mt-0.5'>{s.hint}</div>
                   )}
                 </div>
                 {s.ring !== undefined && (
@@ -241,7 +241,7 @@ export default function Hero({
               {s.link ? (
                 <button
                   onClick={s.link.onClick}
-                  className='mt-1.5 text-[11px] font-semibold text-[#A6A6C8] hover:text-white transition-colors text-left w-fit'
+                  className='mt-1.5 text-[11px] font-semibold text-[var(--color-on-night-muted)] hover:text-white transition-colors text-left w-fit'
                 >
                   {s.link.label}
                 </button>
@@ -250,7 +250,7 @@ export default function Hero({
                   <div className='h-6 mt-1.5 -mx-1'>
                     <MiniSparkline
                       points={s.sparkline}
-                      color={s.sparklineColor ?? (s.trendTone === 'bad' ? '#F87171' : '#9CE5C0')}
+                      color={s.sparklineColor ?? (s.trendTone === 'bad' ? 'var(--color-danger-bright)' : 'var(--color-success-line)')}
                     />
                   </div>
                 )
@@ -262,8 +262,8 @@ export default function Hero({
                 <div className='mt-1.5 pt-1.5 border-t border-white/[0.07] grid grid-cols-2 gap-x-2 gap-y-1'>
                   {s.breakdown.map(b => (
                     <div key={b.label} className='min-w-0'>
-                      <div className='text-[9px] text-[#6E6E96] font-semibold uppercase tracking-wide truncate'>{b.label}</div>
-                      <div className='text-[10.5px] text-[#D4D4E8] font-bold mt-0.5 whitespace-nowrap'>{b.value}</div>
+                      <div className='text-[9px] text-[var(--color-fg-muted)] font-semibold uppercase tracking-wide truncate'>{b.label}</div>
+                      <div className='text-[10.5px] text-[var(--color-line-strong)] font-bold mt-0.5 whitespace-nowrap'>{b.value}</div>
                     </div>
                   ))}
                 </div>
@@ -288,7 +288,7 @@ export function HeroButton({
     'font-semibold text-[14.5px] px-6 py-3 rounded-[14px] transition-all duration-300 ease-swift active:scale-[.97]'
   const styles =
     variant === 'grad'
-      ? 'bg-brand-cta text-white shadow-ficium hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(124,58,237,.45)]'
+      ? 'bg-brand-cta text-white shadow-ficium hover:-translate-y-0.5 hover:shadow-[0_14px_32px_color-mix(in_srgb,var(--color-brand-cta-2)_45%,transparent)]'
       : 'bg-white/8 text-white border border-white/16 hover:bg-white/[0.14]'
   return (
     <button

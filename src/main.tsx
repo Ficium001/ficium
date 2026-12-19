@@ -11,7 +11,11 @@ import { UpdateGate }          from "./app/UpdateGate";
 import { AppClientReporter }   from "./app/AppClientReporter";
 import { ErrorReporter, captureError } from "./app/ErrorReporter";
 import { ConnectionBanner }    from "./app/ConnectionBanner";
+import { reloadForNewVersion }  from "./app/chunkReload";
 import "./index.css";
+
+// A page file from an older build failed to load (the app was open across a deploy).
+window.addEventListener("vite:preloadError", (e) => { if (reloadForNewVersion()) e.preventDefault(); });
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root not found in index.html");

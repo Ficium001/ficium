@@ -9,7 +9,7 @@ import {
 
 export default function HowItWorks() {
   return (
-    <div className="min-h-screen bg-[#f8f7f4] text-ink">
+    <div className="min-h-screen bg-[var(--color-cream)] text-ink">
 
       {/* ══════════════════════════════════════
           HERO
@@ -18,19 +18,19 @@ export default function HowItWorks() {
         {/* Dark gradient bg */}
         <div className="absolute inset-0 bg-hero" />
         <div className="absolute inset-0" style={{
-          background: "radial-gradient(ellipse at 20% 50%, rgba(79,70,229,0.5) 0%, transparent 55%), radial-gradient(ellipse at 85% 30%, rgba(201,168,76,0.2) 0%, transparent 50%)"
+          background: "radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--color-primary) 50%, transparent) 0%, transparent 55%), radial-gradient(ellipse at 85% 30%, color-mix(in srgb, var(--color-gold) 20%, transparent) 0%, transparent 50%)"
         }} />
         <div className="absolute top-20 -left-20 w-80 h-80 rounded-full bg-ficium/15 blur-[100px] animate-pulse" />
-        <div className="absolute bottom-0 left-0 right-0 h-32 bg-linear-to-t from-[#f8f7f4] to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 h-32 bg-linear-to-t from-[var(--color-cream)] to-transparent" />
 
         <div className="relative z-10 mx-auto max-w-[1100px] px-5 sm:px-8 pt-24 pb-36 text-center">
           <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-xs border border-white/15 text-white/80 px-4 py-2 rounded-pill text-[13px] font-semibold mb-6">
-            <Sparkles size={13} className="text-amber-300" />
+            <Sparkles size={13} className="text-warning-line" />
             The reverse-banking marketplace
           </div>
           <h1 className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold text-white leading-[1.05] mb-6">
             You post once.<br />
-            <span className="text-transparent bg-clip-text bg-linear-to-r from-indigo-300 to-amber-300">
+            <span className="text-transparent bg-clip-text bg-linear-to-r from-primary-line to-warning-line">
               Banks compete.
             </span>
           </h1>
@@ -105,22 +105,22 @@ export default function HowItWorks() {
           VISUAL DIVIDER — "The old way vs Ficium"
       ══════════════════════════════════════ */}
       <section className="bg-hero py-20 px-5 sm:px-8 mb-24 overflow-hidden relative">
-        <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 70% 50%, rgba(79,70,229,0.3) 0%, transparent 60%)" }} />
+        <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 70% 50%, color-mix(in srgb, var(--color-primary) 30%, transparent) 0%, transparent 60%)" }} />
         <div className="relative z-10 mx-auto max-w-[1100px]">
           <div className="text-center mb-12">
             <h2 className="font-display text-4xl sm:text-5xl font-bold text-white leading-tight">
-              The old way vs <span className="text-transparent bg-clip-text bg-linear-to-r from-indigo-300 to-amber-300">Ficium</span>
+              The old way vs <span className="text-transparent bg-clip-text bg-linear-to-r from-primary-line to-warning-line">Ficium</span>
             </h2>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Old way */}
             <div className="rounded-[22px] bg-white/5 border border-white/10 p-6 sm:p-8">
-              <div className="text-[12px] font-bold uppercase tracking-widest text-red-400 mb-5">❌ The old way</div>
+              <div className="text-[12px] font-bold uppercase tracking-widest text-danger-bright mb-5">❌ The old way</div>
               <div className="flex flex-col gap-4">
                 {OLD_WAY.map((item) => (
                   <div key={item} className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-red-500/20 grid place-items-center shrink-0 mt-0.5">
-                      <div className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                    <div className="w-5 h-5 rounded-full bg-danger-bright/20 grid place-items-center shrink-0 mt-0.5">
+                      <div className="w-1.5 h-1.5 rounded-full bg-danger-bright" />
                     </div>
                     <span className="text-[15px] text-white/60 leading-snug">{item}</span>
                   </div>
@@ -129,11 +129,11 @@ export default function HowItWorks() {
             </div>
             {/* Ficium way */}
             <div className="rounded-[22px] bg-ficium/20 border border-ficium/30 p-6 sm:p-8">
-              <div className="text-[12px] font-bold uppercase tracking-widest text-emerald-400 mb-5">✓ With Ficium</div>
+              <div className="text-[12px] font-bold uppercase tracking-widest text-success-bright mb-5">✓ With Ficium</div>
               <div className="flex flex-col gap-4">
                 {FICIUM_WAY.map((item) => (
                   <div key={item} className="flex items-start gap-3">
-                    <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 size={18} className="text-success-bright shrink-0 mt-0.5" />
                     <span className="text-[15px] text-white/85 font-medium leading-snug">{item}</span>
                   </div>
                 ))}
@@ -148,9 +148,9 @@ export default function HowItWorks() {
       ══════════════════════════════════════ */}
       <section className="mx-auto max-w-[1100px] px-5 sm:px-8 mb-24">
         <div className="text-center mb-14">
-          <div className="text-[12px] font-bold text-blue-600 uppercase tracking-widest mb-2">For financial institutions</div>
+          <div className="text-[12px] font-bold text-info-strong uppercase tracking-widest mb-2">For financial institutions</div>
           <h2 className="font-display text-4xl sm:text-5xl font-bold leading-tight">
-            Access qualified leads.<br /><span className="text-blue-600">Bid. Win.</span>
+            Access qualified leads.<br /><span className="text-info-strong">Bid. Win.</span>
           </h2>
           <p className="text-[16px] text-muted mt-3 max-w-[500px] mx-auto">
             Stop spending on acquisition. Every lead on Ficium is pre-screened, KYC-verified and actively looking.
@@ -158,7 +158,7 @@ export default function HowItWorks() {
         </div>
 
         <div className="relative">
-          <div className="hidden lg:block absolute top-[52px] left-[12.5%] right-[12.5%] h-px bg-linear-to-r from-transparent via-blue-400/30 to-transparent" />
+          <div className="hidden lg:block absolute top-[52px] left-[12.5%] right-[12.5%] h-px bg-linear-to-r from-transparent via-info-bright/30 to-transparent" />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {INSTITUTION_STEPS.map((step, i) => (
               <StepCard key={step.title} step={step} index={i} accent="blue" />
@@ -167,7 +167,7 @@ export default function HowItWorks() {
         </div>
 
         <div className="text-center mt-10">
-          <Link to="/register/institution" className="inline-flex items-center gap-2 bg-blue-600 text-white px-8 py-4 rounded-pill text-[15px] font-bold no-underline hover:-translate-y-0.5 transition-transform shadow-lg shadow-blue-600/25">
+          <Link to="/register/institution" className="inline-flex items-center gap-2 bg-info text-white px-8 py-4 rounded-pill text-[15px] font-bold no-underline hover:-translate-y-0.5 transition-transform shadow-lg shadow-info/25">
             Join as an institution <ArrowRight size={16} />
           </Link>
         </div>
@@ -221,11 +221,11 @@ export default function HowItWorks() {
       ══════════════════════════════════════ */}
       <section className="relative overflow-hidden mb-0">
         <div className="absolute inset-0 bg-hero" />
-        <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(79,70,229,0.4) 0%, transparent 60%)" }} />
+        <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--color-primary) 40%, transparent) 0%, transparent 60%)" }} />
         <div className="relative z-10 mx-auto max-w-[700px] px-5 sm:px-8 py-24 text-center">
           <h2 className="font-display text-5xl sm:text-6xl font-bold text-white leading-tight mb-5">
             Ready to let banks<br />
-            <span className="text-transparent bg-clip-text bg-linear-to-r from-indigo-300 to-amber-300">fight for you?</span>
+            <span className="text-transparent bg-clip-text bg-linear-to-r from-primary-line to-warning-line">fight for you?</span>
           </h2>
           <p className="text-[17px] text-white/50 mb-10 leading-relaxed">
             Free to join. No hidden fees. Your data is never sold.
@@ -248,8 +248,8 @@ function StepCard({ step, index, accent = "ficium" }: {
   index: number;
   accent?: "ficium" | "blue";
 }) {
-  const accentColor = accent === "blue" ? "bg-blue-600" : "bg-ficium";
-  const accentLight = accent === "blue" ? "bg-blue-50 text-blue-600" : "bg-ficium/10 text-ficium";
+  const accentColor = accent === "blue" ? "bg-info" : "bg-ficium";
+  const accentLight = accent === "blue" ? "bg-info-soft text-info-strong" : "bg-ficium/10 text-ficium";
   const Icon = step.icon;
   return (
     <div className="bg-white rounded-[22px] border border-ink/6 p-6 flex flex-col gap-4 hover:shadow-lg hover:-translate-y-1 transition-all duration-300">
@@ -377,36 +377,36 @@ const TRUST_ITEMS = [
   },
   {
     icon: CheckCircle2,
-    iconBg: "bg-emerald-50",
-    iconColor: "text-emerald-600",
+    iconBg: "bg-success-soft",
+    iconColor: "text-success-strong",
     title: "KYC & AML compliant",
     description: "Every user is identity-verified. Every institution is licensed. Ficium is fully compliant with FSC Mauritius regulations.",
   },
   {
     icon: Globe,
-    iconBg: "bg-amber-50",
-    iconColor: "text-amber-600",
+    iconBg: "bg-warning-soft",
+    iconColor: "text-warning-strong",
     title: "Data never sold",
     description: "Your data is used only to connect you with institutions on Ficium. We do not sell, share, or monetise your personal data.",
   },
   {
     icon: Zap,
-    iconBg: "bg-violet-50",
-    iconColor: "text-violet-600",
+    iconBg: "bg-primary-soft",
+    iconColor: "text-brand-cta-2",
     title: "Real-time notifications",
     description: "Get instant alerts the moment a bank places a bid on your request. Never miss an offer.",
   },
   {
     icon: Users,
-    iconBg: "bg-blue-50",
-    iconColor: "text-blue-600",
+    iconBg: "bg-info-soft",
+    iconColor: "text-info-strong",
     title: "Verified institutions only",
     description: "Only FSC-licensed banks, fintechs, and micro-credit institutions are permitted to bid on the platform.",
   },
   {
     icon: TrendingDown,
-    iconBg: "bg-rose-50",
-    iconColor: "text-rose-600",
+    iconBg: "bg-danger-soft",
+    iconColor: "text-danger-strong",
     title: "Always free for users",
     description: "Ficium is completely free for individuals and businesses. We earn from institutions — never from you.",
   },

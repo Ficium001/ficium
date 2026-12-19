@@ -6,6 +6,8 @@ vi.mock("../_lib/auth.js", async (orig) => ({
   requireUser: vi.fn(async () => ({ id: "client-1", email: "a@b.c", role: null })),
 }));
 vi.mock("../_lib/db.js", () => ({ getServiceDb: () => ({ rpc }) }));
+const retention = vi.hoisted(() => ({ years: 7 }));
+vi.mock("../_lib/appSettings.js", () => ({ setting: async () => retention.years }));
 import handler from "../account";
 import { passwordEnteredRecently } from "../_lib/recent-auth.js";
 
@@ -32,6 +34,7 @@ const fetchSpy = vi.spyOn(globalThis, "fetch");
 beforeEach(() => {
   rpc.mockReset();
   fetchSpy.mockReset();
+  retention.years = 7;
   vi.stubEnv("ACCOUNT_CLOSURE_RETENTION_YEARS", "7");
   vi.stubEnv("SUPABASE_URL", "https://x.supabase.co");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "svc");
@@ -87,6 +90,16 @@ describe("POST /api/account close", () => {
     expect(urls[1]).toContain("/auth/v1/admin/users/client-1");
     expect(r.statusCode).toBe(200);
     expect(r.body.data).toEqual({ status: "closed", retainUntil: "2033-11-07", openRequestsClosed: 2 });
+  });
+
+  it("keeps records for the admin-set years, never fewer than the env floor", async () => {
+    rpc.mockResolvedValue({ data: { status: "acceptance_in_progress" }, error: null });
+    retention.years = 10;
+    await handler(post(fresh()), res());
+    expect(rpc).toHaveBeenLastCalledWith("close_account", { p_client_id: "client-1", p_retain_years: 10 });
+    vi.stubEnv("ACCOUNT_CLOSURE_RETENTION_YEARS", "12");
+    await handler(post(fresh()), res());
+    expect(rpc).toHaveBeenLastCalledWith("close_account", { p_client_id: "client-1", p_retain_years: 12 });
   });
 
   it("does not close under an offer acceptance in progress", async () => {

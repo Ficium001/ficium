@@ -11,6 +11,7 @@ import {
   deleteVaultDocument,
   getExtractionStatus,
   getVaultDocumentUrl,
+  syncKycDocumentsToVault,
   type VaultDocument,
   type VaultProperty,
   type VaultDocType,
@@ -50,6 +51,8 @@ export function useVault() {
 
   useEffect(() => {
     refresh().finally(() => setLoading(false));
+    // Borrowers verified before vault filing existed: file their KYC copies, then show them.
+    void syncKycDocumentsToVault().then((filed) => { if (filed > 0) void refresh(); });
   }, [refresh]);
 
   // ── Polling — starts when a document enters 'processing' ─────────────────

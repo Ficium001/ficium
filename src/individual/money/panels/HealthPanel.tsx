@@ -8,9 +8,9 @@ import type { MoneyTab } from "@/individual/money/lib/tabs";
 import { Panel } from "./ui";
 
 const TONE = {
-  good: { title: "Strengths",       icon: CheckCircle2,  cls: "text-emerald-700", bar: "#059669" },
-  fair: { title: "Could be better", icon: AlertTriangle, cls: "text-amber-700",   bar: "#d97706" },
-  poor: { title: "Needs attention", icon: XCircle,       cls: "text-red-700",     bar: "#dc2626" },
+  good: { title: "Strengths",       icon: CheckCircle2,  cls: "text-success-strong", bar: "var(--color-success)" },
+  fair: { title: "Could be better", icon: AlertTriangle, cls: "text-warning-strong",   bar: "var(--color-warning)" },
+  poor: { title: "Needs attention", icon: XCircle,       cls: "text-danger-strong",     bar: "var(--color-danger)" },
 } as const;
 
 export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
@@ -48,9 +48,9 @@ export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
       </Panel>
 
       {!hasData && (
-        <div className="bg-amber-50 border border-amber-200 rounded-[18px] px-5 py-4">
-          <div className="font-semibold text-[13px] text-amber-900">Your score needs more information</div>
-          <button onClick={() => onGo("assets")} className="text-[12px] font-bold text-amber-800 mt-1 hover:underline">
+        <div className="bg-warning-soft border border-warning-line rounded-[18px] px-5 py-4">
+          <div className="font-semibold text-[13px] text-warning-strong">Your score needs more information</div>
+          <button onClick={() => onGo("assets")} className="text-[12px] font-bold text-warning-strong mt-1 hover:underline">
             Fill in assets & debts
           </button>
         </div>
@@ -93,13 +93,13 @@ export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
 
 function ScoreRing({ score }: { score: number | null }) {
   const r = 34, c = 2 * Math.PI * r;
-  const color = score == null ? "#cbd5e1" : score >= 70 ? "#059669" : score >= 50 ? "#d97706" : "#dc2626";
+  const color = score == null ? "var(--color-line-strong)" : score >= 70 ? "var(--color-success)" : score >= 50 ? "var(--color-warning)" : "var(--color-danger)";
   return (
     <div className="relative w-20 h-20 shrink-0" role="img" aria-label={score == null ? "No health score" : `Health score ${score} out of 100`}>
       <svg viewBox="0 0 80 80" className="w-20 h-20 -rotate-90">
         <circle cx="40" cy="40" r={r} fill="none" stroke="rgba(0,0,0,0.07)" strokeWidth="8" />
-        <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - (score ?? 0) / 100)} />
+        <circle cx="40" cy="40" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - (score ?? 0) / 100)} style={{ stroke: color }} />
       </svg>
       <span className="absolute inset-0 grid place-items-center font-display text-[22px] font-extrabold text-ink">{score ?? "—"}</span>
     </div>

@@ -8,13 +8,37 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { FiciumLogo, PageShell } from "@/shared/ui";
+import { Link } from "react-router-dom";
+import { FiciumLogo, FiaMark, PageShell } from "@/shared/ui";
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { RefreshCw } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { useAdvisorChat } from "../hooks/useAdvisorChat";
 import { AdvisorHero, AskRail, ChatBubble, ThinkingBubble, Composer } from "../components";
 
 export default function Advisor() {
+  const fiaOn = useAppSettings()["app.fia_enabled"];
+  if (!fiaOn) return <FiaOff />;
+  return <AdvisorOn />;
+}
+
+/** Fia switched off in the admin site: say so plainly instead of a broken chat. */
+function FiaOff() {
+  return (
+    <PageShell>
+      <div className="max-w-[480px] mx-auto px-6 py-16 text-center">
+        <FiaMark size={48} className="mx-auto mb-4" />
+        <h1 className="font-display text-[22px] font-bold text-ink mb-2">Fia is resting</h1>
+        <p className="text-[14px] text-muted leading-relaxed">
+          Fia, your AI adviser, isn&apos;t available right now. Everything else in Ficium works as usual.
+        </p>
+        <Link to="/dashboard" className="inline-block mt-6 text-ficium font-semibold no-underline">Back to home</Link>
+      </div>
+    </PageShell>
+  );
+}
+
+function AdvisorOn() {
   const { data: profile } = useProfile();
   const firstName = profile?.firstName ?? profile?.fullName?.split(" ")[0] ?? "there";
 

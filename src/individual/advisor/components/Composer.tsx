@@ -11,7 +11,7 @@ import { Send } from 'lucide-react'
 import { FiaMark } from '@/shared/ui'
 import { ASSISTANT } from '../config/assistant'
 import { QUICK_CHIPS } from '../config/briefing'
-import { FREE_LIMIT } from '../hooks/useAdvisorChat'
+import { useAppSettings } from '@/shared/settings/appSettings'
 
 export function Composer({
   value, onChange, onSubmit, onChip, thinking, exhausted, remaining,
@@ -25,13 +25,14 @@ export function Composer({
   remaining: number
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const freeLimit = useAppSettings()['app.fia_free_messages']
 
   if (exhausted) {
     return (
       <div className="bg-white border border-line rounded-card p-6 text-center shadow-card">
         <FiaMark size={48} glow className="mx-auto mb-4" />
         <div className="font-display font-bold tracking-display text-[18px] text-ink mb-1">
-          {FREE_LIMIT} free messages used
+          {freeLimit} free messages used
         </div>
         <p className="text-[13px] text-muted mb-5 max-w-[300px] mx-auto leading-relaxed">
           Upgrade to Ficium Premium for unlimited {ASSISTANT.name} coaching, deeper analysis across your

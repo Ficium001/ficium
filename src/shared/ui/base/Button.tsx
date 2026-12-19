@@ -36,8 +36,8 @@ const variants: Record<Variant, string> = {
     "bg-transparent text-ink hover:bg-ink/5 " +
     "focus-visible:ring-ficium",
   danger:
-    "bg-red-600 text-white hover:bg-red-700 " +
-    "focus-visible:ring-red-600",
+    "bg-danger text-white hover:bg-danger-strong " +
+    "focus-visible:ring-danger",
 };
 
 export function Button({

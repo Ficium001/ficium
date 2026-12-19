@@ -13,16 +13,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Clock, FileText, Upload, XCircle } from "lucide-react";
 import { uploadVaultDocument, type VaultDocType } from "../../../vault/api/vault";
 import { fetchBankDocuments, sendBankDocument } from "../api/documents";
+import { tooBig, useAppSettings } from "@/shared/settings/appSettings";
 import {
-  ACCEPTED_TYPES, MAX_UPLOAD_BYTES,
+  ACCEPTED_TYPES,
   type BankDocStatus, type BankDocumentChecklist, type BankDocumentItem, type VaultOption,
 } from "../types";
 
 const STATUS: Record<BankDocStatus, { label: string; cls: string; Icon: typeof Clock }> = {
-  required: { label: "Needed",        cls: "text-amber-700 bg-amber-50",     Icon: Clock },
+  required: { label: "Needed",        cls: "text-warning-strong bg-warning-soft",     Icon: Clock },
   received: { label: "With the bank", cls: "text-ficium bg-ficium/8",        Icon: Clock },
-  verified: { label: "Accepted",      cls: "text-emerald-700 bg-emerald-50", Icon: CheckCircle2 },
-  rejected: { label: "Sent back",     cls: "text-red-700 bg-red-50",         Icon: XCircle },
+  verified: { label: "Accepted",      cls: "text-success-strong bg-success-soft", Icon: CheckCircle2 },
+  rejected: { label: "Sent back",     cls: "text-danger-strong bg-danger-soft",         Icon: XCircle },
   waived:   { label: "Not needed",    cls: "text-muted bg-ink/5",            Icon: CheckCircle2 },
 };
 
@@ -44,7 +45,7 @@ export function BankDocuments({ requestId }: { requestId: string }) {
   }, [requestId]);
   useEffect(load, [load]);
 
-  if (error) return <p role="alert" className="text-[12px] text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="text-[12px] text-danger-strong">{error}</p>;
   if (data === undefined) return <div className="h-24 bg-ink/5 rounded-[22px] animate-pulse" />;
   if (data === null) return null; // the bank hasn't sent a request (yet)
 
@@ -58,7 +59,7 @@ export function BankDocuments({ requestId }: { requestId: string }) {
         <h2 id="bank-docs-h" className="text-[12px] font-bold text-muted uppercase tracking-widest">
           Documents your bank needs
         </h2>
-        <span className={`text-[11px] font-semibold ${owed ? "text-amber-600" : "text-emerald-600"}`}>
+        <span className={`text-[11px] font-semibold ${owed ? "text-warning-strong" : "text-success-strong"}`}>
           {owed ? `${owed} to send` : "All sent"}
         </span>
       </div>
@@ -117,7 +118,7 @@ function BankDocumentRow({ item, requestId, onSent }: {
       </div>
 
       {item.status === "rejected" && item.review_note && (
-        <p className="mt-2 text-[12px] text-red-800 bg-red-50 rounded-lg px-2.5 py-1.5">
+        <p className="mt-2 text-[12px] text-danger-strong bg-danger-soft rounded-lg px-2.5 py-1.5">
           The bank says: {item.review_note}
         </p>
       )}
@@ -180,7 +181,7 @@ function BankDocumentRow({ item, requestId, onSent }: {
                    onError={setError} setBusy={setBusy} />
       )}
 
-      {error && <p role="alert" className="mt-2 text-[12px] text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{error}</p>}
     </li>
   );
 }
@@ -193,6 +194,7 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [date, setDate] = useState("");
+  const maxMb = useAppSettings()["app.vault_upload_max_mb"];
   // Fixed when the form opens (render must stay pure).
   const [{ today, oldest }] = useState(() => {
     const now = Date.now();
@@ -206,7 +208,7 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
   const problem =
     !file ? null
     : !ACCEPTED_TYPES.includes(file.type) ? "Use a PDF, JPEG or PNG file."
-    : file.size > MAX_UPLOAD_BYTES ? "Files must be 10 MB or less."
+    : tooBig(file, maxMb) ? tooBig(file, maxMb)
     : !date ? "Give the date the document covers."
     : oldest && date < oldest ? `The bank needs a document from the last ${item.max_age_days} days.`
     : date > today ? "That date is in the future."
@@ -231,14 +233,14 @@ function NewUpload({ item, busy, onCancel, onUploaded, onError, setBusy }: {
              aria-label={`File for ${item.name}`} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       <button onClick={() => fileRef.current?.click()}
               className="w-full text-left text-[12px] border border-dashed border-ink/20 rounded-lg px-3 py-2.5 hover:border-ficium/40">
-        {file ? file.name : "Choose a PDF, JPEG or PNG (10 MB max)"}
+        {file ? file.name : `Choose a PDF, JPEG or PNG (${maxMb} MB max)`}
       </button>
       <label className="flex items-center gap-2 text-[12px] text-ink">
         Date the document covers
         <input type="date" value={date} max={today} min={oldest} onChange={(e) => setDate(e.target.value)}
                className="text-[12px] border border-ink/12 rounded-lg px-2 py-1" />
       </label>
-      {problem && <p className="text-[11px] text-amber-700">{problem}</p>}
+      {problem && <p className="text-[11px] text-warning-strong">{problem}</p>}
       <p className="text-[11px] text-muted">It's also kept in your vault, so you can reuse it next time.</p>
       <div className="flex gap-2">
         <button disabled={!file || !!problem || busy} onClick={go}

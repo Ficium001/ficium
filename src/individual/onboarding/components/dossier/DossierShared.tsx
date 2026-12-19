@@ -24,7 +24,7 @@ export function DoneScreen({ h, isUpdate }: { h: HealthResult; isUpdate?: boolea
         <div className="w-24 h-24 rounded-full bg-ficium/20 flex items-center justify-center">
           <Check size={44} className="text-ficium" strokeWidth={3} />
         </div>
-        <div className="absolute -top-1 -right-1 w-8 h-8 rounded-full bg-[#10b981] flex items-center justify-center">
+        <div className="absolute -top-1 -right-1 w-8 h-8 rounded-full bg-[var(--color-success-bright)] flex items-center justify-center">
           <Sparkles size={14} className="text-white" />
         </div>
       </div>

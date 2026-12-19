@@ -5,10 +5,10 @@ import { formatAmount } from "@/shared/lib/format";
 import type { Facility, FacilityStage } from "@/individual/money/portfolio/types";
 
 const STATUS_STYLES: Record<Facility["status"], { label: string; cls: string }> = {
-  active:    { label: "Active",    cls: "bg-emerald-50 text-emerald-700" },
+  active:    { label: "Active",    cls: "bg-success-soft text-success-strong" },
   completed: { label: "Completed", cls: "bg-ink/5 text-ink/60" },
   withdrawn: { label: "Withdrawn", cls: "bg-ink/5 text-ink/50" },
-  declined:  { label: "Declined",  cls: "bg-red-50 text-red-600" },
+  declined:  { label: "Declined",  cls: "bg-danger-soft text-danger-strong" },
 };
 
 export default function FacilityCard({ facility: f }: { facility: Facility }) {
@@ -75,7 +75,7 @@ function StageRow({ stage }: { stage: FacilityStage }) {
       <span
         className={[
           "w-5 h-5 rounded-full grid place-items-center shrink-0",
-          isDone ? "bg-emerald-500 text-white"
+          isDone ? "bg-success-bright text-white"
             : isCurrent ? "bg-ficium/10 text-ficium"
             : "bg-ink/6 text-ink/30",
         ].join(" ")}
@@ -91,7 +91,7 @@ function StageRow({ stage }: { stage: FacilityStage }) {
         {stage.label}
       </span>
       {stage.slaBreached && (
-        <span className="text-[11px] font-semibold text-amber-600 shrink-0">Delayed</span>
+        <span className="text-[11px] font-semibold text-warning-strong shrink-0">Delayed</span>
       )}
     </li>
   );

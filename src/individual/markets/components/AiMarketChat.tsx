@@ -91,7 +91,7 @@ export function AiMarketChat({ marketData }: Props) {
       {!open && (
         <button
           onClick={() => setOpen(true)}
-          className="w-full flex items-center gap-3 bg-linear-to-r from-ficium/6 to-[#0891b2]/4 border border-ficium/20 rounded-2xl px-4 py-3.5 text-left hover:border-ficium/40 transition-all group"
+          className="w-full flex items-center gap-3 bg-linear-to-r from-ficium/6 to-[var(--color-chart-5)]/4 border border-ficium/20 rounded-2xl px-4 py-3.5 text-left hover:border-ficium/40 transition-all group"
         >
           <div className="w-8 h-8 rounded-xl bg-ficium/10 flex items-center justify-center shrink-0 group-hover:bg-ficium/20 transition-colors">
             <Sparkles size={15} className="text-ficium" />
@@ -112,7 +112,7 @@ export function AiMarketChat({ marketData }: Props) {
 
       {/* ── Expanded panel ── */}
       {open && (
-        <div className="bg-white rounded-2xl border border-ficium/20 overflow-hidden shadow-[0_0_0_3px_rgba(42,31,230,0.05)]">
+        <div className="bg-white rounded-2xl border border-ficium/20 overflow-hidden shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_5%,transparent)]">
 
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-ink/5 bg-ficium/3">
@@ -121,7 +121,7 @@ export function AiMarketChat({ marketData }: Props) {
               <span className="text-[12px] font-bold text-ficium uppercase tracking-widest">
                 Ficium AI — Markets
               </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-success-bright animate-pulse" />
             </div>
             <div className="flex items-center gap-2">
               {hasMessages && (

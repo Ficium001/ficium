@@ -61,13 +61,13 @@ export function FiciumLogo({
       {!mono && (
         <defs>
           <linearGradient id={blue} x1='85' y1='79' x2='266' y2='20' gradientUnits='userSpaceOnUse'>
-            <stop offset='0' stopColor='#3536DC' />
-            <stop offset='0.5' stopColor='#356EF4' />
-            <stop offset='1' stopColor='#4C90F6' />
+            <stop offset='0' style={{ stopColor: "var(--color-brand-1)" }} />
+            <stop offset='0.5' style={{ stopColor: "var(--color-brand-2)" }} />
+            <stop offset='1' style={{ stopColor: "var(--color-brand-4)" }} />
           </linearGradient>
           <linearGradient id={purple} x1='85' y1='141' x2='238' y2='91' gradientUnits='userSpaceOnUse'>
-            <stop offset='0' stopColor='#3A148F' />
-            <stop offset='1' stopColor='#8231EC' />
+            <stop offset='0' style={{ stopColor: "var(--color-brand-deep)" }} />
+            <stop offset='1' style={{ stopColor: "var(--color-brand-3)" }} />
           </linearGradient>
         </defs>
       )}

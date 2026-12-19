@@ -112,6 +112,8 @@ export const Env = {
   internalApiSecret:  () => getEnv("INTERNAL_API_SECRET"),
   appServiceSecret:   () => getEnv("APP_SERVICE_SECRET"),
   isProduction:       () => getEnv("NODE_ENV") === "production",
+  // Base URL for links in emails (e.g. https://app-uat.ficium.net). Optional: see appBaseUrl().
+  publicAppUrl:       () => getEnv("PUBLIC_APP_URL"),
   // Native app shell origins allowed to call /api (see _lib/cors.ts). Empty = built-in defaults.
   corsAllowedOrigins: () => getEnv("CORS_ALLOWED_ORIGINS").split(",").map((o) => o.trim()).filter(Boolean),
   // Integration contract v1 (ficium-integration). Comma-separated verify keys allow rotation.

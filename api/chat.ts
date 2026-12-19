@@ -12,6 +12,9 @@ import { IntelligenceService } from "./_lib/intelligence-service.js";
 import { Response }           from "./_lib/response.js";
 import { bearerToken, requireUser, sendAuthError } from "./_lib/auth.js";
 import { consumeAiQuota, quotaRefusal } from "./_lib/ai-quota.js";
+import { appSettings, fiaModel } from "./_lib/appSettings.js";
+
+type AiParams = { model: string; maxTokens: number };
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
 
@@ -67,7 +70,7 @@ function fmtProfile(p: Record<string, unknown>): string {
 }
 
 // ── Route 1: AI Coach ─────────────────────────────────────────
-async function handleChat(body: ChatBody, apiKey: string, accessToken: string, res: any): Promise<void> {
+async function handleChat(body: ChatBody, apiKey: string, accessToken: string, res: any, ai: AiParams): Promise<void> {
   if (!body?.messages?.length) {
     return Response.error(res, "messages array required", 400, "INVALID_BODY");
   }
@@ -104,7 +107,7 @@ Keep responses under 200 words unless asked for detail. Tone: warm, direct, prac
 
   const anthropic  = new Anthropic({ apiKey, fetch: traffic.fetch("ai.advisor_out") });
   const completion = await anthropic.messages.create({
-    model: "claude-sonnet-4-6", max_tokens: 800,
+    model: ai.model, max_tokens: ai.maxTokens,
     system: parts.join("\n"), messages,
   });
 
@@ -114,7 +117,7 @@ Keep responses under 200 words unless asked for detail. Tone: warm, direct, prac
 }
 
 // ── Route 2: Journey affordability calculator ─────────────────
-async function handleJourneyCalculate(body: JourneyBody, apiKey: string, accessToken: string, res: any): Promise<void> {
+async function handleJourneyCalculate(body: JourneyBody, apiKey: string, accessToken: string, res: any, ai: AiParams): Promise<void> {
   const { userId, type, answers } = body;
   if (!userId || !type || !answers) return Response.error(res, "userId, type, answers required", 400, "INVALID_BODY");
 
@@ -137,7 +140,7 @@ Return ONLY valid JSON (no markdown):
 
   const anthropic  = new Anthropic({ apiKey, fetch: traffic.fetch("ai.advisor_out") });
   const completion = await anthropic.messages.create({
-    model: "claude-sonnet-4-6", max_tokens: 600,
+    model: ai.model, max_tokens: 600,   // a fixed JSON shape: never needs more
     messages: [{ role: "user", content: prompt }],
   });
 
@@ -165,17 +168,23 @@ export default async function handler(req: any, res: any): Promise<void> {
   const apiKey = Env.anthropicApiKey();
   if (!apiKey) return Response.error(res, "AI service not configured", 503, "NO_API_KEY");
 
+  // Switched off in the app admin site: no AI call, no metering.
+  const settings = await appSettings();
+  if (!settings["app.fia_enabled"]) return Response.error(res, "Fia is switched off for now.", 403, "FIA_DISABLED");
+
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
-  const quota = await consumeAiQuota(authed.id, "chat");
+  const quota = await consumeAiQuota(authed.id, "chat", fetch, settings["app.ai_chat_daily_limit"]);
   if (!quota.allowed) { const q = quotaRefusal(quota); return Response.error(res, q.message, q.status, q.code); }
 
   const action = (req.query?.action as string) ?? "";
+  // Model and reply length: app settings app.fia_model / app.fia_max_tokens.
+  const ai: AiParams = { model: fiaModel(settings["app.fia_model"]), maxTokens: settings["app.fia_max_tokens"] };
 
   try {
     if (action === "journey-calculate") {
-      return await handleJourneyCalculate(body as JourneyBody, apiKey, accessToken, res);
+      return await handleJourneyCalculate(body as JourneyBody, apiKey, accessToken, res, ai);
     }
-    return await handleChat(body as ChatBody, apiKey, accessToken, res);
+    return await handleChat(body as ChatBody, apiKey, accessToken, res, ai);
   } catch (e: unknown) {
     console.error("[chat] AI call failed:", e instanceof Error ? e.message : e);
     return Response.error(res, "AI temporarily unavailable. Try again shortly.", 503, "AI_ERROR");

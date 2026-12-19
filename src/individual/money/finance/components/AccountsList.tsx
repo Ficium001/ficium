@@ -62,7 +62,7 @@ export default function AccountsList({ reportingCurrency }: { reportingCurrency:
                 <Pencil size={14} />
               </button>
               <button onClick={() => handleDelete(a)} disabled={deleting && deletingId === a.id}
-                className="w-8 h-8 grid place-items-center rounded-full hover:bg-red-50 text-muted hover:text-red-600">
+                className="w-8 h-8 grid place-items-center rounded-full hover:bg-danger-soft text-muted hover:text-danger-strong">
                 {deleting && deletingId === a.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
               </button>
             </div>

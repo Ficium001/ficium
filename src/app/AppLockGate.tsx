@@ -13,7 +13,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
 import { Button } from "@/shared/ui";
+import { fetchAppSettings } from "@/shared/settings/appSettings";
 import {
+  applyLockSettings,
   isDeviceAuthPromptOpen,
   isIdleExpired,
   isNativeApp,
@@ -46,6 +48,13 @@ function NativeAppLock({ children }: { children: ReactNode }) {
 
   const lock = useCallback(() => {
     if (hadSession.current) setLocked(true);
+  }, []);
+
+  // Timers set in the app admin site; until they arrive (or if they can't be
+  // read) the built-in values apply.
+  useEffect(() => {
+    void fetchAppSettings().then((s) =>
+      applyLockSettings(s["security.app_idle_lock_minutes"], s["security.app_background_grace_seconds"]));
   }, []);
 
   // Session transitions: cold start, fresh sign-in, sign-out.

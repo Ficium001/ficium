@@ -4,14 +4,14 @@ import { Card }        from "@/shared/ui";
 import type { NextAction } from "@/individual/dashboard/api/profile";
 
 const PRIORITY_STYLES = {
-  high:   "border-red-200 bg-red-50 text-red-700",
-  medium: "border-amber-200 bg-amber-50 text-amber-700",
+  high:   "border-danger-line bg-danger-soft text-danger-strong",
+  medium: "border-warning-line bg-warning-soft text-warning-strong",
   low:    "border-ficium/15 bg-ficium/4 text-ficium",
 } as const;
 
 const DOT_COLORS = {
-  high:   "bg-red-500",
-  medium: "bg-amber-400",
+  high:   "bg-danger-bright",
+  medium: "bg-warning-bright",
   low:    "bg-ficium",
 } as const;
 

@@ -12,6 +12,10 @@ let ownName = "Asha Ramdin";
 let faceScore = 97;
 
 let ctxOk = true;
+vi.mock("../_lib/appSettings.js", async (orig) => {
+  const real: any = await orig();
+  return { ...real, appSettings: async () => ({ ...real.SETTING_DEFAULTS }), setting: async (k: string) => real.SETTING_DEFAULTS[k] };
+});
 vi.mock("../_kyc/db.js", () => ({
   supabaseQuery: vi.fn(async () => []),
   supabaseInsert: vi.fn(async () => undefined),
@@ -37,6 +41,7 @@ const body = (over: Record<string, unknown> = {}) => ({
   clientId: "99999999-9999-4999-8999-999999999999",   // someone else: must be ignored
   fullName: "Whatever The ID Says",                      // must be ignored
   documentType: "national_id", documentNumber: "R1234567890123",
+  dateOfBirth: "1990-01-01", addressLine1: "1 Royal Road", city: "Port Louis",
   idPath: `${UID}/id-1.jpg`, selfiePath: `${UID}/selfie-1.jpg`, poaPath: `${UID}/proof_of_address-1.jpg`,
   ...over,
 });
@@ -95,5 +100,56 @@ describe("KYC verify records the outcome server-side", () => {
     const { verifyHandler } = await import("../_kyc/verify");
     const r = res(); await verifyHandler({ method: "POST", authUserId: UID, body: body() }, r);
     expect(r.code).toBe(503); expect(writes).toEqual([]);
+  });
+
+  it("proof of address may be left out when the policy makes it optional (the default)", async () => {
+    const { verifyHandler } = await import("../_kyc/verify");
+    const r = res();
+    await verifyHandler({ method: "POST", authUserId: UID, body: body({ poaB64: undefined, poaPath: undefined }) }, r);
+    expect(r.code).toBe(200);
+    const w = writes.find((x) => x.fn === "kyc_record_outcome")!;
+    expect(w.args.p_submission.proof_of_address_path).toBeUndefined();
+    expect(r.body.flags.join(" ")).not.toMatch(/proof of address/i);
+  });
+
+  it("a field the policy requires is refused before anything runs or is saved", async () => {
+    const { verifyHandler } = await import("../_kyc/verify");
+    const r = res();
+    await verifyHandler({ method: "POST", authUserId: UID, body: body({ city: "  " }) }, r);
+    expect(r.code).toBe(400); expect(r.body.reason).toMatch(/city/i); expect(writes).toEqual([]);
+  });
+});
+
+describe("KYC field rules", () => {
+  const base = {
+    idB64: "x", selfieB64: "y", documentNumber: "R1", dateOfBirth: "1990-01-01",
+    addressLine1: "1 Royal Road", city: "Port Louis",
+  };
+  const cfg = (over: Record<string, boolean> = {}) => ({
+    ai_analysis: true, face_match: true, duplicate_face: true, ocr_name_match: true, proof_of_address: true,
+    velocity_check: true, document_reuse: true, liveness_check: true, mrz_validation: true, permit_check: true,
+    req_proof_of_address: false, req_address_line1: true, req_city: true, req_postal_code: false, req_permit: true,
+    ...over,
+  });
+
+  it("asks for proof of address only when required", async () => {
+    const { missingRequired } = await import("../_kyc/verify");
+    expect(missingRequired(base, cfg())).toBeNull();
+    expect(missingRequired(base, cfg({ req_proof_of_address: true }))).toMatch(/proof of address/i);
+    expect(missingRequired({ ...base, poaB64: "p" }, cfg({ req_proof_of_address: true }))).toBeNull();
+  });
+
+  it("asks for a permit only from permit holders, and only when required", async () => {
+    const { missingRequired } = await import("../_kyc/verify");
+    const holder = { ...base, residenceStatus: "work_permit" };
+    expect(missingRequired(holder, cfg())).toMatch(/permit/i);
+    expect(missingRequired(holder, cfg({ req_permit: false }))).toBeNull();
+    expect(missingRequired({ ...base, residenceStatus: "citizen" }, cfg())).toBeNull();
+  });
+
+  it("never lets the core identity fields go", async () => {
+    const { missingRequired } = await import("../_kyc/verify");
+    expect(missingRequired({ ...base, documentNumber: "" }, cfg())).toMatch(/document number/i);
+    expect(missingRequired({ ...base, dateOfBirth: undefined }, cfg())).toMatch(/date of birth/i);
   });
 });

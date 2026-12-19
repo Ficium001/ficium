@@ -53,7 +53,12 @@ export const dossierSchema = z.object({
   blacklisted:          z.boolean().default(false),
   bankruptcy:           z.boolean().default(false),
   legalDisputes:        z.boolean().default(false),
+  /** "None of these" on credit history: an explicit answer, not just nothing ticked. Not stored. */
+  creditHistoryNone:    z.boolean().optional(),
 }).superRefine((data, ctx) => {
+  const anyCreditIssue = data.missedRepayments || data.blacklisted || data.bankruptcy || data.legalDisputes;
+  if (!anyCreditIssue && !data.creditHistoryNone)
+    ctx.addIssue({ code:"custom", path:["creditHistoryNone"], message:"Tick the ones that apply, or None of these" });
   if (data.employmentStatus === "employed") {
     if (!data.employerName?.trim()) ctx.addIssue({ code:"custom", path:["employerName"], message:"Employer name required" });
     if (!data.jobTitle?.trim())     ctx.addIssue({ code:"custom", path:["jobTitle"],     message:"Job title required" });

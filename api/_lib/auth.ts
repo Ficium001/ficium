@@ -32,6 +32,8 @@ export interface AuthedUser {
   id: string;
   email: string | null;
   role: string | null;
+  /** The user's own (self-editable) metadata: a hint, never an authority. */
+  metadata?: Record<string, unknown>;
 }
 type Req = any;
 
@@ -84,6 +86,7 @@ export async function requireUser(req: Req): Promise<AuthedUser> {
     id: u.id,
     email: u.email ?? null,
     role: (u.user_metadata?.role as string) ?? u.role ?? null,
+    metadata: u.user_metadata ?? {},
   };
 }
 

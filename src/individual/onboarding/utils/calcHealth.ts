@@ -42,13 +42,13 @@ export function summarise(data: Partial<DossierInput>) {
 /** Label and colour for a score from the database. */
 export function presentScore(score: number | null) {
   if (score == null) {
-    return { score, colour: "#94a3b8", label: "Getting started", insight: "Add your income to see your score." };
+    return { score, colour: "var(--color-fg-subtle)", label: "Getting started", insight: "Add your income to see your score." };
   }
-  if (score >= 80) return { score, colour: "#10b981", label: "Excellent", insight: "A strong profile. Expect competitive bids." };
-  if (score >= 60) return { score, colour: "#3D6EF5", label: "Strong",    insight: "A good profile. Less debt or more savings would lift it." };
-  if (score >= 40) return { score, colour: "#f59e0b", label: "Good",      insight: "Banks can bid, but expect cautious offers." };
-  if (score >= 20) return { score, colour: "#f97316", label: "Fair",      insight: "Reducing debt will lift this fastest." };
-  return              { score, colour: "#ef4444", label: "Weak",      insight: "Banks will see this as high risk." };
+  if (score >= 80) return { score, colour: "var(--color-success-bright)", label: "Excellent", insight: "A strong profile. Expect competitive bids." };
+  if (score >= 60) return { score, colour: "var(--color-brand-2)", label: "Strong",    insight: "A good profile. Less debt or more savings would lift it." };
+  if (score >= 40) return { score, colour: "var(--color-warning-bright)", label: "Good",      insight: "Banks can bid, but expect cautious offers." };
+  if (score >= 20) return { score, colour: "var(--color-warning-orange)", label: "Fair",      insight: "Reducing debt will lift this fastest." };
+  return              { score, colour: "var(--color-danger-bright)", label: "Weak",      insight: "Banks will see this as high risk." };
 }
 
 export function calcHealth(data: Partial<DossierInput>, score: number | null): HealthResult {

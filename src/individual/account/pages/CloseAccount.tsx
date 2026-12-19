@@ -66,7 +66,7 @@ export default function CloseAccount() {
         {status.isLoading && <p className="text-muted text-[14px]">Loading…</p>}
 
         {status.isError && (
-          <p role="alert" className="text-[14px] text-red-700">
+          <p role="alert" className="text-[14px] text-danger-strong">
             We couldn't load this page. Check your connection and try again.
           </p>
         )}
@@ -113,7 +113,7 @@ export default function CloseAccount() {
               <label className="flex items-start gap-3 text-[14px] text-ink">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-red-600"
+                  className="mt-0.5 h-4 w-4 accent-danger"
                   checked={understood}
                   onChange={(e) => setUnderstood(e.target.checked)}
                 />
@@ -121,7 +121,7 @@ export default function CloseAccount() {
               </label>
 
               {error && (
-                <div role="alert" className="px-4 py-3 rounded-xl border bg-red-50 border-red-200 text-red-800 text-[14px]">
+                <div role="alert" className="px-4 py-3 rounded-xl border bg-danger-soft border-danger-line text-danger-strong text-[14px]">
                   {error}
                 </div>
               )}

@@ -88,12 +88,12 @@ export default function LineChart({
       <svg viewBox={`0 0 ${W} ${H}`} className='w-full' aria-label={ariaLabel} role='img'>
         <defs>
           <linearGradient id={`lcA-${uid}`} x1='0' y1='0' x2='0' y2='1'>
-            <stop offset='0' stopColor='#2A1FE6' stopOpacity='.22' />
-            <stop offset='1' stopColor='#2A1FE6' stopOpacity='0' />
+            <stop offset='0' stopOpacity='.22' style={{ stopColor: "var(--color-primary)" }} />
+            <stop offset='1' stopOpacity='0' style={{ stopColor: "var(--color-primary)" }} />
           </linearGradient>
           <linearGradient id={`lcS-${uid}`} x1='0' y1='0' x2='1' y2='0'>
-            <stop offset='0' stopColor='#1E6CF5' />
-            <stop offset='1' stopColor='#7C3AED' />
+            <stop offset='0' style={{ stopColor: "var(--color-brand-cta-1)" }} />
+            <stop offset='1' style={{ stopColor: "var(--color-brand-cta-2)" }} />
           </linearGradient>
         </defs>
 
@@ -101,12 +101,11 @@ export default function LineChart({
           const v = (maxV * s) / gridSteps
           return (
             <g key={s}>
-              <line x1={PAD.l} y1={y(v)} x2={W - PAD.r} y2={y(v)} stroke='#EFEFF5' />
+              <line x1={PAD.l} y1={y(v)} x2={W - PAD.r} y2={y(v)} style={{ stroke: "var(--color-line)" }} />
               <text
                 x={PAD.l - 8} y={y(v) + 4}
-                fontSize='10' fill='#9A9AB5' textAnchor='end'
-                fontFamily='Inter Tight, sans-serif'
-              >
+                fontSize='10' textAnchor='end'
+                fontFamily='Inter Tight, sans-serif' style={{ fill: "var(--color-fg-subtle)" }}>
                 {v % 1 ? v.toFixed(1) : v}
               </text>
             </g>
@@ -129,18 +128,17 @@ export default function LineChart({
           <g key={i}>
             <text
               x={x(i)} y={H - 8}
-              fontSize='10.5' fill='#9A9AB5' textAnchor='middle'
-              fontFamily='Inter Tight, sans-serif'
-            >
+              fontSize='10.5' textAnchor='middle'
+              fontFamily='Inter Tight, sans-serif' style={{ fill: "var(--color-fg-subtle)" }}>
               {p.label}
             </text>
             <circle
               cx={pts[i][0]} cy={pts[i][1]}
               r={hover === i ? 6 : 4}
-              fill='#fff'
+             
               stroke={`url(#lcS-${uid})`}
               strokeWidth='2.5'
-              style={{ transition: 'r .2s' }}
+              style={{ transition: 'r .2s', fill: "var(--color-white)" }}
             />
             {/* generous invisible hit target */}
             <circle
@@ -166,7 +164,7 @@ export default function LineChart({
           }}
         >
           {hovered.value} {unit}
-          <small className='block font-medium text-[#A6A6C8] text-[10.5px]'>{hovered.label}</small>
+          <small className='block font-medium text-[var(--color-on-night-muted)] text-[10.5px]'>{hovered.label}</small>
         </div>
       )}
     </div>

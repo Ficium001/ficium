@@ -19,6 +19,7 @@ import {
 } from "@/individual/dashboard/components";
 import { WhatAreYouPlanningSection } from "@/individual/dashboard/components/WhatAreYouPlanningSection";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
+import { DraftBanner } from "@/individual/requests/components/DraftBanner";
 import { statusFilterKey } from "@/individual/requests/api/requests";
 import { BottomNav } from "@/shared/ui";
 import { Hero, HeroButton, GradText, type HeroStat } from "@/shared/ui/dashboard";
@@ -77,7 +78,7 @@ export default function Dashboard() {
     hasNetWorth
       ? {
           label: "Net worth", value: netWorth ?? 0, prefix: "Rs ", format: "comma", accounting: true,
-          sparkline: netWorthTrend, sparklineColor: "#A78BFA",
+          sparkline: netWorthTrend, sparklineColor: "var(--color-brand-violet)",
           link: { label: "View breakdown →", onClick: () => navigate("/money?tab=assets") },
           breakdown: [
             { label: "Assets",      value: totalAssets > 0 ? fmtCompact(totalAssets) : "—" },
@@ -110,7 +111,7 @@ export default function Dashboard() {
               {unreadCount > 0 && (
                 <span
                   className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full text-white text-[9px] font-bold grid place-items-center"
-                  style={{ background: "linear-gradient(135deg,#7C3AED,#C026D3)" }}
+                  style={{ background: "linear-gradient(135deg,var(--color-brand-cta-2),var(--color-brand-magenta))" }}
                 >
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
@@ -165,6 +166,8 @@ export default function Dashboard() {
           <OnboardingBanners kycVerified={kycVerified} hasDossier={hasDossier} />
         )}
 
+        <DraftBanner />
+
         {/* 1 — Live offers + Recommended for you (2/3 + 1/3 on desktop, stacked on mobile) */}
         {requests.some(r => r.status === "open") ? (
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
@@ -214,11 +217,11 @@ export default function Dashboard() {
                   const count = requests.filter(r => statusFilterKey(r.status) === f.key).length;
                   const active = requestFilter === f.key;
                   const META = {
-                    open:     { dot: "#356EF4", activeBg: "linear-gradient(135deg,#356EF4,#8231EC)" },
-                    accepted: { dot: "#10b981", activeBg: "linear-gradient(135deg,#059669,#10b981)" },
-                    rejected: { dot: "#ef4444", activeBg: "linear-gradient(135deg,#dc2626,#ef4444)" },
-                    expired:  { dot: "#f59e0b", activeBg: "linear-gradient(135deg,#d97706,#f59e0b)" },
-                    closed:   { dot: "#9ca3af", activeBg: "linear-gradient(135deg,#4b5563,#9ca3af)" },
+                    open:     { dot: "var(--color-brand-2)", activeBg: "linear-gradient(135deg,var(--color-brand-2),var(--color-brand-3))" },
+                    accepted: { dot: "var(--color-success-bright)", activeBg: "linear-gradient(135deg,var(--color-success),var(--color-success-bright))" },
+                    rejected: { dot: "var(--color-danger-bright)", activeBg: "linear-gradient(135deg,var(--color-danger),var(--color-danger-bright))" },
+                    expired:  { dot: "var(--color-warning-bright)", activeBg: "linear-gradient(135deg,var(--color-warning),var(--color-warning-bright))" },
+                    closed:   { dot: "var(--color-fg-subtle)", activeBg: "linear-gradient(135deg,var(--color-fg-muted),var(--color-fg-subtle))" },
                   } as const;
                   const m = META[f.key];
                   return (
@@ -228,8 +231,8 @@ export default function Dashboard() {
                       className="flex items-center gap-2 px-4 py-2 rounded-[12px] transition-all duration-200 font-semibold text-[13px] shrink-0"
                       style={
                         active
-                          ? { background: m.activeBg, color: "#fff", boxShadow: "0 2px 8px rgba(53,110,244,0.25)" }
-                          : { background: "transparent", color: "#6b7280" }
+                          ? { background: m.activeBg, color: "var(--color-white)", boxShadow: "0 2px 8px color-mix(in srgb, var(--color-brand-2) 25%, transparent)" }
+                          : { background: "transparent", color: "var(--color-fg-muted)" }
                       }
                     >
                       {!active && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: m.dot, opacity: 0.5 }} />}
@@ -237,7 +240,7 @@ export default function Dashboard() {
                       {count > 0 && (
                         <span
                           className="text-[11px] font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center"
-                          style={active ? { background: "rgba(255,255,255,0.25)", color: "#fff" } : { background: "rgba(0,0,0,0.08)", color: "#374151" }}
+                          style={active ? { background: "rgba(255,255,255,0.25)", color: "var(--color-white)" } : { background: "rgba(0,0,0,0.08)", color: "var(--color-fg-2)" }}
                         >
                           {count}
                         </span>
@@ -276,9 +279,9 @@ export default function Dashboard() {
           />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <MarketTile icon={<HandCoins size={18} />} label="Personal Loan"  title="Loans that compete for you"   metric="How it works" metricValue="Banks bid for you"  bg="bg-ficium"      href="/requests/new?type=personal" />
-            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-violet-600"  href="/requests/new?type=credit" />
-            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits with real yield"     metric="How it works" metricValue="Banks bid on yield" bg="bg-amber-400"   dark href="/requests/new?type=deposit" />
-            <MarketTile icon={<LineChart size={18} />}  label="Wealth"        title="Investments that find you"    metric="Not sure?"    metricValue="Find your fit"     bg="bg-emerald-400" dark href="/requests/new?quiz=1" />
+            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-brand-cta-2"  href="/requests/new?type=credit" />
+            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits with real yield"     metric="How it works" metricValue="Banks bid on yield" bg="bg-warning-bright"   dark href="/requests/new?type=deposit" />
+            <MarketTile icon={<LineChart size={18} />}  label="Wealth"        title="Investments that find you"    metric="Not sure?"    metricValue="Find your fit"     bg="bg-success-bright" dark href="/requests/new?quiz=1" />
           </div>
         </div>
 
@@ -357,8 +360,8 @@ function SectionHeader({
 const TOOLS = [
   { icon: <Briefcase   size={20} className="text-ficium"      />, bg: "bg-ficium/10",  title: "My money",             desc: "Accounts, net worth and health",   to: "/money"        },
   { icon: <Calculator  size={20} className="text-ficium"      />, bg: "bg-ficium/10",  title: "Loan Calculator",      desc: "Estimate your monthly repayments", to: "/money?tab=calculators&tool=loan"     },
-  { icon: <LineChart   size={20} className="text-emerald-600" />, bg: "bg-emerald-50", title: "Investment Calculator", desc: "Project your future wealth",       to: "/money?tab=calculators&tool=savings" },
-  { icon: <Wallet      size={20} className="text-amber-600"   />, bg: "bg-amber-50",   title: "Affordability Check",  desc: "Find what you can afford",         to: "/money?tab=assets"         },
-  { icon: <ShieldCheck size={20} className="text-violet-600"  />, bg: "bg-violet-50",  title: "Debt Analyser",        desc: "Understand your debt better",      to: "/money?tab=health"           },
+  { icon: <LineChart   size={20} className="text-success-strong" />, bg: "bg-success-soft", title: "Investment Calculator", desc: "Project your future wealth",       to: "/money?tab=calculators&tool=savings" },
+  { icon: <Wallet      size={20} className="text-warning-strong"   />, bg: "bg-warning-soft",   title: "Affordability Check",  desc: "Find what you can afford",         to: "/money?tab=assets"         },
+  { icon: <ShieldCheck size={20} className="text-brand-cta-2"  />, bg: "bg-primary-soft",  title: "Debt Analyser",        desc: "Understand your debt better",      to: "/money?tab=health"           },
   { icon: <TrendingUp  size={20} className="text-good"        />, bg: "bg-good/10",    title: "ROI Calculator",       desc: "Calculate your return on any asset", to: "/money?tab=calculators&tool=roi"      },
 ];

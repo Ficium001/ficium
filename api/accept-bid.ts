@@ -125,6 +125,10 @@ async function _handler(req: any, res: any): Promise<void> {
             if (outcome === "accepted") notSaved = true;
           }
         },
+        async revealInstitution(b, name, logo) {
+          const { error } = await (db as any).rpc("integration_reveal_bid_institution", { p_bid_id: b, p_name: name, p_logo: logo });
+          if (error) throw new Error(error.message);
+        },
         fetchFn: traffic.fetch("integration.acceptance_out"),
         url,
         signingKey: key,

@@ -30,11 +30,11 @@ function ScoreRing({
     <div className="flex flex-col items-center gap-2.5">
       <div className="relative w-[84px] h-[84px]">
         <svg width="84" height="84" viewBox="0 0 84 84" className="-rotate-90">
-          <circle cx="42" cy="42" r={r} fill="none" stroke="#ECECF2" strokeWidth="6" />
-          <circle cx="42" cy="42" r={r} fill="none" stroke={color} strokeWidth="6"
+          <circle cx="42" cy="42" r={r} fill="none" strokeWidth="6" style={{ stroke: "var(--color-line)" }} />
+          <circle cx="42" cy="42" r={r} fill="none" strokeWidth="6"
             strokeDasharray={`${dash} ${circ}`}
             strokeLinecap="round"
-            style={{ transition: "stroke-dasharray 0.8s ease" }} />
+            style={{ transition: "stroke-dasharray 0.8s ease", stroke: color }} />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="font-display text-[20px] font-extrabold text-ink leading-none">
@@ -116,7 +116,7 @@ export default function Profile() {
           <h1 className="font-display text-3xl md:text-4xl font-extrabold text-ink leading-none">Profile</h1>
         </div>
         <button onClick={handleSignOut}
-          className="flex items-center gap-2 border border-line bg-white text-muted text-[13px] font-bold px-4 py-2 rounded-xl hover:border-red-200 hover:text-red-500 hover:bg-red-50/40 transition-all">
+          className="flex items-center gap-2 border border-line bg-white text-muted text-[13px] font-bold px-4 py-2 rounded-xl hover:border-danger-line hover:text-danger-strong hover:bg-danger-soft/40 transition-all">
           <LogOut size={14} /> Sign out
         </button>
       </div>
@@ -131,7 +131,7 @@ export default function Profile() {
           <div className="rounded-3xl bg-white border border-line shadow-card p-6">
             <div className="flex items-center gap-4 mb-6">
               <div className="w-[64px] h-[64px] rounded-card flex items-center justify-center shrink-0 text-white font-display font-extrabold text-2xl"
-                style={{ background: "linear-gradient(135deg, #3536DC 0%, #356EF4 50%, #8231EC 100%)" }}>
+                style={{ background: "linear-gradient(135deg, var(--color-brand-1) 0%, var(--color-brand-2) 50%, var(--color-brand-3) 100%)" }}>
                 {initials}
               </div>
               <div className="flex-1 min-w-0">
@@ -164,8 +164,8 @@ export default function Profile() {
                   style={{
                     width: `${percent}%`,
                     background: percent === 100
-                      ? "#0FA47A"
-                      : "linear-gradient(90deg, #3536DC 0%, #356EF4 60%, #8231EC 100%)",
+                      ? "var(--color-success)"
+                      : "linear-gradient(90deg, var(--color-brand-1) 0%, var(--color-brand-2) 60%, var(--color-brand-3) 100%)",
                   }} />
               </div>
             </div>
@@ -182,11 +182,11 @@ export default function Profile() {
           <div className="rounded-3xl bg-white border border-line shadow-card p-6">
             <p className="text-[11px] font-bold text-muted uppercase tracking-widest mb-5">Financial health</p>
             <div className="flex justify-around">
-              <ScoreRing value={profile?.healthScore} label="Health"    sublabel="out of 100" color="#3536DC" />
+              <ScoreRing value={profile?.healthScore} label="Health"    sublabel="out of 100" color="var(--color-brand-1)" />
               <div className="w-px bg-line self-stretch" />
-              <ScoreRing value={bankReadiness}         label="Readiness" sublabel="bank ready %"  color="#0FA47A" />
+              <ScoreRing value={bankReadiness}         label="Readiness" sublabel="bank ready %"  color="var(--color-success)" />
               <div className="w-px bg-line self-stretch" />
-              <ScoreRing value={profile?.riskScore}   label="Risk"      sublabel="out of 100" color="#E8930C" />
+              <ScoreRing value={profile?.riskScore}   label="Risk"      sublabel="out of 100" color="var(--color-warning)" />
             </div>
           </div>
 
@@ -220,8 +220,8 @@ export default function Profile() {
                 <Lock size={16} className="text-muted" />
               </div>
               <div className="flex-1">
-                <p className="text-[14px] font-semibold text-ink">Security & password</p>
-                <p className="text-[12px] text-muted mt-0.5">Change password, manage sessions</p>
+                <p className="text-[14px] font-semibold text-ink">Security & privacy</p>
+                <p className="text-[12px] text-muted mt-0.5">Password, signed-in devices, activity</p>
               </div>
               <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
             </Link>
@@ -292,7 +292,7 @@ export default function Profile() {
           </ProfileSection>
 
           <div className="pt-2 text-center">
-            <Link to="/profile/close" className="text-[13px] text-muted no-underline hover:text-red-700 hover:underline">
+            <Link to="/profile/close" className="text-[13px] text-muted no-underline hover:text-danger-strong hover:underline">
               Close account
             </Link>
           </div>

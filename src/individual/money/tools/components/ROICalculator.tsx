@@ -77,7 +77,7 @@ function ResultStat({
   const valueColor =
     variant === "highlight" ? "text-ficium"
     : variant === "good"    ? "text-mint"
-    : variant === "bad"     ? "text-[#FF8A8A]"
+    : variant === "bad"     ? "text-[var(--color-danger-on-night)]"
     : "text-white";
 
   return (
@@ -475,7 +475,7 @@ export function ROICalculator() {
             <div
               className={[
                 "font-display text-[52px] font-extrabold leading-none tracking-tight mb-1",
-                result.sameDayOrInvalid ? "text-white/30" : profitIsNegative ? "text-[#FF8A8A]" : "text-white",
+                result.sameDayOrInvalid ? "text-white/30" : profitIsNegative ? "text-[var(--color-danger-on-night)]" : "text-white",
               ].join(" ")}
             >
               {result.sameDayOrInvalid ? "—" : fmtPct(result.headlineRate)}

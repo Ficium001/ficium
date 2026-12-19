@@ -9,13 +9,13 @@ export default function CheckEmail() {
     <div
       style={{
         minHeight: "100vh",
-        background: "#FAF7F0",
+        background: "var(--color-cream)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         padding: "32px",
         fontFamily: "'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif",
-        color: "#0A0A1A",
+        color: "var(--color-fg)",
       }}
     >
       <style>{`
@@ -30,8 +30,8 @@ export default function CheckEmail() {
             height: 72,
             margin: "0 auto 32px",
             borderRadius: 20,
-            background: "rgba(42, 31, 230, 0.08)",
-            color: "#2A1FE6",
+            background: "color-mix(in srgb, var(--color-primary) 8%, transparent)",
+            color: "var(--color-primary)",
             display: "grid",
             placeItems: "center",
           }}
@@ -43,14 +43,14 @@ export default function CheckEmail() {
           Check your email
         </h1>
 
-        <p style={{ fontSize: 17, lineHeight: 1.5, color: "#6B6B85", margin: 0, marginBottom: 8 }}>
+        <p style={{ fontSize: 17, lineHeight: 1.5, color: "var(--color-fg-muted)", margin: 0, marginBottom: 8 }}>
           We've sent a confirmation link to
         </p>
         <p style={{ fontSize: 17, fontWeight: 600, margin: 0, marginBottom: 32 }}>
           {email ?? "your email address"}
         </p>
 
-        <p style={{ fontSize: 15, lineHeight: 1.6, color: "#6B6B85", margin: 0, marginBottom: 40 }}>
+        <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--color-fg-muted)", margin: 0, marginBottom: 40 }}>
           Click the link in the email to verify your account. The link expires in 1 hour. If you don't see it, check your spam folder.
         </p>
 
@@ -61,21 +61,21 @@ export default function CheckEmail() {
             alignItems: "center",
             justifyContent: "center",
             padding: "16px 32px",
-            background: "#2A1FE6",
+            background: "var(--color-primary)",
             color: "white",
             borderRadius: 999,
             fontSize: 15,
             fontWeight: 600,
             textDecoration: "none",
-            boxShadow: "0 12px 32px rgba(42, 31, 230, 0.25)",
+            boxShadow: "0 12px 32px color-mix(in srgb, var(--color-primary) 25%, transparent)",
           }}
         >
           Continue to sign in
         </Link>
 
-        <div style={{ marginTop: 32, fontSize: 13, color: "#6B6B85" }}>
+        <div style={{ marginTop: 32, fontSize: 13, color: "var(--color-fg-muted)" }}>
           Wrong email?{" "}
-          <Link to="/register" style={{ color: "#2A1FE6", textDecoration: "none", fontWeight: 600 }}>
+          <Link to="/register" style={{ color: "var(--color-primary)", textDecoration: "none", fontWeight: 600 }}>
             Sign up again
           </Link>
         </div>
