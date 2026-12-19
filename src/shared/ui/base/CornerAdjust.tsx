@@ -100,12 +100,12 @@ export function CornerAdjust({ image, name, fallback, onDone, onCancel }: {
           {corners && box.w > 0 && (
             <svg className="absolute inset-0 w-full h-full overflow-visible" viewBox={`0 0 ${box.w} ${box.h}`}>
               <polygon points={corners.map((c) => { const p = toPx(c); return `${p.x},${p.y}`; }).join(" ")}
-                fill="rgba(53,110,244,0.18)" stroke={valid ? "#356EF4" : "#ef4444"} strokeWidth={2} />
+                fill="color-mix(in srgb, var(--color-brand-2) 18%, transparent)" stroke={valid ? "var(--color-brand-2)" : "var(--color-danger-bright)"} strokeWidth={2} />
               {corners.map((c, i) => {
                 const p = toPx(c);
                 return (
-                  <circle key={i} cx={p.x} cy={p.y} r={14} fill="white" stroke="#356EF4" strokeWidth={3}
-                    style={{ cursor: "grab" }}
+                  <circle key={i} cx={p.x} cy={p.y} r={14} fill="white" strokeWidth={3}
+                    style={{ cursor: "grab", stroke: "var(--color-brand-2)" }}
                     onPointerDown={(e) => { dragging.current = i; (e.target as Element).setPointerCapture?.(e.pointerId); }} />
                 );
               })}

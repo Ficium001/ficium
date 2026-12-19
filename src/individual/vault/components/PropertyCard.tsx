@@ -32,8 +32,8 @@ export function PropertyCard({ property }: { property: Property }) {
       {/* Header row */}
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
-            <Home size={18} className="text-amber-600" />
+          <div className="w-10 h-10 rounded-xl bg-warning-soft flex items-center justify-center shrink-0">
+            <Home size={18} className="text-warning-strong" />
           </div>
           <div>
             <p className="text-[13px] font-semibold text-ink leading-snug">

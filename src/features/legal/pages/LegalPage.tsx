@@ -11,7 +11,7 @@ function LegalPage({ doc, other }: { doc: LegalDoc; other: { to: string; label: 
         </Link>
 
         {LEGAL_DRAFT && (
-          <div role="note" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+          <div role="note" className="mb-6 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-[13px] text-warning-strong">
             Draft under legal review. It describes how Ficium works today and may change before launch.
           </div>
         )}

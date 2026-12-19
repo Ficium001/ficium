@@ -127,11 +127,11 @@ export default function Requests() {
                 {/* Status filter — segmented pill strip */}
                 {(() => {
                   const FILTERS = [
-                    { key: "open"     as const, label: "Open",     dot: "#356EF4", activeBg: "linear-gradient(135deg,#356EF4,#8231EC)", activeText: "#fff" },
-                    { key: "accepted" as const, label: "Accepted", dot: "#10b981", activeBg: "linear-gradient(135deg,#059669,#10b981)",   activeText: "#fff" },
-                    { key: "rejected" as const, label: "Declined", dot: "#ef4444", activeBg: "linear-gradient(135deg,#dc2626,#ef4444)",   activeText: "#fff" },
-                    { key: "expired"  as const, label: "Expired",  dot: "#f59e0b", activeBg: "linear-gradient(135deg,#d97706,#f59e0b)",   activeText: "#fff" },
-                    { key: "closed"   as const, label: "Closed",   dot: "#9ca3af", activeBg: "linear-gradient(135deg,#4b5563,#9ca3af)",   activeText: "#fff" },
+                    { key: "open"     as const, label: "Open",     dot: "var(--color-brand-2)", activeBg: "linear-gradient(135deg,var(--color-brand-2),var(--color-brand-3))", activeText: "var(--color-white)" },
+                    { key: "accepted" as const, label: "Accepted", dot: "var(--color-success-bright)", activeBg: "linear-gradient(135deg,var(--color-success),var(--color-success-bright))",   activeText: "var(--color-white)" },
+                    { key: "rejected" as const, label: "Declined", dot: "var(--color-danger-bright)", activeBg: "linear-gradient(135deg,var(--color-danger),var(--color-danger-bright))",   activeText: "var(--color-white)" },
+                    { key: "expired"  as const, label: "Expired",  dot: "var(--color-warning-bright)", activeBg: "linear-gradient(135deg,var(--color-warning),var(--color-warning-bright))",   activeText: "var(--color-white)" },
+                    { key: "closed"   as const, label: "Closed",   dot: "var(--color-fg-subtle)", activeBg: "linear-gradient(135deg,var(--color-fg-muted),var(--color-fg-subtle))",   activeText: "var(--color-white)" },
                   ];
                   return (
                     <div className="flex items-center gap-2 mb-5 p-1 bg-ink/4 rounded-[16px] w-fit max-w-full overflow-x-auto scrollbar-hide">
@@ -145,8 +145,8 @@ export default function Requests() {
                             className="relative flex items-center gap-2 px-4 py-2 rounded-[12px] transition-all duration-200 font-semibold text-[13px] shrink-0"
                             style={
                               active
-                                ? { background: f.activeBg, color: f.activeText, boxShadow: "0 2px 8px rgba(53,110,244,0.25)" }
-                                : { background: "transparent", color: "#6b7280" }
+                                ? { background: f.activeBg, color: f.activeText, boxShadow: "0 2px 8px color-mix(in srgb, var(--color-brand-2) 25%, transparent)" }
+                                : { background: "transparent", color: "var(--color-fg-muted)" }
                             }
                           >
                             {!active && (
@@ -158,8 +158,8 @@ export default function Requests() {
                                 className="text-[11px] font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center"
                                 style={
                                   active
-                                    ? { background: "rgba(255,255,255,0.25)", color: "#fff" }
-                                    : { background: "rgba(0,0,0,0.08)", color: "#374151" }
+                                    ? { background: "rgba(255,255,255,0.25)", color: "var(--color-white)" }
+                                    : { background: "rgba(0,0,0,0.08)", color: "var(--color-fg-2)" }
                                 }
                               >
                                 {count}
@@ -192,7 +192,7 @@ export default function Requests() {
                       className="bg-white rounded-card border-2 border-dashed border-line w-full h-full min-h-[400px] flex flex-col items-center justify-center gap-3 hover:border-ficium/40 hover:bg-ficium/2 transition-all group"
                     >
                       <div className="w-12 h-12 rounded-full grid place-items-center shadow-ficium group-hover:scale-110 transition-transform"
-                           style={{ background: "linear-gradient(135deg,#356EF4,#8231EC)" }}>
+                           style={{ background: "linear-gradient(135deg,var(--color-brand-2),var(--color-brand-3))" }}>
                         <Plus size={22} className="text-white" />
                       </div>
                       <span className="text-[12px] font-bold text-ink text-center px-4">Post New Request</span>
@@ -239,7 +239,7 @@ export default function Requests() {
                   <div className="w-full">
                     <div className="flex items-center gap-3 mb-5">
                       <div className="flex-1 h-2 bg-white/10 rounded-pill overflow-hidden">
-                        <div className="h-2 rounded-pill" style={{ width: `${readiness ?? 72}%`, background: "linear-gradient(90deg,#356EF4,#8231EC)" }} />
+                        <div className="h-2 rounded-pill" style={{ width: `${readiness ?? 72}%`, background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
                       </div>
                       <span className="text-[13px] font-bold text-white">{readiness ?? 72}%</span>
                     </div>

@@ -2,6 +2,7 @@ import { STALE_AFTER_MS } from "../api/supabase";
 import { Sparkline }    from "./Sparkline";
 import { ChangeBadge }  from "./ChangeBadge";
 import type { Ticker }  from "../types";
+import { alpha } from "@/shared/lib/colour";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TickerCard — one scrollable market tile.
@@ -27,7 +28,7 @@ export function TickerCard({ ticker, isActive, onClick }: TickerCardProps) {
       className="shrink-0 bg-white rounded-2xl border border-ink/6 shadow-xs p-4 w-[148px] lg:w-full text-left transition-all hover:shadow-md focus:outline-hidden"
       style={
         isActive
-          ? { borderColor: color, boxShadow: `0 0 0 2px ${color}22` }
+          ? { borderColor: color, boxShadow: `0 0 0 2px ${alpha(color, 13)}` }
           : undefined
       }
     >
@@ -35,7 +36,7 @@ export function TickerCard({ ticker, isActive, onClick }: TickerCardProps) {
       <div className="flex items-center justify-between mb-2.5">
         <div
           className="w-7 h-7 rounded-lg grid place-items-center"
-          style={{ background: `${color}18` }}
+          style={{ background: alpha(color, 9) }}
         >
           <Icon size={14} style={{ color }} />
         </div>
@@ -56,7 +57,7 @@ export function TickerCard({ ticker, isActive, onClick }: TickerCardProps) {
         </div>
       )}
       {!isLoading && reading && reading.displayValue !== "—" && isStale(reading.fetchedAt) && (
-        <div className="text-[9px] font-semibold text-amber-700 leading-tight mb-0.5">
+        <div className="text-[9px] font-semibold text-warning-strong leading-tight mb-0.5">
           as of {reading.fetchedAt.toLocaleDateString("en-MU", { day: "numeric", month: "short" })}
         </div>
       )}

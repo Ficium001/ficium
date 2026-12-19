@@ -33,7 +33,7 @@ export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: 
       <div className="flex-1 min-w-0">
         <div className="bg-white border border-line rounded-[6px_18px_18px_18px] px-[22px] py-[19px] shadow-card">
           {message.text && (
-            <p className="text-[15.5px] text-[#2a2a38] leading-[1.62] whitespace-pre-line">{message.text}</p>
+            <p className="text-[15.5px] text-[var(--color-fg-2)] leading-[1.62] whitespace-pre-line">{message.text}</p>
           )}
 
           {message.moves && message.moves.length > 0 && (
@@ -62,7 +62,7 @@ export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: 
                     key={chip}
                     onClick={() => onChip(chip)}
                     className="bg-white border border-line rounded-pill px-[15px] py-[9px] text-[13.5px] font-medium
-                               text-[#3a3a4a] hover:border-ficium hover:text-ficium hover:bg-[#F8F7FE] transition-colors"
+                               text-[var(--color-fg-2)] hover:border-ficium hover:text-ficium hover:bg-[var(--color-primary-soft)] transition-colors"
                   >
                     {chip}
                   </button>

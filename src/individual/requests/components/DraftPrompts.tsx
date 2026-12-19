@@ -38,14 +38,14 @@ export function LeaveApplicationDialog({ saveError, onStay, onSave, onDelete }: 
           </p>
         )}
         {saveError && !confirmDelete && (
-          <p role="alert" className="text-[12px] text-red-700 mt-2">
+          <p role="alert" className="text-[12px] text-danger-strong mt-2">
             We couldn't save it. Check your connection and try again.
           </p>
         )}
         <div className="flex flex-col gap-2 mt-4">
           {confirmDelete ? (
             <>
-              <Button onClick={run("delete", onDelete)} disabled={busy !== null} className="bg-red-700 hover:bg-red-800">
+              <Button onClick={run("delete", onDelete)} disabled={busy !== null} className="bg-danger-strong hover:bg-danger-strong">
                 {busy === "delete" ? "Deleting…" : "Yes, delete it"}
               </Button>
               <Button variant="secondary" onClick={() => setConfirmDelete(false)} disabled={busy !== null}>Back</Button>
@@ -57,7 +57,7 @@ export function LeaveApplicationDialog({ saveError, onStay, onSave, onDelete }: 
                 {busy === "save" ? "Saving…" : "Save and leave"}
               </Button>
               <button type="button" onClick={() => setConfirmDelete(true)} disabled={busy !== null}
-                      className="inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-red-700 py-2">
+                      className="inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold text-danger-strong py-2">
                 <Trash2 size={14} /> Delete application
               </button>
             </>

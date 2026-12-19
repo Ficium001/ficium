@@ -35,28 +35,28 @@ type RowDef = {
 };
 
 export const ASSET_ROWS: RowDef[] = [
-  { key: "cashSavings",      label: "Cash & savings",  icon: Wallet,    color: "#2A1FE6", itemisedIn: "accounts" },
-  { key: "fixedDeposits",    label: "Fixed deposits",  icon: Landmark,  color: "#059669", itemisedIn: "accounts" },
-  { key: "investmentsValue", label: "Investments",     icon: BarChart2, color: "#7c3aed", itemisedIn: "holdings" },
-  { key: "propertyValue",    label: "Property",        icon: Home,      color: "#d97706" },
-  { key: "vehicleValue",     label: "Vehicles",        icon: Car,       color: "#0ea5e9" },
-  { key: "businessAssets",   label: "Business assets", icon: Building2, color: "#475569" },
-  { key: "otherAssets",      label: "Other assets",    icon: Plus,      color: "#6b7280" },
+  { key: "cashSavings",      label: "Cash & savings",  icon: Wallet,    color: "var(--color-chart-1)", itemisedIn: "accounts" },
+  { key: "fixedDeposits",    label: "Fixed deposits",  icon: Landmark,  color: "var(--color-chart-6)", itemisedIn: "accounts" },
+  { key: "investmentsValue", label: "Investments",     icon: BarChart2, color: "var(--color-chart-4)", itemisedIn: "holdings" },
+  { key: "propertyValue",    label: "Property",        icon: Home,      color: "var(--color-chart-3)" },
+  { key: "vehicleValue",     label: "Vehicles",        icon: Car,       color: "var(--color-chart-9)" },
+  { key: "businessAssets",   label: "Business assets", icon: Building2, color: "var(--color-chart-10)" },
+  { key: "otherAssets",      label: "Other assets",    icon: Plus,      color: "var(--color-fg-muted)" },
 ];
 
 const DEBT_ROWS: RowDef[] = [
-  { key: "mortgageBalance",     label: "Mortgage",        icon: Home,       color: "#dc2626", source: "profile" },
-  { key: "personalLoanBalance", label: "Personal loans",  icon: Wallet,     color: "#dc2626", source: "profile" },
-  { key: "creditCardBalance",   label: "Credit cards",    icon: CreditCard, color: "#dc2626", source: "profile" },
-  { key: "vehicleLoanBalance",  label: "Vehicle loans",   icon: Car,        color: "#dc2626", source: "profile" },
-  { key: "otherLiabilities",    label: "Other debts",     icon: Plus,       color: "#dc2626", source: "profile" },
+  { key: "mortgageBalance",     label: "Mortgage",        icon: Home,       color: "var(--color-danger)", source: "profile" },
+  { key: "personalLoanBalance", label: "Personal loans",  icon: Wallet,     color: "var(--color-danger)", source: "profile" },
+  { key: "creditCardBalance",   label: "Credit cards",    icon: CreditCard, color: "var(--color-danger)", source: "profile" },
+  { key: "vehicleLoanBalance",  label: "Vehicle loans",   icon: Car,        color: "var(--color-danger)", source: "profile" },
+  { key: "otherLiabilities",    label: "Other debts",     icon: Plus,       color: "var(--color-danger)", source: "profile" },
 ];
 
 const CASHFLOW_ROWS: (Omit<RowDef, "icon">)[] = [
-  { key: "monthlyIncome",       label: "Income",        color: "#059669", source: "profile" },
-  { key: "monthlyExpenses",     label: "Expenses",      color: "#dc2626" },
-  { key: "monthlyLoanPayments", label: "Loan payments", color: "#d97706", source: "profile" },
-  { key: "monthlySavings",      label: "Savings",       color: "#2A1FE6" },
+  { key: "monthlyIncome",       label: "Income",        color: "var(--color-chart-6)", source: "profile" },
+  { key: "monthlyExpenses",     label: "Expenses",      color: "var(--color-danger)" },
+  { key: "monthlyLoanPayments", label: "Loan payments", color: "var(--color-chart-3)", source: "profile" },
+  { key: "monthlySavings",      label: "Savings",       color: "var(--color-chart-1)" },
 ];
 
 const SOURCE_LABEL: Record<Source, string> = {
@@ -137,17 +137,17 @@ export default function AssetsPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
         </button>
       </div>
 
-      {error && <div role="alert" className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-[13px] text-red-600">{error}</div>}
+      {error && <div role="alert" className="bg-danger-soft border border-danger-line rounded-xl px-4 py-3 text-[13px] text-danger-strong">{error}</div>}
 
-      <Panel title="What you own" icon={<TrendingUp size={16} className="text-emerald-600" />}
-        right={<span className="font-display text-[17px] font-bold text-emerald-700">{fmt(total(ASSET_ROWS))}</span>}>
+      <Panel title="What you own" icon={<TrendingUp size={16} className="text-success-strong" />}
+        right={<span className="font-display text-[17px] font-bold text-success-strong">{fmt(total(ASSET_ROWS))}</span>}>
         <div className="divide-y divide-ink/4">
           {ASSET_ROWS.map((r) => <Row key={r.key} def={r} {...rowProps(r)} />)}
         </div>
       </Panel>
 
-      <Panel title="What you owe" icon={<TrendingDown size={16} className="text-red-500" />}
-        right={<span className="font-display text-[17px] font-bold text-red-600">{fmt(total(DEBT_ROWS))}</span>}>
+      <Panel title="What you owe" icon={<TrendingDown size={16} className="text-danger-strong" />}
+        right={<span className="font-display text-[17px] font-bold text-danger-strong">{fmt(total(DEBT_ROWS))}</span>}>
         <div className="divide-y divide-ink/4">
           {DEBT_ROWS.map((r) => <Row key={r.key} def={r} {...rowProps(r)} />)}
         </div>

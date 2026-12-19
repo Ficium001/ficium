@@ -40,10 +40,10 @@ const fmt = {
 
 function outcomePill(outcome: string) {
   const map: Record<string, string> = {
-    success:  "bg-green-50 text-green-700 border-green-200",
-    rejected: "bg-red-50 text-red-500 border-red-200",
-    error:    "bg-red-50 text-red-500 border-red-200",
-    expired:  "bg-amber-50 text-amber-700 border-amber-200",
+    success:  "bg-success-soft text-success-strong border-success-line",
+    rejected: "bg-danger-soft text-danger-strong border-danger-line",
+    error:    "bg-danger-soft text-danger-strong border-danger-line",
+    expired:  "bg-warning-soft text-warning-strong border-warning-line",
   };
   return (
     <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${map[outcome] ?? "bg-ink/5 text-muted border-ink/10"}`}>
@@ -61,11 +61,11 @@ function categoryLabel(category: string) {
     "bid.submit":        "Bid",
   };
   const color: Record<string, string> = {
-    "kyc.status_change": "bg-purple-50 text-purple-700",
+    "kyc.status_change": "bg-primary-soft text-brand-deep",
     "request.submit":    "bg-ficium/8 text-ficium",
-    "request.cancel":    "bg-amber-50 text-amber-700",
-    "bid.accept":        "bg-green-50 text-green-700",
-    "bid.submit":        "bg-green-50 text-green-700",
+    "request.cancel":    "bg-warning-soft text-warning-strong",
+    "bid.accept":        "bg-success-soft text-success-strong",
+    "bid.submit":        "bg-success-soft text-success-strong",
   };
   return (
     <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${color[category] ?? "bg-ink/5 text-muted"}`}>

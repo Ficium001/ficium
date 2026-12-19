@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Sparkles, ChevronRight } from "lucide-react";
 import { streamClaude } from "@/shared/lib/claude";
 import type { Ticker } from "../types";
+import { alpha } from "@/shared/lib/colour";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // StoryCallout — appears when a ticker is selected.
@@ -50,7 +51,7 @@ export function StoryCallout({ ticker }: StoryCalloutProps) {
   return (
     <div
       className="p-4 rounded-2xl border animate-[fadeSlide_0.18s_ease]"
-      style={{ background: `${color}0D`, borderColor: `${color}33` }}
+      style={{ background: alpha(color, 5), borderColor: alpha(color, 20) }}
     >
       <div className="flex items-center gap-2 mb-1.5">
         <div
@@ -81,7 +82,7 @@ export function StoryCallout({ ticker }: StoryCalloutProps) {
       )}
 
       {hasAsked && (
-        <div className="mt-3 pt-3 border-t" style={{ borderColor: `${color}22` }}>
+        <div className="mt-3 pt-3 border-t" style={{ borderColor: alpha(color, 13) }}>
           <div className="flex items-center gap-1.5 mb-1.5">
             <Sparkles size={12} style={{ color }} />
             <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color }}>

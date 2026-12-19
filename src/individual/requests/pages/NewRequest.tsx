@@ -35,19 +35,19 @@ type Product = {
 
 const PRODUCTS: Product[] = [
   { type: "personal_loan",      label: "Personal Loan",   icon: HandCoins,  color: "text-ficium",      iconBg: "bg-ficium/10",    hint: "For personal expenses, travel, education or debt consolidation", minAmount: 50_000,     maxAmount: 2_000_000,  minTerm: 12, maxTerm: 84,  defaultTerm: 36,  defaultAmount: 300_000   },
-  { type: "sme_loan",           label: "SME Loan",        icon: Building2,  color: "text-violet-600",  iconBg: "bg-violet-50",    hint: "Working capital, equipment or growth funding for your business",  minAmount: 200_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 1_000_000 },
-  { type: "mortgage",           label: "Home Loan",       icon: Home,       color: "text-amber-600",   iconBg: "bg-amber-50",     hint: "Finance your property purchase or construction",                  minAmount: 500_000,    maxAmount: 20_000_000, minTerm: 60, maxTerm: 360, defaultTerm: 240, defaultAmount: 3_000_000 },
-  { type: "fixed_deposit",      label: "Place a Deposit", icon: PiggyBank,  color: "text-emerald-600", iconBg: "bg-emerald-50",   hint: "Lock in your savings and let providers compete for your deposit", minAmount: 50_000,     maxAmount: 10_000_000, minTerm: 3,  maxTerm: 60,  defaultTerm: 12,  defaultAmount: 500_000   },
-  { type: "investment_account", label: "Grow My Savings", icon: LineChart,  color: "text-sky-600",     iconBg: "bg-sky-50",       hint: "Providers pitch their best savings and investment products",        minAmount: 100_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 60,  defaultTerm: 24,  defaultAmount: 500_000   },
-  { type: "business_loan",      label: "Business Loan",   icon: Briefcase,  color: "text-indigo-600",  iconBg: "bg-indigo-50",    hint: "Corporate credit, expansion or acquisition financing",             minAmount: 500_000,    maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 2_000_000 },
-  { type: "credit_card",        label: "Credit Card",     icon: CreditCard, color: "text-pink-600",    iconBg: "bg-pink-50",      hint: "Compare card offers — cashback, rewards, travel benefits",         minAmount: 10_000,     maxAmount: 500_000,    minTerm: 12, maxTerm: 36,  defaultTerm: 12,  defaultAmount: 50_000    },
-  { type: "leasing",            label: "Vehicle Loan",    icon: Car,        color: "text-orange-600",  iconBg: "bg-orange-50",    hint: "Car or commercial vehicle — providers compete on rates",           minAmount: 100_000,    maxAmount: 5_000_000,  minTerm: 12, maxTerm: 60,  defaultTerm: 36,  defaultAmount: 500_000   },
-  { type: "overdraft",          label: "Overdraft",       icon: Banknote,   color: "text-red-600",     iconBg: "bg-red-50",       hint: "Flexible revolving credit for short-term needs",                  minAmount: 20_000,     maxAmount: 2_000_000,  minTerm: 6,  maxTerm: 24,  defaultTerm: 12,  defaultAmount: 100_000   },
-  { type: "equities",           label: "Listed Shares",   icon: TrendingUp, color: "text-teal-600",    iconBg: "bg-teal-50",      hint: "Invest in SEM-listed companies — institutions compete on fees and access", minAmount: 25_000,  maxAmount: 10_000_000, minTerm: 6,  maxTerm: 120, defaultTerm: 12,  defaultAmount: 100_000   },
-  { type: "unit_trust",         label: "Unit Trusts",     icon: Layers,     color: "text-cyan-600",    iconBg: "bg-cyan-50",      hint: "FSC-regulated collective investment schemes — diversified portfolios",      minAmount: 10_000,  maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 100_000   },
-  { type: "savings_plan",       label: "Monthly Plan",    icon: CalendarDays, color: "text-emerald-700", iconBg: "bg-emerald-50", hint: "Systematic monthly investment — set a target and let providers compete",   minAmount: 2_000,   maxAmount: 200_000,    minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 5_000     },
-  { type: "government_bonds",   label: "Gov Bonds",       icon: Landmark,   color: "text-lime-700",    iconBg: "bg-lime-50",      hint: "Treasury bills and government securities — capital-protected returns",      minAmount: 50_000,  maxAmount: 20_000_000, minTerm: 3,  maxTerm: 120, defaultTerm: 24,  defaultAmount: 250_000   },
-  { type: "offshore_investment",label: "Offshore",        icon: Globe,      color: "text-sky-600",     iconBg: "bg-sky-50",       hint: "International exposure through Mauritius's global financial centre",        minAmount: 50_000,  maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 500_000   },
+  { type: "sme_loan",           label: "SME Loan",        icon: Building2,  color: "text-brand-cta-2",  iconBg: "bg-primary-soft",    hint: "Working capital, equipment or growth funding for your business",  minAmount: 200_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 1_000_000 },
+  { type: "mortgage",           label: "Home Loan",       icon: Home,       color: "text-warning-strong",   iconBg: "bg-warning-soft",     hint: "Finance your property purchase or construction",                  minAmount: 500_000,    maxAmount: 20_000_000, minTerm: 60, maxTerm: 360, defaultTerm: 240, defaultAmount: 3_000_000 },
+  { type: "fixed_deposit",      label: "Place a Deposit", icon: PiggyBank,  color: "text-success-strong", iconBg: "bg-success-soft",   hint: "Lock in your savings and let providers compete for your deposit", minAmount: 50_000,     maxAmount: 10_000_000, minTerm: 3,  maxTerm: 60,  defaultTerm: 12,  defaultAmount: 500_000   },
+  { type: "investment_account", label: "Grow My Savings", icon: LineChart,  color: "text-info-strong",     iconBg: "bg-info-soft",       hint: "Providers pitch their best savings and investment products",        minAmount: 100_000,    maxAmount: 10_000_000, minTerm: 12, maxTerm: 60,  defaultTerm: 24,  defaultAmount: 500_000   },
+  { type: "business_loan",      label: "Business Loan",   icon: Briefcase,  color: "text-primary",  iconBg: "bg-primary-soft",    hint: "Corporate credit, expansion or acquisition financing",             minAmount: 500_000,    maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 60,  defaultAmount: 2_000_000 },
+  { type: "credit_card",        label: "Credit Card",     icon: CreditCard, color: "text-highlight",    iconBg: "bg-highlight-soft",      hint: "Compare card offers — cashback, rewards, travel benefits",         minAmount: 10_000,     maxAmount: 500_000,    minTerm: 12, maxTerm: 36,  defaultTerm: 12,  defaultAmount: 50_000    },
+  { type: "leasing",            label: "Vehicle Loan",    icon: Car,        color: "text-warning-strong",  iconBg: "bg-warning-soft",    hint: "Car or commercial vehicle — providers compete on rates",           minAmount: 100_000,    maxAmount: 5_000_000,  minTerm: 12, maxTerm: 60,  defaultTerm: 36,  defaultAmount: 500_000   },
+  { type: "overdraft",          label: "Overdraft",       icon: Banknote,   color: "text-danger-strong",     iconBg: "bg-danger-soft",       hint: "Flexible revolving credit for short-term needs",                  minAmount: 20_000,     maxAmount: 2_000_000,  minTerm: 6,  maxTerm: 24,  defaultTerm: 12,  defaultAmount: 100_000   },
+  { type: "equities",           label: "Listed Shares",   icon: TrendingUp, color: "text-success-strong",    iconBg: "bg-success-soft",      hint: "Invest in SEM-listed companies — institutions compete on fees and access", minAmount: 25_000,  maxAmount: 10_000_000, minTerm: 6,  maxTerm: 120, defaultTerm: 12,  defaultAmount: 100_000   },
+  { type: "unit_trust",         label: "Unit Trusts",     icon: Layers,     color: "text-info-strong",    iconBg: "bg-info-soft",      hint: "FSC-regulated collective investment schemes — diversified portfolios",      minAmount: 10_000,  maxAmount: 10_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 100_000   },
+  { type: "savings_plan",       label: "Monthly Plan",    icon: CalendarDays, color: "text-success-strong", iconBg: "bg-success-soft", hint: "Systematic monthly investment — set a target and let providers compete",   minAmount: 2_000,   maxAmount: 200_000,    minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 5_000     },
+  { type: "government_bonds",   label: "Gov Bonds",       icon: Landmark,   color: "text-success-strong",    iconBg: "bg-success-soft",      hint: "Treasury bills and government securities — capital-protected returns",      minAmount: 50_000,  maxAmount: 20_000_000, minTerm: 3,  maxTerm: 120, defaultTerm: 24,  defaultAmount: 250_000   },
+  { type: "offshore_investment",label: "Offshore",        icon: Globe,      color: "text-info-strong",     iconBg: "bg-info-soft",       hint: "International exposure through Mauritius's global financial centre",        minAmount: 50_000,  maxAmount: 50_000_000, minTerm: 12, maxTerm: 120, defaultTerm: 36,  defaultAmount: 500_000   },
 ];
 
 const URL_TYPE_MAP: Record<string, ProductType> = {
@@ -440,7 +440,7 @@ function QuestionScreen({
                 onAnswer("__amount", String(s.financing));
                 onAnswer("deposit_amount", String(s.contribution));
               }} />
-            {split && splitError && <p role="alert" className="text-[12px] text-red-700 mt-3">{splitError}</p>}
+            {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
           </>
         )}
 
@@ -805,8 +805,8 @@ export default function NewRequest() {
   if (submitted) return (
     <div className="min-h-screen bg-paper flex items-center justify-center px-5">
       <div className="text-center">
-        <div className="w-20 h-20 rounded-full bg-emerald-100 grid place-items-center mx-auto mb-6">
-          <CheckCircle2 size={40} className="text-emerald-500" />
+        <div className="w-20 h-20 rounded-full bg-success-tint grid place-items-center mx-auto mb-6">
+          <CheckCircle2 size={40} className="text-success-strong" />
         </div>
         <h2 className="font-display text-3xl font-bold text-ink mb-2">Request posted!</h2>
         <p className="text-muted text-[15px]">Providers are reviewing your request. You'll be notified when offers arrive.</p>
@@ -1184,7 +1184,7 @@ export default function NewRequest() {
             )}
 
             {allocationMode === "client_specified" && !allocationValid && (
-              <p className="text-[12px] text-amber-600 mb-4">
+              <p className="text-[12px] text-warning-strong mb-4">
                 {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtMUR(lineAmountSum)} — needs to match the total ({fmtMUR(quizAmount)}).
               </p>
             )}
@@ -1205,7 +1205,7 @@ export default function NewRequest() {
             <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
 
             {error && (
-              <div className="flex items-center gap-2 text-red-600 text-[13px] mb-4">
+              <div className="flex items-center gap-2 text-danger-strong text-[13px] mb-4">
                 <AlertCircle size={15} /> {error}
               </div>
             )}
@@ -1338,9 +1338,9 @@ export default function NewRequest() {
               </div>
 
               {error && (
-                <div className="mx-6 mb-5 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-                  <AlertCircle size={14} className="text-red-500 shrink-0" />
-                  <p className="text-[13px] text-red-600">{error}</p>
+                <div className="mx-6 mb-5 flex items-center gap-2 bg-danger-soft border border-danger-line rounded-xl px-4 py-3">
+                  <AlertCircle size={14} className="text-danger-strong shrink-0" />
+                  <p className="text-[13px] text-danger-strong">{error}</p>
                 </div>
               )}
 

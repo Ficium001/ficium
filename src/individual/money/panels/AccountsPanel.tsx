@@ -46,7 +46,7 @@ export default function AccountsPanel() {
         <div className="flex items-baseline justify-between px-1">
           <h2 className="font-bold text-[15px] text-ink">Investments</h2>
           {perf && (
-            <span className={["text-[13px] font-bold", perf.pl >= 0 ? "text-emerald-600" : "text-red-600"].join(" ")}>
+            <span className={["text-[13px] font-bold", perf.pl >= 0 ? "text-success-strong" : "text-danger-strong"].join(" ")}>
               {perf.pl >= 0 ? "+" : ""}{formatAmount(Math.round(perf.pl), ccy)} ({perf.pct >= 0 ? "+" : ""}{perf.pct.toFixed(1)}%)
             </span>
           )}

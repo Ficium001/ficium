@@ -23,7 +23,7 @@ export function ChangeBadge({ change, direction, size = "sm" }: ChangeBadgeProps
 
   const up      = direction === "up";
   const Icon    = up ? TrendingUp : TrendingDown;
-  const color   = up ? "text-green-600" : "text-red-500";
+  const color   = up ? "text-success-strong" : "text-danger-strong";
   const iconSz  = size === "md" ? 12 : 10;
   const textSz  = size === "md" ? "text-[12px]" : "text-[10px]";
 

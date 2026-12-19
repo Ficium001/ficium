@@ -63,7 +63,7 @@ export function Field({
         <p className="mt-1.5 text-xs text-muted">{hint}</p>
       )}
       {error && (
-        <p className="mt-1.5 text-xs text-red-600">{error}</p>
+        <p className="mt-1.5 text-xs text-danger-strong">{error}</p>
       )}
     </div>
   );

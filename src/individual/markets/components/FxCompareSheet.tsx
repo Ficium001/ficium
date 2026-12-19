@@ -74,9 +74,9 @@ export function FxCompareSheet({ rates, open, onClose }: Props) {
         <div className="px-5 py-4">
           {/* Indicative disclaimer */}
           {anyIndicative && (
-            <div className="flex items-start gap-2 mb-4 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-100">
-              <Info size={13} className="text-amber-700 shrink-0 mt-0.5" />
-              <p className="text-[11px] text-amber-800 leading-relaxed">
+            <div className="flex items-start gap-2 mb-4 px-3 py-2.5 rounded-xl bg-warning-soft border border-warning-tint">
+              <Info size={13} className="text-warning-strong shrink-0 mt-0.5" />
+              <p className="text-[11px] text-warning-strong leading-relaxed">
                 Rates shown are <span className="font-semibold">indicative</span> — estimated
                 from the live market rate plus each bank's typical spread, not each bank's
                 own live counter quote. Confirm the exact rate with the bank before transacting.

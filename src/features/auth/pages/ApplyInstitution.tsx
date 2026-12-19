@@ -53,7 +53,7 @@ const COUNTRIES = [
 
 const inputCls = (err?: boolean) => [
   "w-full rounded-xl border px-4 py-3.5 text-[16px] outline-hidden transition-all bg-white text-ink placeholder:text-ink/30",
-  err ? "border-red-400 focus:ring-2 focus:ring-red-200" : "border-ink/12 focus:border-ficium focus:ring-2 focus:ring-ficium/20",
+  err ? "border-danger-bright focus:ring-2 focus:ring-danger-line" : "border-ink/12 focus:border-ficium focus:ring-2 focus:ring-ficium/20",
 ].join(" ");
 
 export default function ApplyInstitution() {
@@ -163,7 +163,7 @@ export default function ApplyInstitution() {
           <input id="companyFax" tabIndex={-1} autoComplete="off" {...form.register("companyFax")} />
         </div>
         {submitError && (
-          <div className="px-4 py-3.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-[14px]" role="alert">{submitError}</div>
+          <div className="px-4 py-3.5 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[14px]" role="alert">{submitError}</div>
         )}
         <Button type="submit" size="lg" fullWidth loading={form.formState.isSubmitting} rightIcon={<ArrowRight size={18} />}>
           Send application

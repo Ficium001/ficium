@@ -18,6 +18,7 @@
     "start:api": "node --enable-source-maps dist-server/index.js",
     "build:native": "tsc -b && vite build --mode native && cap sync",
     "check:native": "node scripts/check-native-config.mjs",
+    "check:colours": "node scripts/check-colours.mjs",
     "android": "npm run build:native && cap open android",
     "ios": "npm run build:native && cap open ios"
   },

@@ -19,13 +19,13 @@ const TYPES = [
   {
     id: "business",
     icon: Building2,
-    iconBg: "bg-amber-50 text-amber-600",
+    iconBg: "bg-warning-soft text-warning-strong",
     title: "Business",
     subtitle: "SME & corporate",
     description: "Your company needs financing, working capital or banking products.",
     features: ["SME loans", "Business accounts", "Equipment leasing", "Trade finance"],
     href: "/register/business",
-    accent: "border-amber-200",
+    accent: "border-warning-line",
     badge: "Coming soon",
     // SME borrowers are the next phase: no business dashboard exists yet, so no business accounts.
     available: false,
@@ -33,13 +33,13 @@ const TYPES = [
   {
     id: "institution",
     icon: Landmark,
-    iconBg: "bg-blue-50 text-blue-600",
+    iconBg: "bg-info-soft text-info-strong",
     title: "Financial Institution",
     subtitle: "Banks, fintechs, micro-credit",
     description: "Licensed lenders join by agreement. Apply and our team will be in touch.",
     features: ["Place competitive bids", "Access qualified leads", "Manage your pipeline", "Analytics dashboard"],
     href: "/register/institution",
-    accent: "border-blue-200 hover:border-blue-500",
+    accent: "border-info-line hover:border-info-bright",
     badge: "By agreement",
     available: true,
   },
@@ -85,7 +85,7 @@ export default function RegisterTypeSelect() {
                   <div className="flex items-center gap-2 mb-0.5">
                     <div className="font-display text-lg font-bold">{t.title}</div>
                     {t.badge && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-pill bg-blue-50 text-blue-600 border border-blue-200">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-pill bg-info-soft text-info-strong border border-info-line">
                         {t.badge}
                       </span>
                     )}

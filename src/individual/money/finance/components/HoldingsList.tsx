@@ -65,7 +65,7 @@ export default function HoldingsList({ reportingCurrency }: { reportingCurrency:
                   {hasPrice ? formatAmount(h.marketValueReporting, reportingCurrency) : <span className="text-muted font-normal">Unpriced</span>}
                 </div>
                 {pl != null && plPct != null && (
-                  <div className={["text-[11px] font-semibold flex items-center gap-0.5 justify-end", pl >= 0 ? "text-emerald-600" : "text-red-600"].join(" ")}>
+                  <div className={["text-[11px] font-semibold flex items-center gap-0.5 justify-end", pl >= 0 ? "text-success-strong" : "text-danger-strong"].join(" ")}>
                     {pl >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                     {pl >= 0 ? "+" : ""}{formatAmount(pl, reportingCurrency)} ({plPct >= 0 ? "+" : ""}{plPct}%)
                   </div>
@@ -76,7 +76,7 @@ export default function HoldingsList({ reportingCurrency }: { reportingCurrency:
                   <Pencil size={14} />
                 </button>
                 <button onClick={() => handleDelete(h)} disabled={deleting && deletingId === h.id}
-                  className="w-8 h-8 grid place-items-center rounded-full hover:bg-red-50 text-muted hover:text-red-600">
+                  className="w-8 h-8 grid place-items-center rounded-full hover:bg-danger-soft text-muted hover:text-danger-strong">
                   {deleting && deletingId === h.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                 </button>
               </div>

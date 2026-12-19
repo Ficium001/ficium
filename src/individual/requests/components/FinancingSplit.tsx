@@ -45,7 +45,7 @@ export function FinancingSplit({ costLabel, split, limits, onChange }: {
           {/* The balance, at a glance */}
           <div aria-hidden className="h-3 rounded-full overflow-hidden flex bg-ink/5">
             <div className="bg-ficium transition-all duration-300" style={{ width: `${pct}%` }} />
-            <div className="bg-emerald-400 transition-all duration-300" style={{ width: `${100 - pct}%` }} />
+            <div className="bg-success-bright transition-all duration-300" style={{ width: `${100 - pct}%` }} />
           </div>
 
           <div>
@@ -60,7 +60,7 @@ export function FinancingSplit({ costLabel, split, limits, onChange }: {
           </div>
 
           <div>
-            <MoneyField id="fs-own" label="Your own contribution" dot="bg-emerald-400"
+            <MoneyField id="fs-own" label="Your own contribution" dot="bg-success-bright"
               value={split.contribution} suffix={split.contribution === 0 ? "Nothing out of pocket" : undefined}
               onValue={(v) => set(withContribution(v, split, limits), true)} />
             <div className="flex gap-2 mt-2" role="group" aria-label="Quick contribution">
@@ -71,7 +71,7 @@ export function FinancingSplit({ costLabel, split, limits, onChange }: {
                   <button key={share} type="button"
                     onClick={() => set(withContribution(amount, split, limits), true)}
                     className={["flex-1 py-2 rounded-xl border text-[12px] font-semibold transition-colors",
-                      active ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-ink/10 bg-white text-muted hover:border-ink/25",
+                      active ? "border-success-bright bg-success-soft text-success-strong" : "border-ink/10 bg-white text-muted hover:border-ink/25",
                     ].join(" ")}>
                     {share === 0 ? "None" : `${share}%`}
                   </button>
@@ -86,7 +86,7 @@ export function FinancingSplit({ costLabel, split, limits, onChange }: {
           </p>
 
           {capped && (
-            <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5">
+            <p className="text-[12px] text-warning-strong bg-warning-soft border border-warning-line rounded-xl px-4 py-2.5">
               The most providers finance here is MUR {fmt(limits.maxFinancing)}, so you'd put in at least MUR {fmt(split.cost - limits.maxFinancing)}.
             </p>
           )}
