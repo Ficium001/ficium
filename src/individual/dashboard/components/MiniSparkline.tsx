@@ -24,15 +24,18 @@ export function MiniSparkline({ points, color }: { points: number[]; color: stri
 
   const fill = `${line} L ${coords[coords.length - 1][0]} ${h} L ${coords[0][0]} ${h} Z`;
   const dot  = coords[coords.length - 1];
-  const gid  = `ms-${color.replace("#", "")}`;
-  const glowId = `ms-glow-${color.replace("#", "")}`;
+  // Ids must be valid in url(#…): strip everything but letters and digits
+  // (colour may be a token like "var(--color-primary)").
+  const key  = color.replace(/[^a-zA-Z0-9]/g, "");
+  const gid  = `ms-${key}`;
+  const glowId = `ms-glow-${key}`;
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full" preserveAspectRatio="none">
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stopColor={color} stopOpacity="0.4" />
-          <stop offset="100%" stopColor={color} stopOpacity="0"   />
+          <stop offset="0%"   stopOpacity="0.4" style={{ stopColor: color }} />
+          <stop offset="100%" stopOpacity="0" style={{ stopColor: color }} />
         </linearGradient>
         <filter id={glowId} x="-30%" y="-60%" width="160%" height="220%">
           <feGaussianBlur stdDeviation="2.2" result="blur" />
@@ -43,9 +46,9 @@ export function MiniSparkline({ points, color }: { points: number[]; color: stri
         </filter>
       </defs>
       <path d={fill} fill={`url(#${gid})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="2.25"
-            strokeLinecap="round" strokeLinejoin="round" filter={`url(#${glowId})`} />
-      <circle cx={dot[0]} cy={dot[1]} r="3" fill={color} filter={`url(#${glowId})`} />
+      <path d={line} fill="none" strokeWidth="2.25"
+            strokeLinecap="round" strokeLinejoin="round" filter={`url(#${glowId})`} style={{ stroke: color }} />
+      <circle cx={dot[0]} cy={dot[1]} r="3" filter={`url(#${glowId})`} style={{ fill: color }} />
     </svg>
   );
 }

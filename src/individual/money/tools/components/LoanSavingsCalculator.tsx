@@ -82,7 +82,7 @@ function SimSlider({
         />
         {/* Thumb */}
         <div
-          className="absolute w-[18px] h-[18px] bg-white border-2 border-ficium rounded-full shadow-[0_2px_8px_rgba(42,31,230,0.30)] pointer-events-none -translate-x-1/2 transition-[left] duration-40"
+          className="absolute w-[18px] h-[18px] bg-white border-2 border-ficium rounded-full shadow-[0_2px_8px_color-mix(in_srgb,var(--color-primary)_30%,transparent)] pointer-events-none -translate-x-1/2 transition-[left] duration-40"
           style={{ left: `${pct}%` }}
         />
       </div>

@@ -3,7 +3,7 @@
  * @description Fia's opening band — identity (dark mark + role + live),
  *   the personalised greeting with a gradient accent line, and the "watching"
  *   chips that signal proactive monitoring. Built on the app's ink-hero
- *   treatment (radial #181842 → #0B0B1E) with drifting logo blades.
+ *   treatment (radial var(--color-night-2) → var(--color-fg)) with drifting logo blades.
  * @owner Ficium Engineering
  */
 
@@ -27,10 +27,10 @@ function Blades() {
         className="absolute w-[380px] -top-16 right-[6%] opacity-50 blur-[2px] motion-safe:animate-drift [animation-delay:-2s] pointer-events-none">
         <defs>
           <linearGradient id={blue} x1="85" y1="79" x2="266" y2="20" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#3536DC" /><stop offset="0.5" stopColor="#356EF4" /><stop offset="1" stopColor="#4C90F6" />
+            <stop offset="0" style={{ stopColor: "var(--color-brand-1)" }} /><stop offset="0.5" style={{ stopColor: "var(--color-brand-2)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-4)" }} />
           </linearGradient>
           <linearGradient id={purple} x1="85" y1="141" x2="238" y2="91" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#3A148F" /><stop offset="1" stopColor="#8231EC" />
+            <stop offset="0" style={{ stopColor: "var(--color-brand-deep)" }} /><stop offset="1" style={{ stopColor: "var(--color-brand-3)" }} />
           </linearGradient>
         </defs>
         <path d={topBlade} fill={`url(#${blue})`} />
@@ -59,8 +59,8 @@ export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset
             <div className="flex items-center gap-2.5">
               <span className="font-display font-bold tracking-display text-[21px] leading-none">{ASSISTANT.name}</span>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.06em]
-                               bg-good/15 text-[#6ff0bd] border border-good/40 rounded-pill px-2 py-0.5">
-                <span className="w-[7px] h-[7px] rounded-full bg-[#34e6a0] motion-safe:animate-pulse-ring-green" aria-hidden />
+                               bg-good/15 text-[var(--color-success-on-night)] border border-good/40 rounded-pill px-2 py-0.5">
+                <span className="w-[7px] h-[7px] rounded-full bg-[var(--color-success-glow)] motion-safe:animate-pulse-ring-green" aria-hidden />
                 On duty
               </span>
             </div>
@@ -79,7 +79,7 @@ export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset
 
       {/* Greeting */}
       <div className="relative z-2 mt-7">
-        <div className="text-[12.5px] font-semibold tracking-[.06em] text-[#B9B9D9] mb-3">
+        <div className="text-[12.5px] font-semibold tracking-[.06em] text-[var(--color-on-night)] mb-3">
           {greetingFor()}, {firstName}
         </div>
         <h1 className="font-display font-bold tracking-display leading-[1.06] text-[30px] sm:text-[40px] lg:text-[46px]">
@@ -87,7 +87,7 @@ export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset
           <GradText>Three moves stand out.</GradText>
         </h1>
       </div>
-      <p className="relative z-2 text-[#A6A6C8] mt-3.5 text-[15.5px] max-w-[52ch] leading-relaxed">
+      <p className="relative z-2 text-[var(--color-on-night-muted)] mt-3.5 text-[15.5px] max-w-[52ch] leading-relaxed">
         Accounts, debt, cards, deposits, FX, investments, cover — I reviewed your full position against every
         provider on Ficium tonight. Here's what's worth your attention, ranked by what it's worth to you.
       </p>

@@ -18,7 +18,7 @@ import { FiciumLogo } from "@/shared/ui/FiciumLogo";
 // compete → accept. Everything degrades to static under reduced motion.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const GRADIENT = "linear-gradient(135deg, #3536DC 0%, #356EF4 50%, #8231EC 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--color-brand-1) 0%, var(--color-brand-2) 50%, var(--color-brand-3) 100%)";
 
 // ── FLogo ─────────────────────────────────────────────────────────────────────
 
@@ -171,7 +171,7 @@ export function Hero({ scene, sceneIndex, activeOffer, scrollY, reducedMotion }:
               <svg className="absolute left-0 -bottom-2 w-full" viewBox="0 0 400 14" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="ul" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#3536DC" /><stop offset="50%" stopColor="#356EF4" /><stop offset="100%" stopColor="#8231EC" />
+                    <stop offset="0%" style={{ stopColor: "var(--color-brand-1)" }} /><stop offset="50%" style={{ stopColor: "var(--color-brand-2)" }} /><stop offset="100%" style={{ stopColor: "var(--color-brand-3)" }} />
                   </linearGradient>
                 </defs>
                 <path d="M2 8 Q 100 2, 200 7 T 398 6" stroke="url(#ul)" strokeWidth="6" fill="none" strokeLinecap="round" />
@@ -193,7 +193,7 @@ export function Hero({ scene, sceneIndex, activeOffer, scrollY, reducedMotion }:
           <div className="flex gap-2 mt-8 sm:mt-10 items-center">
             {SCENES.map((s, i) => (
               <div key={s.label} className="h-2 rounded-pill transition-[width,background] duration-400"
-                style={{ width: i === sceneIndex ? 28 : 8, background: i === sceneIndex ? "#2A1FE6" : "rgba(11,11,30,0.15)" }} />
+                style={{ width: i === sceneIndex ? 28 : 8, background: i === sceneIndex ? "var(--color-primary)" : "color-mix(in srgb, var(--color-fg) 15%, transparent)" }} />
             ))}
             <div className="ml-3 text-xs sm:text-[13px] text-muted">{scene.label}</div>
           </div>
@@ -353,7 +353,7 @@ function StoryCard({ beat, local }: { beat: number; local: number }) {
             <div key={i}
               className="rounded-2xl px-4 py-3.5 transition-all duration-500"
               style={{
-                background: isWinner ? "#FFFFFF" : "rgba(255,255,255,0.08)",
+                background: isWinner ? "var(--color-white)" : "rgba(255,255,255,0.08)",
                 border: isWinner ? "none" : "1px solid rgba(255,255,255,0.10)",
                 opacity: visible ? (dimmed ? 0.4 : 1) : 0,
                 transform: visible ? `scale(${isWinner ? 1.03 : 1})` : "translateY(10px) scale(0.98)",
@@ -425,7 +425,7 @@ function ProductCard({ icon, tone, tag, title, desc, metric, metricValue }: {
     gradient: { className: "text-white", style: { background: GRADIENT }, chip: "bg-white/20", border: "border-white/20", iconBg: "bg-white/18" },
     ink:      { className: "bg-ink text-paper", style: {}, chip: "bg-white/15", border: "border-white/15", iconBg: "bg-white/10" },
     light:    { className: "bg-white text-ink border border-line", style: {}, chip: "bg-ficium/10 text-ficium", border: "border-line", iconBg: "bg-ficium/10 text-ficium" },
-    tint:     { className: "text-ink", style: { background: "#F1F0FF" }, chip: "bg-ficium/10 text-ficium", border: "border-ink/10", iconBg: "bg-ficium/10 text-ficium" },
+    tint:     { className: "text-ink", style: { background: "var(--color-primary-soft)" }, chip: "bg-ficium/10 text-ficium", border: "border-ink/10", iconBg: "bg-ficium/10 text-ficium" },
   }[tone];
   return (
     <div className={[styles.className, "p-7 sm:p-9 rounded-hero min-h-[300px] sm:min-h-[320px] flex flex-col justify-between relative overflow-hidden transition-all duration-400 hover:-translate-y-1.5 hover:shadow-lift"].join(" ")} style={styles.style}>

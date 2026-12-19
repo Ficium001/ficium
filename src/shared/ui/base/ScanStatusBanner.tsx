@@ -58,11 +58,11 @@ export function ScanStatusBanner({ state, message, scanningLabel = "Scanning you
       "flex items-start gap-2.5 px-3.5 py-3 rounded-xl text-[13px] scroll-mt-20",
       state === "scanning" && "bg-ficium/4 border border-ficium/15 text-ink/80",
       state === "done"     && "bg-mint/15 border border-mint text-ink/80",
-      state === "error"    && "bg-amber-50 border border-amber-200 text-amber-900",
+      state === "error"    && "bg-warning-soft border border-warning-line text-warning-strong",
     ].filter(Boolean).join(" ")}>
       {state === "scanning" && <Loader2 size={16} className="shrink-0 mt-0.5 animate-spin text-ficium" />}
       {state === "done"     && <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-ink" />}
-      {state === "error"    && <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-600" />}
+      {state === "error"    && <AlertCircle size={16} className="shrink-0 mt-0.5 text-warning-strong" />}
       <p>{state === "scanning" ? scanningLabel : message}</p>
     </div>
   );

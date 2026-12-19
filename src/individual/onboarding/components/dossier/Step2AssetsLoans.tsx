@@ -110,9 +110,9 @@ export function Step2AssetsLoans({
           <div className="flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
             {h.totalRepayment > 0 && h.totalIncome > 0 && (
               <div className={`px-4 py-3 rounded-xl text-[13px] font-medium border ${
-                h.dti < 30 ? "bg-green-50 border-green-200 text-green-700"
-                : h.dti < 45 ? "bg-amber-50 border-amber-200 text-amber-700"
-                : "bg-red-50 border-red-200 text-red-700"
+                h.dti < 30 ? "bg-success-soft border-success-line text-success-strong"
+                : h.dti < 45 ? "bg-warning-soft border-warning-line text-warning-strong"
+                : "bg-danger-soft border-danger-line text-danger-strong"
               }`}>
                 Debt-to-income: <strong>{h.dti.toFixed(0)}%</strong> —{" "}
                 {h.dti < 30 ? "Great. Banks will be comfortable with this."
@@ -125,7 +125,7 @@ export function Step2AssetsLoans({
               <div key={field.id} className="p-4 rounded-2xl bg-white border border-ink/[0.07]">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-bold">Loan #{i + 1}</span>
-                  <button type="button" onClick={() => removeLoan(i)} className="text-muted hover:text-red-500 transition-colors">
+                  <button type="button" onClick={() => removeLoan(i)} className="text-muted hover:text-danger-strong transition-colors">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -159,7 +159,7 @@ export function Step2AssetsLoans({
               className="flex items-center justify-center gap-2 w-full py-3 border-2 border-dashed border-ink/15 rounded-2xl text-sm font-semibold text-muted hover:border-ficium hover:text-ficium transition-colors">
               <Plus size={16} /> Add another loan
             </button>
-            {errors.loans?.message && <p className="text-xs text-red-600">{errors.loans.message as string}</p>}
+            {errors.loans?.message && <p className="text-xs text-danger-strong">{errors.loans.message as string}</p>}
           </div>
         )}
       </div>

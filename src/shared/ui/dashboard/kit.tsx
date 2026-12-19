@@ -85,7 +85,7 @@ export function HoverCard({
       className={[
         'group relative overflow-hidden bg-white border border-line rounded-card shadow-card p-6',
         'transition-all duration-300 ease-swift',
-        'hover:-translate-y-1 hover:shadow-lift hover:border-[#DCDCEE]',
+        'hover:-translate-y-1 hover:shadow-lift hover:border-[var(--color-line-strong)]',
         className,
       ].join(' ')}
     >
@@ -101,11 +101,11 @@ export function HoverCard({
 
 // ─── FeedItem ─────────────────────────────────────────────────
 const FEED_DOT: Record<string, string> = {
-  good:   '#0FA47A',
-  blue:   '#1E6CF5',
-  violet: '#7C3AED',
-  warn:   '#E8930C',
-  bad:    '#E5484D',
+  good:   'var(--color-success)',
+  blue:   'var(--color-brand-cta-1)',
+  violet: 'var(--color-brand-cta-2)',
+  warn:   'var(--color-warning)',
+  bad:    'var(--color-danger)',
 }
 
 export function Feed({ children }: { children: ReactNode }) {
@@ -122,7 +122,7 @@ export function FeedItem({
   last?:  boolean
 }) {
   return (
-    <div className='flex items-start gap-3.5 px-1 py-3 rounded-xl transition-colors hover:bg-[#F7F7FB]'>
+    <div className='flex items-start gap-3.5 px-1 py-3 rounded-xl transition-colors hover:bg-[var(--color-surface)]'>
       <div className='flex flex-col items-center shrink-0 pt-[5px] self-stretch'>
         <span
           className='w-[9px] h-[9px] rounded-full shrink-0'
@@ -157,7 +157,7 @@ export function DarkCallout({
     >
       <div>
         <h3 className='font-display font-bold tracking-display text-[20px]'>{title}</h3>
-        <p className='text-[#A6A6C8] text-[14px] mt-2.5 leading-relaxed'>{body}</p>
+        <p className='text-[var(--color-on-night-muted)] text-[14px] mt-2.5 leading-relaxed'>{body}</p>
       </div>
       <div className='mt-6'>{action}</div>
     </div>

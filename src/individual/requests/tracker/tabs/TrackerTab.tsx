@@ -84,12 +84,12 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
 
       {/* Completion banner */}
       {isComplete && (
-        <div className="flex items-center gap-3 bg-green-50 border border-green-200
+        <div className="flex items-center gap-3 bg-success-soft border border-success-line
                         rounded-2xl px-4 py-3">
-          <CheckCircle2 size={20} className="text-green-600 shrink-0" />
+          <CheckCircle2 size={20} className="text-success-strong shrink-0" />
           <div>
-            <div className="text-[13px] font-semibold text-green-800">Loan disbursed</div>
-            <div className="text-[12px] text-green-700 mt-0.5">
+            <div className="text-[13px] font-semibold text-success-strong">Loan disbursed</div>
+            <div className="text-[12px] text-success-strong mt-0.5">
               Your funds have been released. Congratulations!
             </div>
           </div>

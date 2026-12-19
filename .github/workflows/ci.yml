@@ -82,6 +82,9 @@ jobs:
       - name: Database migrations record themselves and do not break installed apps
         run: node scripts/check-migrations.mjs
 
+      - name: Screens use design tokens, not hard-coded colours
+        run: node scripts/check-colours.mjs
+
       - name: Typecheck
         run: npx tsc --noEmit -p tsconfig.app.json
 

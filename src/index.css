@@ -4,31 +4,130 @@ layer(base);
 @import 'tailwindcss';
 
 @theme {
-  --color-ficium: #2a1fe6;
-  --color-ficium-deep: #1a14a8;
-  --color-ficium-bright: #3d32ff;
+  /* ═════════════════════════════════════════════════════════════════════
+     DESIGN TOKENS: the only place colours and fonts are defined.
+     Screens use these names (bg-primary, text-fg-muted, bg-danger-soft…),
+     never a hex value or a Tailwind palette class (red-600, emerald-50…).
+     `npm run check:colours` fails the build if one sneaks in.
+     To rebrand: change the values here. Names describe the ROLE, not the
+     colour, so a future dark theme only swaps values.
+     ═════════════════════════════════════════════════════════════════════ */
 
-  --color-ink: #0b0b1e;
-  --color-paper: #fafafc;
-  --color-line: #ececf2;
-  --color-muted: #6b6b85;
-  --color-good: #0fa47a;
-  --color-warn: #e8930c;
-  --color-bad: #e5484d;
+  /* Brand */
+  --color-primary: #2a1fe6;
+  --color-primary-strong: #1a14a8;
+  --color-primary-bright: #3d32ff;
+  --color-primary-soft: #f4effe;
+  --color-primary-tint: #ede9fe;
+  --color-primary-line: #c7d2fe;
+  --color-brand-1: #3536dc;
+  --color-brand-2: #356ef4;
+  --color-brand-3: #8231ec;
+  --color-brand-4: #4c90f6;
+  --color-brand-deep: #3a148f;
+  --color-brand-cta-1: #1e6cf5;
+  --color-brand-cta-2: #7c3aed;
+  --color-brand-violet: #a78bfa;
+  --color-brand-magenta: #c026d3;
+  --color-brand-pink: #e879f9;
+  --color-brand-sky: #62a8ff;
+
+  /* Text */
+  --color-fg: #0b0b1e;
+  --color-fg-2: #2c2c3a;
+  --color-fg-muted: #6b6b85;
+  --color-fg-subtle: #9a9ab5;
+
+  /* Surfaces and lines */
+  --color-canvas: #fafafc;
   --color-surface: #f6f5fa;
-
-  --color-gblue-from: #3536dc;
-  --color-gblue-mid: #356ef4;
-  --color-gblue-to: #4c90f6;
-
-  --color-gpurple-from: #3a148f;
-  --color-gpurple-to: #8231ec;
-
   --color-cream: #faf7f0;
+  --color-line: #ececf2;
+  --color-line-strong: #dcdcee;
+
+  /* Dark sections (hero, advisor) */
+  --color-night: #0b0b1e;
+  --color-night-2: #181842;
+  --color-night-3: #1e1b4b;
+  --color-on-night: #b9b9d9;
+  --color-on-night-muted: #a6a6c8;
+  --color-on-night-faint: #8e8eb4;
+
+  /* Status: soft (50) · tint (100) · line (200–300) · bright (400–500) · base · strong (700+) */
+  --color-success-soft: #ecfdf5;
+  --color-success-tint: #d1fae5;
+  --color-success-line: #a7f3d0;
+  --color-success-bright: #10b981;
+  --color-success: #0fa47a;
+  --color-success-strong: #047857;
+  --color-success-glow: #34e6a0;
+  --color-success-on-night: #6ff0bd;
+
+  --color-warning-soft: #fffbeb;
+  --color-warning-tint: #fef3c7;
+  --color-warning-line: #fde68a;
+  --color-warning-bright: #f59e0b;
+  --color-warning: #e8930c;
+  --color-warning-orange: #f97316;
+  --color-warning-strong: #b45309;
+
+  --color-danger-soft: #fef2f2;
+  --color-danger-tint: #fee2e2;
+  --color-danger-line: #fecaca;
+  --color-danger-bright: #ef4444;
+  --color-danger: #e5484d;
+  --color-danger-strong: #b91c1c;
+  --color-danger-on-night: #ff8a8a;
+
+  --color-info-soft: #eff6ff;
+  --color-info-tint: #dbeafe;
+  --color-info-line: #bfdbfe;
+  --color-info-bright: #3b82f6;
+  --color-info: #2563eb;
+  --color-info-strong: #1d4ed8;
+  --color-info-deep: #1e3a8a;
+
+  --color-highlight-soft: #fdf2f8;
+  --color-highlight-tint: #fce7f3;
+  --color-highlight-line: #fbcfe8;
+  --color-highlight: #db2777;
+  --color-highlight-strong: #9d174d;
+
+  /* Charts and categories: distinct hues, in order of use */
+  --color-chart-1: #2a1fe6;
+  --color-chart-2: #16a34a;
+  --color-chart-3: #d97706;
+  --color-chart-4: #7c3aed;
+  --color-chart-5: #0891b2;
+  --color-chart-6: #059669;
+  --color-chart-7: #dc2626;
+  --color-chart-8: #ea580c;
+  --color-chart-9: #0ea5e9;
+  --color-chart-10: #475569;
+
+  /* Marketing accents */
   --color-accent: #ffd84d;
   --color-mint: #7df9c5;
   --color-peach: #ff9f7a;
+  --color-gold: #c9a84c;
 
+  /* Older names: kept so existing screens keep working. Prefer the role names above. */
+  --color-ficium: var(--color-primary);
+  --color-ficium-deep: var(--color-primary-strong);
+  --color-ficium-bright: var(--color-primary-bright);
+  --color-ink: var(--color-fg);
+  --color-paper: var(--color-canvas);
+  --color-muted: var(--color-fg-muted);
+  --color-good: var(--color-success);
+  --color-warn: var(--color-warning);
+  --color-bad: var(--color-danger);
+  --color-gblue-from: var(--color-brand-1);
+  --color-gblue-mid: var(--color-brand-2);
+  --color-gblue-to: var(--color-brand-4);
+  --color-gpurple-from: var(--color-brand-deep);
+  --color-gpurple-to: var(--color-brand-3);
+
+  /* Fonts */
   --font-display: 'Bricolage Grotesque', sans-serif;
   --font-body: 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
 
@@ -50,8 +149,8 @@ layer(base);
 
   --background-image-hero: radial-gradient(
     120% 160% at 8% 0%,
-    #181842 0%,
-    #0b0b1e 55%
+    var(--color-night-2) 0%,
+    var(--color-night) 55%
   );
   --background-image-hero-deep: linear-gradient(
     135deg,
@@ -69,8 +168,8 @@ layer(base);
     #23234f 0%,
     #0b0b1e 70%
   );
-  --background-image-brand: linear-gradient(135deg, #356ef4, #8231ec);
-  --background-image-brand-cta: linear-gradient(92deg, #1e6cf5, #7c3aed 90%);
+  --background-image-brand: linear-gradient(135deg, var(--color-brand-2), var(--color-brand-3));
+  --background-image-brand-cta: linear-gradient(92deg, var(--color-brand-cta-1), var(--color-brand-cta-2) 90%);
   --background-image-brand-soft: linear-gradient(
     135deg,
     rgba(30, 108, 245, 0.1),
@@ -83,9 +182,9 @@ layer(base);
     #a78bfa 75%,
     #e879f9 100%
   );
-  --background-image-edge: linear-gradient(180deg, #1e6cf5, #7c3aed);
-  --background-image-edge-h: linear-gradient(90deg, #1e6cf5, #7c3aed);
-  --background-image-rail: linear-gradient(90deg, #356ef4, #8231ec);
+  --background-image-edge: linear-gradient(180deg, var(--color-brand-cta-1), var(--color-brand-cta-2));
+  --background-image-edge-h: linear-gradient(90deg, var(--color-brand-cta-1), var(--color-brand-cta-2));
+  --background-image-rail: linear-gradient(90deg, var(--color-brand-2), var(--color-brand-3));
 
   --animate-pulse-ring: pulseRing 2.4s infinite;
   --animate-pulse-ring-green: pulseRingGreen 2.4s infinite;
@@ -149,16 +248,16 @@ layer(base);
 
 /* Base body styling — applies to every page */
 body {
-  font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #0A0A1A;
-  background: #FAF7F0;
+  font-family: var(--font-body);
+  color: var(--color-fg);
+  background: var(--color-cream);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 /* Bricolage Grotesque display utility class */
 .font-display {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font-display);
   letter-spacing: -0.035em;
   line-height: 0.95;
 }

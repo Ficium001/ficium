@@ -27,7 +27,7 @@ export default function VerifyInstitutionApplication() {
       <div className="text-center" aria-live="polite">
         {state.kind === "working" && <p className="text-muted text-[15px]">Confirming your application…</p>}
         {state.kind === "done" && <>
-          <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-4" />
+          <CheckCircle className="w-12 h-12 text-success-strong mx-auto mb-4" />
           <h1 className="font-display text-3xl font-bold text-ink">Application received</h1>
           <p className="text-muted text-[15px] mt-3 leading-relaxed">
             Thank you. The application for <strong className="text-ink">{state.name}</strong> is with our team.
@@ -36,7 +36,7 @@ export default function VerifyInstitutionApplication() {
           </p>
         </>}
         {state.kind === "failed" && <>
-          <XCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+          <XCircle className="w-12 h-12 text-danger-strong mx-auto mb-4" />
           <h1 className="font-display text-3xl font-bold text-ink">Link not valid</h1>
           <p className="text-muted text-[15px] mt-3">{state.error}</p>
           <Link to="/register/institution" className="inline-block mt-6 text-ficium font-semibold hover:underline">Apply again</Link>

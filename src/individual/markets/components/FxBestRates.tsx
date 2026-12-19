@@ -29,7 +29,7 @@ export function FxBestRates({ rates }: Props) {
         <div className="flex-1 h-px bg-ink/[0.07]" />
         {anyIndicative && (
           <span
-            className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700"
+            className="inline-flex items-center gap-1 text-[10px] font-bold text-warning-strong"
             title="Estimated from the live market rate plus typical bank spreads — not each bank's own live quote"
           >
             <Info size={11} /> Indicative
@@ -46,13 +46,13 @@ export function FxBestRates({ rates }: Props) {
             <p className="text-[10px] font-bold text-muted uppercase tracking-wide mb-1">
               {r.currency}
             </p>
-            <p className="text-[11px] font-semibold text-green-700 mb-0.5">
+            <p className="text-[11px] font-semibold text-success-strong mb-0.5">
               {r.bestBank}
             </p>
             <p className="text-[22px] font-bold text-ink tabular-nums leading-none mb-1">
               {r.bestRate.toFixed(2)}
             </p>
-            <p className="text-[11px] font-semibold text-green-600">
+            <p className="text-[11px] font-semibold text-success-strong">
               Save {r.savingPer1000}
             </p>
           </div>

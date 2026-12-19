@@ -107,7 +107,7 @@ function ChangePassword() {
       <Field label="Confirm new password" htmlFor="confirmNewPassword">
         <Input id="confirmNewPassword" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       </Field>
-      {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-[13px] text-danger-strong">{error}</p>}
       {done && <p role="status" className="text-[13px] text-ink flex items-center gap-1.5"><ShieldCheck size={14} className="text-ficium" /> Password changed. Other devices have been signed out.</p>}
       <Button type="submit" disabled={busy || !current || !next || !confirm}>{busy ? "Saving…" : "Change password"}</Button>
     </form>
@@ -141,7 +141,7 @@ function OtherDevices() {
           <p className="text-[12px] text-muted">Lost a phone, or signed in somewhere you don't trust? Sign out everywhere except here.</p>
         </div>
       </div>
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-ink" : "text-red-600"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-ink" : "text-danger-strong"}`}>{msg.text}</p>}
       <Button type="button" variant="secondary" onClick={signOutOthers} disabled={busy}>
         {busy ? "Signing out…" : "Sign out other devices"}
       </Button>

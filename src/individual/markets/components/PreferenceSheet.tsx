@@ -99,7 +99,7 @@ export function PreferenceSheet({ open, initial, isSaving, onClose, onSave }: Pr
                     className={[
                       "text-left rounded-2xl border p-3 transition-all",
                       active
-                        ? "border-ficium/40 bg-ficium/[0.04] shadow-[0_0_0_2px_rgba(42,31,230,0.08)]"
+                        ? "border-ficium/40 bg-ficium/[0.04] shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-primary)_8%,transparent)]"
                         : "border-ink/8 hover:border-ink/[0.16]",
                     ].join(" ")}
                   >
@@ -123,8 +123,8 @@ export function PreferenceSheet({ open, initial, isSaving, onClose, onSave }: Pr
             <div className="flex flex-wrap gap-2">
               {ALL_CATEGORIES.map((c) => {
                 const active = draft.categories.includes(c);
-                const color  = NEWS_CATEGORY_COLORS[c] ?? "#64748b";
-                const bg     = NEWS_CATEGORY_BG[c]     ?? "#f1f5f9";
+                const color  = NEWS_CATEGORY_COLORS[c] ?? "var(--color-fg-muted)";
+                const bg     = NEWS_CATEGORY_BG[c]     ?? "var(--color-surface)";
                 return (
                   <button
                     key={c}

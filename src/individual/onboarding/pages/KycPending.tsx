@@ -40,7 +40,7 @@ export default function KycPending() {
               <div>
                 <div className={`text-[14px] font-semibold ${step.done ? "text-ink" : "text-muted"}`}>
                   {step.title}
-                  {step.done && <span className="ml-2 text-[11px] text-green-600 font-bold">✓ Done</span>}
+                  {step.done && <span className="ml-2 text-[11px] text-success-strong font-bold">✓ Done</span>}
                 </div>
                 <div className="text-[12px] text-muted mt-0.5">{step.desc}</div>
               </div>

@@ -26,7 +26,7 @@ export function AskRail({ onAsk }: { onAsk: (q: string) => void }) {
               key={label}
               onClick={() => onAsk(label)}
               className="group w-full flex items-center justify-between gap-2 text-left rounded-xl px-3 py-2.5
-                         text-[14px] text-ink/85 hover:bg-[#F7F7FB] hover:text-ficium transition-colors"
+                         text-[14px] text-ink/85 hover:bg-[var(--color-surface)] hover:text-ficium transition-colors"
             >
               {label}
               <ChevronRight size={14} className="text-muted opacity-0 -translate-x-1 group-hover:opacity-100
@@ -44,12 +44,12 @@ export function AskRail({ onAsk }: { onAsk: (q: string) => void }) {
         </div>
         <div className="p-2 pt-1.5">
           {REMIT.map(({ label, icon: Icon, tone }) => (
-            <div key={label} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-[#F7F7FB] transition-colors">
+            <div key={label} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-[var(--color-surface)] transition-colors">
               <span className="w-[30px] h-[30px] rounded-[9px] grid place-items-center shrink-0"
                     style={{ background: TONE_SOFT[tone], color: TONE_TEXT[tone] }}>
                 <Icon size={15} aria-hidden />
               </span>
-              <span className="text-[13.5px] font-medium text-[#2c2c3a]">{label}</span>
+              <span className="text-[13.5px] font-medium text-[var(--color-fg-2)]">{label}</span>
             </div>
           ))}
         </div>

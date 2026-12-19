@@ -12,7 +12,7 @@ export function OnboardingBanners({ kycVerified, hasDossier }: OnboardingBanners
     <>
       {!kycVerified && (
         <div className="flex items-center gap-3 px-4 py-4 mb-4 rounded-2xl"
-             style={{ background: "#d97706", boxShadow: "0 4px 20px rgba(217,119,6,0.3)" }}>
+             style={{ background: "var(--color-warning)", boxShadow: "0 4px 20px color-mix(in srgb, var(--color-warning) 30%, transparent)" }}>
           <div className="w-9 h-9 rounded-xl bg-white/20 grid place-items-center shrink-0">
             <ShieldAlert size={18} className="text-white" />
           </div>
@@ -32,7 +32,7 @@ export function OnboardingBanners({ kycVerified, hasDossier }: OnboardingBanners
       )}
       {kycVerified && !hasDossier && (
         <div className="flex items-center gap-3 px-4 py-4 mb-4 rounded-2xl"
-             style={{ background: "#2A1FE6", boxShadow: "0 4px 20px rgba(42,31,230,0.3)" }}>
+             style={{ background: "var(--color-primary)", boxShadow: "0 4px 20px color-mix(in srgb, var(--color-primary) 30%, transparent)" }}>
           <div className="w-9 h-9 rounded-xl bg-white/20 grid place-items-center shrink-0">
             <BookOpen size={18} className="text-white" />
           </div>

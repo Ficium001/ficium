@@ -192,8 +192,8 @@ export default function Vault() {
               <div className="space-y-3">
                 {properties.length === 0 ? (
                   <div className="text-center py-12">
-                    <div className="w-14 h-14 rounded-2xl bg-amber-50 flex items-center justify-center mx-auto mb-4">
-                      <Building2 size={24} className="text-amber-500" />
+                    <div className="w-14 h-14 rounded-2xl bg-warning-soft flex items-center justify-center mx-auto mb-4">
+                      <Building2 size={24} className="text-warning-strong" />
                     </div>
                     <p className="text-[14px] font-semibold text-ink mb-1">No properties yet</p>
                     <p className="text-[12px] text-muted">

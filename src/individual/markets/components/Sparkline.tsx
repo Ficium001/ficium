@@ -36,23 +36,19 @@ export function Sparkline({ data, color, width = 64, height = 28 }: SparklinePro
     >
       <polyline
         points={fillPoints}
-        fill={color}
-        opacity="0.12"
-      />
+       
+        opacity="0.12" style={{ fill: color }} />
       <polyline
         points={linePoints}
-        stroke={color}
+       
         strokeWidth="1.8"
         strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+        strokeLinejoin="round" style={{ stroke: color }} />
       {/* Endpoint dot */}
       <circle
         cx={points[points.length - 1].split(",")[0]}
         cy={points[points.length - 1].split(",")[1]}
-        r="2.2"
-        fill={color}
-      />
+        r="2.2" style={{ fill: color }} />
     </svg>
   );
 }

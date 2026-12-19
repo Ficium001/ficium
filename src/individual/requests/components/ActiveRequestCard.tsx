@@ -19,21 +19,21 @@ const PRODUCT_CONFIG: Record<string, {
   to:          string;
   accent:      string;
 }> = {
-  mortgage:           { icon: Home,       label: "Home Loan",     from: "#3730a3", to: "#1e1b4b", accent: "#4f46e5" },
-  personal_loan:      { icon: Building2,  label: "Personal Loan", from: "#2563eb", to: "#1e3a8a", accent: "#3b82f6" },
-  credit_card:        { icon: CreditCard, label: "Credit Card",   from: "#4f46e5", to: "#312e81", accent: "#6366f1" },
-  leasing:            { icon: Car,        label: "Vehicle Loan",  from: "#1d4ed8", to: "#1e3a8a", accent: "#3b82f6" },
-  business_loan:      { icon: Briefcase,  label: "Business Loan", from: "#4338ca", to: "#1e1b4b", accent: "#6366f1" },
-  sme_loan:           { icon: Briefcase,  label: "SME Loan",      from: "#4338ca", to: "#1e1b4b", accent: "#6366f1" },
-  fixed_deposit:      { icon: PiggyBank,  label: "Fixed Deposit", from: "#0369a1", to: "#0c4a6e", accent: "#0ea5e9" },
-  investment_account: { icon: TrendingUp, label: "Investment",    from: "#1e40af", to: "#1e1b4b", accent: "#3b82f6" },
-  overdraft:          { icon: Banknote,   label: "Overdraft",     from: "#1d4ed8", to: "#172554", accent: "#60a5fa" },
+  mortgage:           { icon: Home,       label: "Home Loan",     from: "var(--color-primary-strong)", to: "var(--color-night-3)", accent: "var(--color-primary)" },
+  personal_loan:      { icon: Building2,  label: "Personal Loan", from: "var(--color-info)", to: "var(--color-info-deep)", accent: "var(--color-info-bright)" },
+  credit_card:        { icon: CreditCard, label: "Credit Card",   from: "var(--color-primary)", to: "var(--color-night-3)", accent: "var(--color-primary)" },
+  leasing:            { icon: Car,        label: "Vehicle Loan",  from: "var(--color-info-strong)", to: "var(--color-info-deep)", accent: "var(--color-info-bright)" },
+  business_loan:      { icon: Briefcase,  label: "Business Loan", from: "var(--color-primary-strong)", to: "var(--color-night-3)", accent: "var(--color-primary)" },
+  sme_loan:           { icon: Briefcase,  label: "SME Loan",      from: "var(--color-primary-strong)", to: "var(--color-night-3)", accent: "var(--color-primary)" },
+  fixed_deposit:      { icon: PiggyBank,  label: "Fixed Deposit", from: "var(--color-chart-5)", to: "var(--color-info-deep)", accent: "var(--color-chart-9)" },
+  investment_account: { icon: TrendingUp, label: "Investment",    from: "var(--color-info-strong)", to: "var(--color-night-3)", accent: "var(--color-info-bright)" },
+  overdraft:          { icon: Banknote,   label: "Overdraft",     from: "var(--color-info-strong)", to: "var(--color-info-deep)", accent: "var(--color-brand-sky)" },
 };
 
 function getConfig(type: string) {
   return PRODUCT_CONFIG[type] ?? {
     icon: Building2, label: "Request",
-    from: "#3730a3", to: "#1e1b4b", accent: "#4f46e5",
+    from: "var(--color-primary-strong)", to: "var(--color-night-3)", accent: "var(--color-primary)",
   };
 }
 
@@ -83,7 +83,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         <span
           className={[
             "absolute top-4 right-4 text-[10px] font-bold px-3 py-1.5 rounded-full uppercase tracking-wide text-white",
-            request.status === "rejected" || request.status === "deal_declined" ? "bg-red-500/60" : "bg-white/25",
+            request.status === "rejected" || request.status === "deal_declined" ? "bg-danger-bright/60" : "bg-white/25",
           ].join(" ")}
         >
           {statusLabel(request.status)}
@@ -141,7 +141,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
                 <div
                   key={i}
                   className="w-3 h-3 rounded-full border-2 border-white"
-                  style={{ background: i <= progress ? cfg.accent : "#e2e8f0" }}
+                  style={{ background: i <= progress ? cfg.accent : "var(--color-line)" }}
                 />
               ))}
             </div>
@@ -162,27 +162,27 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
 
         {/* Status banner */}
         {request.status === "rejected" && (
-          <div className="flex items-center gap-2 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">
-            <XCircle size={13} className="text-red-500 shrink-0" />
-            <span className="text-[11px] text-red-700 font-medium">Declined by the provider · post a new request to try again</span>
+          <div className="flex items-center gap-2 bg-danger-soft border border-danger-tint rounded-xl px-3 py-2.5">
+            <XCircle size={13} className="text-danger-strong shrink-0" />
+            <span className="text-[11px] text-danger-strong font-medium">Declined by the provider · post a new request to try again</span>
           </div>
         )}
         {request.status === "deal_declined" && (
-          <div className="flex items-center gap-2 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">
-            <XCircle size={13} className="text-red-500 shrink-0" />
-            <span className="text-[11px] text-red-700 font-medium">The bank declined this deal · relist to get new offers</span>
+          <div className="flex items-center gap-2 bg-danger-soft border border-danger-tint rounded-xl px-3 py-2.5">
+            <XCircle size={13} className="text-danger-strong shrink-0" />
+            <span className="text-[11px] text-danger-strong font-medium">The bank declined this deal · relist to get new offers</span>
           </div>
         )}
         {!isClosed && request.bidCount === 0 && (
-          <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2.5">
-            <Clock size={13} className="text-amber-500 shrink-0" />
-            <span className="text-[11px] text-amber-700 font-medium">Waiting for offers · usually within 24h</span>
+          <div className="flex items-center gap-2 bg-warning-soft border border-warning-tint rounded-xl px-3 py-2.5">
+            <Clock size={13} className="text-warning-strong shrink-0" />
+            <span className="text-[11px] text-warning-strong font-medium">Waiting for offers · usually within 24h</span>
           </div>
         )}
         {request.bidCount > 0 && (
-          <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5">
-            <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-            <span className="text-[11px] text-emerald-700 font-medium">
+          <div className="flex items-center gap-2 bg-success-soft border border-success-tint rounded-xl px-3 py-2.5">
+            <CheckCircle2 size={13} className="text-success-strong shrink-0" />
+            <span className="text-[11px] text-success-strong font-medium">
               {request.bidCount} provider{request.bidCount !== 1 ? "s" : ""} competing for you
             </span>
           </div>

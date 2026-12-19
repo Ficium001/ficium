@@ -21,14 +21,14 @@ const KIND_CONFIG: Record<NotificationKind, {
   label: string;
   actionRequired: boolean;
 }> = {
-  kyc_verified:     { icon: ShieldCheck,  bg: "bg-emerald-50", fg: "text-emerald-600", dot: "bg-emerald-400", label: "KYC",     actionRequired: false },
-  kyc_rejected:     { icon: ShieldAlert,  bg: "bg-red-50",     fg: "text-red-500",     dot: "bg-red-400",     label: "KYC",     actionRequired: true  },
+  kyc_verified:     { icon: ShieldCheck,  bg: "bg-success-soft", fg: "text-success-strong", dot: "bg-success-bright", label: "KYC",     actionRequired: false },
+  kyc_rejected:     { icon: ShieldAlert,  bg: "bg-danger-soft",     fg: "text-danger-strong",     dot: "bg-danger-bright",     label: "KYC",     actionRequired: true  },
   request_created:  { icon: FileText,     bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Request", actionRequired: false },
-  request_expiring: { icon: Clock,        bg: "bg-amber-50",   fg: "text-amber-600",   dot: "bg-amber-400",   label: "Request", actionRequired: true  },
-  request_rejected: { icon: ShieldAlert,  bg: "bg-red-50",     fg: "text-red-500",     dot: "bg-red-400",     label: "Request", actionRequired: false },
+  request_expiring: { icon: Clock,        bg: "bg-warning-soft",   fg: "text-warning-strong",   dot: "bg-warning-bright",   label: "Request", actionRequired: true  },
+  request_rejected: { icon: ShieldAlert,  bg: "bg-danger-soft",     fg: "text-danger-strong",     dot: "bg-danger-bright",     label: "Request", actionRequired: false },
   request_declined_by_provider: { icon: ShieldAlert, bg: "bg-ink/6", fg: "text-muted", dot: "bg-ink/25", label: "Request", actionRequired: false },
   bid_received:     { icon: TrendingUp,   bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Bid",     actionRequired: true  },
-  bid_accepted:     { icon: Sparkles,     bg: "bg-emerald-50", fg: "text-emerald-600", dot: "bg-emerald-400", label: "Bid",     actionRequired: true  },
+  bid_accepted:     { icon: Sparkles,     bg: "bg-success-soft", fg: "text-success-strong", dot: "bg-success-bright", label: "Bid",     actionRequired: true  },
   bid_expired:      { icon: TrendingDown, bg: "bg-ink/6", fg: "text-muted",       dot: "bg-ink/25",      label: "Bid",     actionRequired: false },
   system:           { icon: Sparkles,     bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "System",  actionRequired: false },
 };
@@ -108,7 +108,7 @@ export default function Alerts() {
                 disabled={clearingAll}
                 className={`flex items-center gap-1.5 text-[12px] font-semibold px-3.5 py-2 rounded-xl transition-colors disabled:opacity-40 border ${
                   confirmClear
-                    ? "bg-red-500/90 border-red-400/50 text-white hover:bg-red-500"
+                    ? "bg-danger-bright/90 border-danger-bright/50 text-white hover:bg-danger-bright"
                     : "bg-white/8 border-white/16 text-white/85 hover:bg-white/[0.14]"
                 }`}
               >
@@ -172,7 +172,7 @@ function TabButton({
         "rounded-full border",
         active
           ? highlight
-            ? "bg-amber-500 border-amber-500 text-white shadow-lg shadow-amber-500/25"
+            ? "bg-warning-bright border-warning-bright text-white shadow-lg shadow-warning-bright/25"
             : "bg-ficium border-ficium text-white shadow-lg shadow-ficium/25"
           : "bg-white border-ink/10 text-muted hover:border-ink/25 hover:text-ink",
       ].join(" ")}
@@ -254,7 +254,7 @@ function NotificationRow({
           </span>
           {/* Action required badge */}
           {needsAction && unread && (
-            <span className="text-[9px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">
+            <span className="text-[9px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-warning-soft text-warning-strong">
               Action needed
             </span>
           )}
