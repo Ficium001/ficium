@@ -274,9 +274,9 @@ function ContactStep({ identity, email: email0, mobile: mobile0, error, onEdit, 
       </div>
 
       {error && (
-        <div role="alert" className="px-3.5 py-3 mb-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[13px]">
+        <div role="alert" className="px-3.5 py-3 mb-4 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">
           {error}{" "}
-          {/already exists/i.test(error) && <Link to="/login" className="font-semibold text-red-900">Sign in</Link>}
+          {/already exists/i.test(error) && <Link to="/login" className="font-semibold text-danger-strong">Sign in</Link>}
         </div>
       )}
 
@@ -339,7 +339,7 @@ function PasswordStep({ onSubmit }: { onSubmit: (password: string) => Promise<st
       </Field>
 
       {error && (
-        <div role="alert" className="px-3.5 py-3 mt-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[13px]">{error}</div>
+        <div role="alert" className="px-3.5 py-3 mt-4 bg-danger-soft border border-danger-line text-danger-strong rounded-xl text-[13px]">{error}</div>
       )}
 
       <Actions>
@@ -401,7 +401,7 @@ function CodeStep({ email, onVerified, onChangeEmail }: {
           if (v.length === 6) void verify(v);       // most projects send 6 digits; longer codes use the button
         }} />
 
-      {error && <div role="alert" className="text-[13px] text-red-700 mt-3">{error}</div>}
+      {error && <div role="alert" className="text-[13px] text-danger-strong mt-3">{error}</div>}
       {info && <div role="status" className="text-[13px] text-good mt-3">{info}</div>}
 
       <div className="flex items-center justify-between mt-5 text-sm">
@@ -417,6 +417,13 @@ function CodeStep({ email, onVerified, onChangeEmail }: {
           {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
         </button>
       </div>
+
+      {/* If the email holds a link rather than a code, the link confirms the
+          account in the browser; the person then signs in here. */}
+      <p className="text-[13px] text-muted mt-6 m-0">
+        Email has a link instead of a code? Tap it, then{" "}
+        <Link to="/login" className="text-ficium font-semibold no-underline">sign in here</Link>.
+      </p>
 
       <Actions>
         <Button type="submit" size="lg" fullWidth loading={busy} disabled={code.length < 6}>Verify</Button>

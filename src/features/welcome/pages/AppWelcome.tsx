@@ -12,7 +12,7 @@ import { usePrefersReducedMotion } from "@/shared/ui/motion/hooks";
 // ─────────────────────────────────────────────────────────────────────────────
 
 const INTRO_SEEN_KEY = "ficium_app_intro_seen";
-const GRADIENT = "linear-gradient(135deg, #3536DC 0%, #356EF4 50%, #8231EC 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--color-brand-1) 0%, var(--color-brand-2) 50%, var(--color-brand-3) 100%)";
 
 function introSeen(): boolean {
   try { return localStorage.getItem(INTRO_SEEN_KEY) === "1"; } catch { return false; }
@@ -111,7 +111,7 @@ export default function AppWelcome() {
         <div className="flex items-center gap-2 mb-5" aria-hidden>
           {SLIDES.map((s, i) => (
             <span key={s.accent} className="h-2 rounded-pill transition-[width,background-color] duration-300"
-              style={{ width: i === index ? 24 : 8, backgroundColor: i === index ? "var(--color-ficium)" : "rgba(11,11,30,0.15)" }} />
+              style={{ width: i === index ? 24 : 8, backgroundColor: i === index ? "var(--color-ficium)" : "color-mix(in srgb, var(--color-fg) 15%, transparent)" }} />
           ))}
         </div>
 
