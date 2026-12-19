@@ -19,7 +19,7 @@ function httpsOrigin(name: string, value: string): string {
   return url.origin;
 }
 
-function nativeShell(env: Record<string, string>): Plugin {
+function nativeCsp(env: Record<string, string>): string {
   const missing = NATIVE_REQUIRED.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Native build is missing: ${missing.join(", ")}`);
 
@@ -30,7 +30,7 @@ function nativeShell(env: Record<string, string>): Plugin {
 
   // Mirrors the web CSP in public/_headers; connect-src adds the API origin
   // because the app shell is not same-origin with it.
-  const csp = [
+  return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -41,16 +41,25 @@ function nativeShell(env: Record<string, string>): Plugin {
     "base-uri 'self'",
     "form-action 'self'",
   ].join("; ");
+}
 
+// The config is checked when Vite actually runs (configResolved), not when the
+// file is loaded, so tools that only read this config (knip) don't need the
+// native build's env. A real native build still fails fast on missing config.
+function nativeShell(): Plugin {
+  let csp = "";
   return {
     name: "ficium-native-shell",
+    configResolved: (config) => {
+      csp = nativeCsp(loadEnv(config.mode, config.envDir || process.cwd(), "VITE_"));
+    },
     transformIndexHtml: (html) =>
       html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`),
   };
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === "native" ? [nativeShell(loadEnv(mode, process.cwd(), "VITE_"))] : [])],
+  plugins: [react(), ...(mode === "native" ? [nativeShell()] : [])],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
