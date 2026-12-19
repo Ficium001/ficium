@@ -9,8 +9,8 @@ import { Button, Field, Input, DocumentCapture, ScanStatusBanner } from "@/share
 import { formatMauritianMobile, isMauritianMobile, toE164Mauritius } from "../lib/phone";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AppSignup — individual signup in the iOS/Android app (the web keeps
-// RegisterIndividual). One task per screen:
+// AppSignup — individual signup, the same in the iOS/Android app and the
+// browser. One task per screen:
 //
 //   1. Scan NIC        → name, sex, date of birth (and the photo is kept for KYC)
 //      (details)       → only when the scan fails or the user wants to edit
@@ -117,6 +117,8 @@ function SignupFrame({ step, onBack, children }: { step: Step; onBack: () => voi
   return (
     <div className="min-h-dvh bg-paper text-ink flex flex-col"
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      {/* One phone-width column, centred on wider screens (web) */}
+      <div className="w-full max-w-[480px] mx-auto flex-1 flex flex-col sm:pt-8">
       <div className="px-6 pt-4">
         <div className="flex items-center justify-between h-12">
           <button type="button" onClick={onBack} aria-label="Back"
@@ -139,6 +141,7 @@ function SignupFrame({ step, onBack, children }: { step: Step; onBack: () => voi
           <Link to="/login" className="text-ficium font-semibold no-underline">Sign in</Link>
         </p>
       )}
+      </div>
     </div>
   );
 }
