@@ -8,7 +8,7 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight, ArrowRight } from 'lucide-react'
 import { ASSISTANT } from '../config/assistant'
-import { QUICK_ASKS, REMIT } from '../config/briefing'
+import { QUICK_ASKS, REMIT } from '../config/prompts'
 import { TONE_TEXT, TONE_SOFT } from '../config/palette'
 
 export function AskRail({ onAsk }: { onAsk: (q: string) => void }) {
