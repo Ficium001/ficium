@@ -43,9 +43,11 @@ BEGIN
     ['  prev_status text;', '  prev_status text;
   prev jsonb;'],
     ['SELECT s.status INTO prev_status FROM', 'SELECT s.status, s.payload INTO prev_status, prev FROM'],
-    ['    END IF;
-  ELSE
-    UPDATE integration.bid_shadow', '    ELSIF t = ''bid.updated'' AND prev_status IN (''submitted'', ''under_review'')
+    ['''bid_id'', d ->> ''bid_id''));
+      END IF;
+    END IF;', '''bid_id'', d ->> ''bid_id''));
+      END IF;
+    ELSIF t = ''bid.updated'' AND prev_status IN (''submitted'', ''under_review'')
           AND ((d ->> ''rate'') IS DISTINCT FROM (prev ->> ''rate'')
             OR (d ->> ''amount_offered'') IS DISTINCT FROM (prev ->> ''amount_offered'')
             OR (d -> ''fee_structure'') IS DISTINCT FROM (prev -> ''fee_structure'')) THEN
@@ -59,9 +61,7 @@ BEGIN
                 ''/requests/'' || (d ->> ''request_id''),
                 jsonb_build_object(''request_id'', d ->> ''request_id'', ''bid_id'', d ->> ''bid_id''));
       END IF;
-    END IF;
-  ELSE
-    UPDATE integration.bid_shadow']
+    END IF;']
   ] LOOP
     IF (length(d) - length(replace(d, step[1], ''))) / length(step[1]) <> 1 THEN
       RAISE EXCEPTION 'apply_bid_event is not as expected near: %', left(step[1], 60);
