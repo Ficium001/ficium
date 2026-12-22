@@ -32,7 +32,7 @@
     "@capacitor/core": "8.6.2",
     "@capacitor/ios": "8.6.2",
     "@capgo/capacitor-document-scanner": "8.4.21",
-    "@ficium/contract": "file:vendor/ficium-contract-1.11.0.tgz",
+    "@ficium/contract": "file:vendor/ficium-contract-1.12.0.tgz",
     "@hookform/resolvers": "^7.0.21",
     "@supabase/supabase-js": "^2.120.1",
     "@tanstack/react-query": "^5.108.7",

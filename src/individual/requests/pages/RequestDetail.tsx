@@ -5,18 +5,19 @@
 import { useState, useEffect } from "react";
 import { bidCost, byEffectiveCost } from "@/individual/requests/lib/bidCost";
 import { BankDocuments } from "@/individual/requests/documents/components/BankDocuments";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   ArrowLeft, Lock, CheckCircle, Clock, TrendingDown,
   Building2, AlertCircle, MessageSquare, FileText,
-  User, Percent, LayoutGrid, Sparkles,
+  User, UserCheck, Percent, LayoutGrid, Sparkles,
   BarChart3, CheckCircle2, MapPin, Layers,
 } from "lucide-react";
 import { TrackerTab } from "../tracker/tabs/TrackerTab";
 import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
 import { Button, Card, BottomNav } from "../../../shared/ui";
-import RequestThreads from "../components/RequestThreads";
+import ChatPanel from "../chat/components/ChatPanel";
+import { useChatLive, useChatOverview } from "../chat/hooks/useChat";
 import { supabase } from "../../../shared/lib/supabase";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
@@ -897,7 +898,9 @@ function Phase2RevealModal({ reveal, onClose }: { reveal: Phase2Reveal; onClose:
 export default function RequestDetail() {
   const { id }     = useParams<{ id: string }>();
   const navigate   = useNavigate();
-  const [tab, setTab] = useState<TabId>("plan");
+  const [params, setParams] = useSearchParams();
+  const tab: TabId = TABS.find(t => t.id === params.get("tab"))?.id ?? "plan"; // alerts link to a tab
+  const setTab = (next: TabId) => setParams(next === "plan" ? {} : { tab: next }, { replace: true });
   const [reveal, setReveal] = useState<Phase2Reveal | null>(null);
   const [acceptError, setAcceptError] = useState<string | null>(null);
 
@@ -906,6 +909,8 @@ export default function RequestDetail() {
   const { data: profile }                            = useProfile();
   const { mutate: accept, isPending: accepting, variables: acceptingBid } = useAcceptBid(id!);
   useVault(); // preload vault docs so DocumentsTab renders instantly
+  const { data: chat } = useChatOverview(id!);
+  useChatLive(id!);
 
   const isAccepted = request?.status === "accepted";
 
@@ -970,10 +975,12 @@ export default function RequestDetail() {
                 request.status === "open" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
                 {statusLabel(request.status)}
               </span>
-              <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
-                <Lock size={10} className="text-white/50" />
-                <span className="text-[10px] text-white/50 font-medium">Anonymous</span>
-              </div>
+              {chat && (
+                <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
+                  {chat.identity_shared ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
+                  <span className="text-[10px] text-white/50 font-medium">{chat.identity_shared ? "Details shared" : "Anonymous"}</span>
+                </div>
+              )}
             </div>
           </div>
           <p className="text-[12px] text-white/50 mb-5">Submitted {fmtDate(request.createdAt)}</p>
@@ -984,7 +991,8 @@ export default function RequestDetail() {
               {TABS.filter(t => !t.acceptedOnly || isAccepted).map(t => {
                 const TabIcon = t.icon;
                 const active  = tab === t.id;
-                const badgeCount = t.id === "bids" ? bids.length : 0;
+                const badgeCount = t.id === "bids" ? bids.length
+                  : t.id === "chat" ? (chat?.threads ?? []).reduce((n, x) => n + (x.state === "closed" ? 0 : x.unread), 0) : 0;
                 return (
                   <button
                     key={t.id}
@@ -1044,7 +1052,7 @@ export default function RequestDetail() {
         {tab === "tracker"   && <TrackerTab requestId={id!} />}
         {tab === "chat"      && (
           <div className="rounded-2xl overflow-hidden border border-ink/8 bg-white" style={{ height: "520px", display: "flex", flexDirection: "column" }}>
-            <RequestThreads requestId={id!} bids={bids} />
+            <ChatPanel requestId={id!} />
           </div>
         )}
       </div>

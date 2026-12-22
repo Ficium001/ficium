@@ -1,5 +1,5 @@
 /** Supabase-backed stores for the integration core (service_role only). */
-import { renderChatMessage, ContractError } from "@ficium/contract";
+import { chatBodyMatches, ContractError } from "@ficium/contract";
 import type { ServiceDb } from "../db.js";
 import type { Applier, Envelope, InboxOutcome, OutboxStore } from "./core.js";
 
@@ -60,14 +60,14 @@ export function appliers(db: ServiceDb): Record<string, Applier> {
       if (error) throw new Error(`apply_market_intelligence_event: ${error.message}`);
       return data as InboxOutcome;
     },
-    // Contract 1.9: a bank's chat message. A structured one is re-rendered with the shared contract renderer;
-    // a body that differs is refused (recorded, not retried). The App DB rules trigger decides the rest.
+    // Contract 1.9: a bank's chat message. A structured one is checked with the shared contract renderer (1.12:
+    // either wording of a condition, so this side can be deployed before the bank side); a body that differs is refused (recorded, not retried). The App DB rules trigger decides the rest.
     "chat.message": async (env) => {
       const d = env.data as { template_code?: string | null; params?: Record<string, unknown>; body?: string };
       let refuse: string | null = null;
       if (d.template_code) {
         try {
-          if (renderChatMessage(d.template_code, d.params ?? {}, "institution").body !== d.body) {
+          if (!chatBodyMatches(d.template_code, d.params ?? {}, "institution", d.body ?? "")) {
             refuse = "body does not match its template";
           }
         } catch (e) {

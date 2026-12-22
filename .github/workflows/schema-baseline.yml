@@ -20,6 +20,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/baseline/**"
+      - "supabase/tests/**"
       - "scripts/app_schema_baseline.py"
       - ".github/workflows/schema-baseline.yml"
   schedule:
@@ -138,6 +139,9 @@ jobs:
         env:
           POINT: ${{ steps.point.outputs.point }}
         run: python scripts/app_schema_baseline.py apply-after "$SCRATCH_DSN" --after "$POINT"
+
+      - name: Database rules hold (supabase/tests, rolled back)
+        run: for f in supabase/tests/*.test.sql; do psql "$SCRATCH_DSN" -q -v ON_ERROR_STOP=1 -f "$f"; done
 
       - name: Commit the regenerated baseline
         if: env.REGENERATE == 'true'

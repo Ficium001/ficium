@@ -11,6 +11,7 @@
  *   POST { action: "invitation-respond", ... } → accept/decline an invitation
  *   POST { action: "invitation-revoke", ... }  → cancel a pending invitation
  *   POST { action: "chat-send", ... }          → a message to one lender (rendered with the contract)
+ *   GET  ?action=chat-threads&requestId=       → the caller's conversations on a request, and the questions that fit it
  *   GET  ?action=portfolio                     → the borrower's deals, from this side's own deal progress
  *   GET  ?action=documents&requestId=          → the bank's document request, with vault matches
  *   POST { action: "document-send", ... }      → send a vault document to the bank (interface API)
@@ -26,7 +27,7 @@ import { getServiceDb }               from "./_lib/db.js";
 import { generateToken, hashToken, sendInvitationEmail } from "./_lib/handlers/joint-invitation.js";
 import { setting } from "./_lib/appSettings.js";
 import { listDocuments, sendDocument } from "./_lib/handlers/deal-documents.js";
-import { renderChatMessage, ContractError } from "@ficium/contract";
+import { chatTemplates, renderChatMessage, ContractError } from "@ficium/contract";
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
 
@@ -88,6 +89,23 @@ async function route(req: any, res: any): Promise<void> {
     return Response.ok(res, { facilities: data ?? [] });
   }
 
+  // ── GET ?action=chat-threads ───────────────────────────────────────────────
+  if (action === "chat-threads") {
+    if (req.method !== "GET") return Response.methodNotAllowed(res, ["GET"]);
+    const requestId = req.query?.requestId as string | undefined;
+    if (!requestId) return Response.error(res, "Missing requestId", 400, "MISSING_PARAM");
+    const { data, error } = await (getServiceDb() as any).rpc("integration_chat_threads_for", {
+      p_client_id: consumerId, p_request_id: requestId,
+    });
+    if (error) return Response.error(res, "Couldn't load your conversations", 500, "CHAT_ERROR");
+    if (!data) return Response.error(res, "Request not found", 404, "NOT_FOUND");
+    return Response.ok(res, {
+      identity_shared: data.identity_shared,
+      threads: data.threads,
+      questions: chatTemplates("borrower", data.product_type).map((t) => ({ code: t.code, label: t.label })),
+    });
+  }
+
   // ── POST action=chat-send ──────────────────────────────────────────────────
   // Borrowers no longer insert chat rows from the browser (the body was rendered there and never checked).
   // The server renders a structured message with the shared contract renderer; the App DB records it (its rules
@@ -121,6 +139,9 @@ async function route(req: any, res: any): Promise<void> {
     });
     if (error) {
       if (/CHAT_NOT_YOURS/.test(error.message)) return Response.error(res, "Request not found", 404, "NOT_FOUND");
+      if (/CHAT_NO_OFFER/.test(error.message)) {
+        return Response.error(res, "This offer has ended, so the provider can no longer answer here", 409, "CHAT_NO_OFFER");
+      }
       // The rules trigger: closed thread, free text before acceptance, wrong template side.
       return Response.error(res, error.message.split("\n")[0], 409, "CHAT_RULE");
     }

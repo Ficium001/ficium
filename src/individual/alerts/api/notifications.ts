@@ -12,6 +12,7 @@ export type NotificationKind =
   | "bid_received"
   | "bid_accepted"
   | "bid_expired"
+  | "chat_message" // one per conversation with a provider, counting up while unread
   | "system";
 
 export type AppNotification = {
