@@ -3,7 +3,7 @@
 // Unified 7-tab workspace: Plan | Documents | Insights | Details | Bids | Progress | Chat
 // =============================================================
 import { useState, useEffect } from "react";
-import { bidCost, byEffectiveCost } from "@/individual/requests/lib/bidCost";
+import { bidCost, byEffectiveCost, canStillAccept, headlineOf } from "@/individual/requests/lib/bidCost";
 import { BankDocuments } from "@/individual/requests/documents/components/BankDocuments";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
@@ -75,7 +75,7 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
             <div className="text-[12px] text-muted font-semibold mb-0.5">Term</div>
             <div className="text-[16px] font-bold text-ink">{request.preferredTermMonths} months</div>
             {request.maxRate && (
-              <div className="text-[12px] text-muted">Max {request.maxRate}% APR</div>
+              <div className="text-[12px] text-muted">Max {request.maxRate}% a year</div>
             )}
           </div>
         </div>
@@ -229,7 +229,7 @@ function InsightsTab({ bids, request, profile }: {
   const coachInsight = (() => {
     if (bidCount === 0) return "Your request is live. Institutions typically review within 24 hours. Ensure your dossier is complete to attract better offers.";
     if (bidCount === 1) return `You have 1 offer so far. Waiting for the bid window to close often yields better competing rates.`;
-    return `${bidCount} institutions are competing for you. The best rate is ${bestRate?.toFixed(2)}% APR — compare total cost, not just rate.`;
+    return `${bidCount} institutions are competing for you. The best rate is ${bestRate?.toFixed(2)}% a year. Compare the total cost, not just the rate.`;
   })();
 
   return (
@@ -250,7 +250,7 @@ function InsightsTab({ bids, request, profile }: {
             <div className="flex items-center gap-3 p-3 rounded-xl bg-success-soft border border-success-tint">
               <BarChart3 size={16} className="text-success-strong shrink-0" />
               <span className="text-[13px] font-medium text-ink">
-                Best rate so far: <strong>{bestRate.toFixed(2)}%</strong> APR
+                Best rate so far: <strong>{bestRate.toFixed(2)}%</strong> a year, before fees
               </span>
             </div>
           )}
@@ -318,7 +318,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           <DetailRow label="Product"   value={formatProductType(request.productType)} />
           <DetailRow label="Amount"    value={fmt(request.amount)} bold />
           <DetailRow label="Term"      value={`${request.preferredTermMonths} months`} />
-          {request.maxRate && <DetailRow label="Max rate"  value={`${request.maxRate}% APR`} />}
+          {request.maxRate && <DetailRow label="Max rate"  value={`${request.maxRate}% a year`} />}
           <DetailRow label="Submitted" value={fmtDate(request.createdAt)} />
           {request.decisionDeadline && <DetailRow label="Deadline" value={fmtDate(request.decisionDeadline)} />}
           <DetailRow label="Status"    value={request.status} />
@@ -374,7 +374,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           <span className="text-[12px] font-bold text-ficium uppercase tracking-wider">What to expect</span>
         </div>
         <div className="bg-paper rounded-xl px-4 py-4 text-[13px] text-ink/70 space-y-2">
-          <p>Based on your profile, providers typically offer rates between <strong className="text-ink">7.5% – 12% APR</strong> for this product.</p>
+          <p>Based on your profile, providers typically offer rates between <strong className="text-ink">7.5% – 12% a year</strong> for this product.</p>
           <p>A credit score above 70 usually attracts the most competitive offers.</p>
         </div>
       </Card>
@@ -546,6 +546,15 @@ function useCountdown(deadline: string | null) {
   return { h, m, s, ms, urgent: ms < 2 * 3_600_000 };
 }
 
+/** The current time, refreshed so an offer that ends while you read stops being acceptable. */
+function useNow(everyMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), everyMs); return () => clearInterval(id); }, [everyMs]);
+  return now;
+}
+
+const fmtDateTime = (iso: string) => new Date(iso).toLocaleString("en-MU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
 /* ── Bids tab — side-by-side comparison + live countdown ── */
 function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, acceptError }: {
   acceptError: string | null;
@@ -558,14 +567,21 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
 }) {
   const [view, setView] = useState<"table" | "cards">(bids.length >= 2 ? "table" : "cards");
   const countdown  = useCountdown(request.decisionDeadline ?? null);
+  const now        = useNow(30_000);
   const acceptedBid = bids.find(b => b.status === "accepted");
 
   if (request.status === "deal_declined") {
     return <DealDeclinedState requestId={request.id} bankName={acceptedBid?.institutionName} />;
   }
 
-  // Cheapest first: rate after guaranteed discounts, then guaranteed cashback.
-  const sorted = [...bids].sort(byEffectiveCost);
+  // Best first: APR with fees counted and guaranteed benefits taken off. Offers that have
+  // ended go last, so "best" is always one you can still accept.
+  const sorted = [...bids].sort((a, b) =>
+    Number(canStillAccept(b, now)) - Number(canStillAccept(a, now)) || byEffectiveCost(a, b));
+  // Bidding is over but the request is still open: the borrower has until each offer's own date.
+  const choosing   = !isClosed && !acceptedBid && bids.length > 0 && !!request.decisionDeadline
+    && new Date(request.decisionDeadline).getTime() <= now;
+  const lastAccept = bids.filter(b => canStillAccept(b, now)).map(b => b.acceptBy).filter((d): d is string => !!d).sort().at(-1) ?? null;
 
   return (
     <div>
@@ -589,6 +605,14 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
           </span>
         </div>
       )}
+      {choosing && (
+        <div className="flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border bg-warning-soft border-warning-tint text-warning-strong text-[12px]">
+          <Clock size={14} className="shrink-0" />
+          <span>Bidding has closed. {lastAccept
+            ? <>Choose an offer by <strong>{fmtDateTime(lastAccept)}</strong>.</>
+            : "These offers have ended. New ones need a new request."}</span>
+        </div>
+      )}
       {isClosed && !acceptedBid && (
         <div className="flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border bg-ink/4 border-ink/10 text-[12px] text-muted">
           <Clock size={14} className="shrink-0" />
@@ -603,7 +627,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
             <div className="text-sm font-semibold">Offer accepted</div>
             <div className="text-[13px] text-muted mt-0.5">
               You accepted {acceptedBid.institutionName}'s offer at{" "}
-              {(acceptedBid.source === "institution" ? acceptedBid.rate * 100 : acceptedBid.rate).toFixed(2)}% APR.
+              {(headlineOf(acceptedBid).value * 100).toFixed(2)}% {headlineOf(acceptedBid).label}.
             </div>
           </div>
         </div>
@@ -640,11 +664,11 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                 <thead>
                   <tr className="border-b border-ink/6">
                     <th className="text-left px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Provider</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Rate</th>
+                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">{sorted[0] && bidCost(sorted[0]).apr !== null ? sorted[0].terms.quote?.apr_label ?? "APR" : "Rate"}</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Amount</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Term</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Monthly</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider" title="Interest over the term, minus guaranteed cashback">Cost of credit</th>
+                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider" title="Interest and fees over the term, minus guaranteed cashback">Cost of credit</th>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
@@ -652,11 +676,11 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                   {sorted.map((bid, i) => {
                     const cost        = bidCost(bid);
                     const monthly     = cost.monthly;
-                    // Interest minus guaranteed cashback. Was monthly x term, which
-                    // counted the loan itself as a cost.
+                    // Interest and fees minus guaranteed cashback. Was monthly x term,
+                    // which counted the loan itself as a cost.
                     const totalCost   = cost.costOfCredit;
-                    const rateDisplay = (cost.effectiveRate * 100).toFixed(2);
-                    const isBest      = i === 0;
+                    const rateDisplay = (headlineOf(bid, cost).value * 100).toFixed(2);
+                    const isBest      = i === 0 && canStillAccept(bid, now);
                     const isAccepted  = bid.status === "accepted";
                     return (
                       <tr key={bid.id} className={`border-b border-ink/4 last:border-0 transition-colors ${isBest ? "bg-ficium/2" : "hover:bg-ink/2"}`}>
@@ -677,6 +701,9 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                         </td>
                         <td className={`px-4 py-3.5 text-right font-bold ${isBest ? "text-ficium" : "text-ink"}`}>
                           {rateDisplay}%
+                          {cost.apr !== null && (
+                            <div className="text-[10px] font-normal text-muted">{(cost.effectiveRate * 100).toFixed(2)}% interest{cost.upfrontFees + cost.monthlyFees > 0 ? " + fees" : ", no fees"}</div>
+                          )}
                           {cost.rateDiscount > 0 && (
                             <div className="text-[10px] font-normal text-muted">
                               <s>{(cost.headlineRate * 100).toFixed(2)}%</s> with guaranteed discount
@@ -694,7 +721,8 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                           {totalCost ? `MUR ${Math.round(totalCost).toLocaleString()}` : "—"}
                         </td>
                         <td className="px-4 py-3.5 text-right">
-                          {!isClosed && !isAccepted && (
+                          {!isClosed && !isAccepted && !canStillAccept(bid, now) && <span className="text-[11px] text-muted">Ended</span>}
+                          {!isClosed && !isAccepted && canStillAccept(bid, now) && (
                             <Button size="sm" onClick={() => onAccept(bid)} loading={accepting && acceptingBid?.id === bid.id}>
                               Accept
                             </Button>
@@ -712,7 +740,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
             <div className="flex flex-col gap-3">
               {sorted.map((bid, i) => (
                 <BidCard key={bid.id} bid={bid} rank={i + 1}
-                  isBest={i === 0 && !isClosed} canAccept={!isClosed}
+                  isBest={i === 0 && !isClosed && canStillAccept(bid, now)} canAccept={!isClosed && canStillAccept(bid, now)}
                   isAccepting={accepting && acceptingBid?.id === bid.id}
                   onAccept={() => onAccept(bid)}
                 />
@@ -1068,6 +1096,8 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
   const isAccepted  = bid.status === "accepted";
   const cost        = bidCost(bid);
   const monthly     = cost.monthly;
+  const headline    = headlineOf(bid, cost);
+  const quote       = bid.terms.quote;
 
   return (
     <Card padded={false} className={["p-4", isBest ? "border-ficium/30 bg-ficium/2" : "", isAccepted ? "border-success-line bg-success-soft/50" : ""].join(" ")}>
@@ -1085,9 +1115,18 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
               {isBest && <span className="text-[10px] font-bold px-2 py-0.5 bg-ficium text-white rounded-pill">Best value</span>}
             </div>
             <div className="font-display text-2xl font-bold mt-0.5">
-              {(cost.effectiveRate * 100).toFixed(2)}%
-              <span className="text-sm font-normal text-muted ml-1">{bid.rateType === "variable" ? "variable" : "fixed"} APR</span>
+              {(headline.value * 100).toFixed(2)}%
+              <span className="text-sm font-normal text-muted ml-1">{headline.label}</span>
             </div>
+            {cost.apr !== null && (
+              <div className="text-[12px] text-muted">{(cost.effectiveRate * 100).toFixed(2)}% {bid.rateType} interest rate</div>
+            )}
+            {cost.apr !== null && quote?.apr_note && (
+              <div className="text-[11px] text-muted">{quote.apr_label ?? "APR"}: {quote.apr_note}</div>
+            )}
+            {bid.terms.reference && (
+              <div className="text-[11px] text-muted">Follows {bid.terms.reference.label} {bid.terms.reference.margin_pct < 0 ? "−" : "+"} {Math.abs(bid.terms.reference.margin_pct)}%</div>
+            )}
             {cost.rateDiscount > 0 && (
               <div className="text-[11px] text-muted">
                 <s>{(cost.headlineRate * 100).toFixed(2)}%</s> before a guaranteed{" "}
@@ -1113,15 +1152,29 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
                   </div>
                 )}
                 {cost.costOfCredit !== null && (
-                  <div className="bg-paper rounded-lg px-3 py-1.5" title="Interest over the term, minus guaranteed cashback">
+                  <div className="bg-paper rounded-lg px-3 py-1.5" title="Interest and fees over the term, minus guaranteed cashback">
                     <div className="text-[9px] text-muted uppercase tracking-wide">Cost of credit</div>
                     <div className="text-[12px] font-bold text-ink">MUR {Math.round(cost.costOfCredit).toLocaleString()}</div>
                   </div>
                 )}
               </div>
             )}
-            {typeof bid.conditions?.notes === "string" && bid.conditions.notes && (
-              <p className="text-xs text-muted mt-1 leading-relaxed bg-paper rounded-lg px-3 py-2">{bid.conditions.notes}</p>
+            {quote && (quote.fees.length > 0 || !cost.paysYou) && (
+              <ul className="mt-2 text-[12px] text-ink space-y-0.5">
+                {quote.fees.length === 0 && <li className="text-muted">No fees</li>}
+                {quote.fees.map((f, i) => (
+                  <li key={i}><span className="text-muted">{f.label}:</span> MUR {Number(f.amount).toLocaleString()}{f.when === "monthly" ? " a month" : ""}</li>
+                ))}
+              </ul>
+            )}
+            {bid.terms.late_charges && <p className="text-[12px] text-ink mt-1"><span className="text-muted">Late payment:</span> {bid.terms.late_charges}</p>}
+            {bid.conditionsText && (
+              <p className="text-xs text-muted mt-1 leading-relaxed bg-paper rounded-lg px-3 py-2">{bid.conditionsText}</p>
+            )}
+            {bid.acceptBy && !isAccepted && (
+              <p className={`text-[12px] mt-2 ${canAccept ? "text-ink" : "text-muted"}`}>
+                {canStillAccept(bid) ? <>Accept by <strong>{fmtDateTime(bid.acceptBy)}</strong></> : `Ended ${fmtDateTime(bid.acceptBy)}`}
+              </p>
             )}
             {/* Per-product breakdown — mixed_portfolio bids only */}
             {bid.allocations && bid.allocations.length > 0 && (
@@ -1168,7 +1221,7 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
               <p className="mt-1.5 text-[10px] text-muted">
                 Not in the price above:{" "}
                 {cost.notCounted.filter(n => n.reason !== "no_value").map(n =>
-                  `${n.benefit.title} (${n.reason === "not_guaranteed" ? "not guaranteed" : "fee amount not given"})`,
+                  `${n.benefit.title} (${n.reason === "not_guaranteed" ? "not guaranteed" : "which fee it covers is not stated"})`,
                 ).join(", ")}.
               </p>
             )}
