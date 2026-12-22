@@ -664,7 +664,7 @@ function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, a
                 <thead>
                   <tr className="border-b border-ink/6">
                     <th className="text-left px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Provider</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">{sorted[0] && bidCost(sorted[0]).apr !== null ? "APR" : "Rate"}</th>
+                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">{sorted[0] && bidCost(sorted[0]).apr !== null ? sorted[0].terms.quote?.apr_label ?? "APR" : "Rate"}</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Amount</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Term</th>
                     <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Monthly</th>
@@ -1120,6 +1120,9 @@ function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
             </div>
             {cost.apr !== null && (
               <div className="text-[12px] text-muted">{(cost.effectiveRate * 100).toFixed(2)}% {bid.rateType} interest rate</div>
+            )}
+            {cost.apr !== null && quote?.apr_note && (
+              <div className="text-[11px] text-muted">{quote.apr_label ?? "APR"}: {quote.apr_note}</div>
             )}
             {bid.terms.reference && (
               <div className="text-[11px] text-muted">Follows {bid.terms.reference.label} {bid.terms.reference.margin_pct < 0 ? "−" : "+"} {Math.abs(bid.terms.reference.margin_pct)}%</div>

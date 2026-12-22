@@ -95,6 +95,15 @@ describe("fees and APR", () => {
     expect([cheapLooking, honest].sort(byEffectiveCost)[0]).toBe(honest);
   });
 
+  it("uses the country's own name for the figure, and ranks across a change of method", () => {
+    const q = (rate: number, apr: number, apr_method: "nominal" | "effective", apr_label?: string) => bid(rate, [], { terms: { quote: {
+      pricing: "instalment_loan", fees: [], upfront_fees: 0, monthly_fees: 0, apr, apr_method, apr_label } } });
+    const before = q(0.09, 0.09, "nominal");
+    const after = q(0.0895, 0.0933, "effective", "Annual cost");
+    expect(headlineOf(after).label).toBe("Annual cost, fees included");
+    expect([before, after].sort(byEffectiveCost)[0]).toBe(after);
+  });
+
   it("puts the highest rate first where the bank pays you, and never calls it APR", () => {
     const dep = (r: number) => bid(r, [], { terms: { quote: { pricing: "pays_customer", fees: [], upfront_fees: 0, monthly_fees: 0 } } });
     const low = dep(0.03), high = dep(0.05);
