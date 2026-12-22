@@ -31,15 +31,15 @@ const tap = async (name: string | RegExp) => {
   await act(async () => { fireEvent.click(el); await new Promise(r => setTimeout(r, 250)); });
 };
 
-describe("client anonymity switched off", () => {
+describe("items visible from posting", () => {
   it("asks for agreement before posting and sends it", async () => {
     const { mergeAppSettings } = await import("@/shared/settings/appSettings");
-    settings.value = mergeAppSettings({ "privacy.client_anonymous": false });
+    settings.value = mergeAppSettings({ "client_info.full_name": "posted", "client_info.phone": "posted", "client_info.document_number": "accepted" });
     try {
       rpc.mockResolvedValue({ data: null, error: { message: "not there" } });
       vi.mocked(createRequest).mockResolvedValue({ ok: true, requestId: "r1" });
       await open("/requests/new?type=mortgage");
-      expect(screen.getByText("Providers see your name")).toBeTruthy();
+      expect(screen.getByText("Providers see your name and phone")).toBeTruthy();
       await tap("Purchase"); await tap("House"); await tap(/Continue/);
       fireEvent.change(await screen.findByPlaceholderText(/Flic en Flac/), { target: { value: "Moka" } });
       await tap(/Continue/);
@@ -49,10 +49,12 @@ describe("client anonymity switched off", () => {
       const post = (await screen.findByText("Post request")).closest("button")!;
       expect(post.disabled).toBe(true);
       expect(screen.queryByText(/Your identity stays private/)).toBeNull();
+      expect(screen.getByText(/I agree that providers see my name and phone on this request/)).toBeTruthy();
+      expect(screen.getByText(/gets your email, address and date of birth once/)).toBeTruthy();
       fireEvent.click(screen.getByRole("checkbox"));
       expect(post.disabled).toBe(false);
       await tap("Post request");
-      expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ shareName: true }));
+      expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ shareOnPosting: ["full_name", "phone"], namedBidderConsent: false }));
     } finally { settings.value = null; }
   });
 });

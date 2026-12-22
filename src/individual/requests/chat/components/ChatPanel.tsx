@@ -69,7 +69,7 @@ export default function ChatPanel({ requestId }: { requestId: string }) {
           )}
         </div>
       )}
-      <Conversation key={current.institution_id} requestId={requestId} nameShared={data.name_shared} questions={data.questions} checkedAt={dataUpdatedAt}
+      <Conversation key={current.institution_id} requestId={requestId} questions={data.questions} checkedAt={dataUpdatedAt}
         thread={{ ...current, name: label(current, threads) }} />
     </>
   );

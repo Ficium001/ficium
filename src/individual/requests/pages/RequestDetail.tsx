@@ -20,6 +20,8 @@ import ChatPanel from "../chat/components/ChatPanel";
 import { useChatLive, useChatOverview } from "../chat/hooks/useChat";
 import { supabase } from "../../../shared/lib/supabase";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
+import { clientItems, itemWords } from "@/shared/lib/clientInfo";
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import { useVault } from "../../vault/hooks/useVault";
@@ -356,7 +358,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           <div className="flex items-center gap-2 mb-4">
             <User size={15} className="text-ficium" />
             <span className="text-[12px] font-bold text-ficium uppercase tracking-wider">Your profile</span>
-            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.nameShared ? "Shown to providers with your name" : "Shown anonymously to providers"}</span>
+            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.sharedOnPosting.length ? `Shown to providers with your ${itemWords(request.sharedOnPosting)}` : "Shown anonymously to providers"}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <ProfileStat label="Credit Score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
@@ -742,17 +744,20 @@ function BidIdentityTag({ bid }: { bid: Bid }) {
 }
 
 /* ── Share details with named providers (open requests) ── */
-function NamedConsentCard({ requestId, consent }: { requestId: string; consent: boolean }) {
+function NamedConsentCard({ requestId, consent, shared }: { requestId: string; consent: boolean; shared: string[] }) {
   const [error, setError] = useState<string | null>(null);
   const { mutate, isPending } = useNamedBidderConsent(requestId);
+  // What a named bidder may have now, less what every provider already sees on this request.
+  const { posted, bid } = clientItems(useAppSettings());
+  const items = [...posted, ...bid].filter((k) => !shared.includes(k));
   return (
     <div className="mt-6">
-      <NamedBidderConsent checked={consent} disabled={isPending} onChange={(v) => {
+      <NamedBidderConsent items={items} checked={consent} disabled={isPending} onChange={(v) => {
         setError(null);
-        mutate(v, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
+        mutate({ consent: v, fields: items }, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
                     onError: () => setError("Couldn't save your choice. Check your connection and try again.") });
       }} />
-      {consent && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
+      {consent && items.length > 0 && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
       {error && <p role="alert" className="text-[12px] text-danger-strong mt-2 px-1">{error}</p>}
     </div>
   );
@@ -977,8 +982,8 @@ export default function RequestDetail() {
               </span>
               {chat && (
                 <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
-                  {chat.identity_shared || request.nameShared ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
-                  <span className="text-[10px] text-white/50 font-medium">{chat.identity_shared ? "Details shared" : request.nameShared ? "Name shared" : "Anonymous"}</span>
+                  {chat.identity_shared || request.sharedOnPosting.length ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
+                  <span className="text-[10px] text-white/50 font-medium">{!chat.identity_shared && !request.sharedOnPosting.length ? "Anonymous" : !chat.identity_shared && request.sharedOnPosting.join() === "full_name" ? "Name shared" : "Details shared"}</span>
                 </div>
               )}
             </div>
@@ -1031,7 +1036,7 @@ export default function RequestDetail() {
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
         {tab === "plan" && request.status === "open" && (
           <>
-            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} />
+            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} shared={request.sharedOnPosting} />
             <CancelRequestCard requestId={request.id} bidCount={bids.length} />
           </>
         )}

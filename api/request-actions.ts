@@ -101,7 +101,6 @@ async function route(req: any, res: any): Promise<void> {
     if (!data) return Response.error(res, "Request not found", 404, "NOT_FOUND");
     return Response.ok(res, {
       identity_shared: data.identity_shared,
-      name_shared: data.name_shared === true,
       threads: data.threads,
       questions: chatTemplates("borrower", data.product_type).map((t) => ({ code: t.code, label: t.label })),
     });

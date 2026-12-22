@@ -25,6 +25,8 @@ export interface ChatThread {
   rate: number | null;
   /** This provider has the client's name, contact details and ID number. */
   knows_client: boolean;
+  /** The identifying items this provider has. */
+  knows: string[];
   state: "won" | "open" | "closed";
   closed_reason: "other_accepted" | "offer_ended" | null;
   unread: number;
@@ -33,8 +35,6 @@ export interface ChatThread {
 export interface ChatOverview {
   /** At least one provider has the client's details, so the request is no longer anonymous. */
   identity_shared: boolean;
-  /** The request was posted with the client's name on it. */
-  name_shared: boolean;
   threads: ChatThread[];
   questions: { code: string; label: string }[];
 }

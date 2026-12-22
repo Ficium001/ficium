@@ -15,7 +15,8 @@ import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav } from "../../../shared/ui";
 import NamedBidderConsent from "../components/NamedBidderConsent";
-import NameNotice from "../components/NameNotice";
+import SharingNotice from "../components/SharingNotice";
+import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
@@ -59,6 +60,8 @@ function resolveQuestion(q: Question, answers: Record<string, string>): Question
 }
 
 /** Answers that still apply: drops a price and contribution left over from a purpose the borrower changed. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+
 function activeAnswers(p: Product, answers: Record<string, string>): Record<string, string> {
   const out = { ...answers };
   for (const q of p.questions) {
@@ -142,7 +145,7 @@ function QuestionScreen({
   };
 
   const pct = Math.round((questionNum / totalQuestions) * 100);
-  const anonymous = useAppSettings()["privacy.client_anonymous"];
+  const namePrivate = !clientItems(useAppSettings()).posted.includes("full_name");
 
   return (
     <div className="flex flex-col min-h-[60vh]">
@@ -162,8 +165,8 @@ function QuestionScreen({
         {question.question}
       </h2>
       {question.subtext && (
-        // The catalogue's wording may promise "not your name": true only while clients are anonymous.
-        <p className="text-[13px] text-muted mb-6">{anonymous ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, "")}</p>
+        // The catalogue's wording may promise "not your name": true only while the name is not shown on posting.
+        <p className="text-[13px] text-muted mb-6">{namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, "")}</p>
       )}
       {!question.subtext && <div className="mb-6" />}
 
@@ -354,11 +357,13 @@ export default function NewRequest() {
   const [inviteNote,   setInviteNote]   = useState<string | null>(null);
   const [deadlineDays, setDeadlineDays] = useState(14);
   const [namedConsent, setNamedConsent] = useState(false);
-  const anonymous = useAppSettings()["privacy.client_anonymous"];
-  // Asked for every request, never remembered in a draft.
-  const [nameAgreed, setNameAgreed] = useState(false);
-  const shareName = !anonymous && nameAgreed;
-  const mustAgree = !anonymous && !nameAgreed;
+  const { posted, bid } = clientItems(useAppSettings());
+  const anonymous = posted.length === 0;
+  // Agreed to for every request and for exactly this list; never remembered in a draft.
+  const [agreedTo, setAgreedTo] = useState("");
+  const agreed = agreedTo === posted.join();
+  const setAgreed = (v: boolean) => setAgreedTo(v ? posted.join() : "");
+  const mustAgree = !anonymous && !agreed;
 
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
@@ -453,7 +458,7 @@ export default function NewRequest() {
 
   const submitMultiProduct = async () => {
     setSubmitting(true); setError(null);
-    const decisionDeadline = new Date(Date.now() + deadlineDays * 86_400_000).toISOString();
+    const decisionDeadline = inDays(deadlineDays);
     const result = await createMultiProductRequest({
       totalAmount:          quizAmount,
       purpose:              multiPurpose,
@@ -464,8 +469,9 @@ export default function NewRequest() {
         productType: t,
         amount: allocationMode === "client_specified" ? (lineAmounts[t] ?? null) : null,
       })),
-      namedBidderConsent: namedConsent,
-      shareName,
+      namedBidderConsent: namedConsent && bid.length > 0,
+      namedBidderFields: bid,
+      shareOnPosting: agreed ? posted : [],
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
     void draft.complete();
@@ -565,7 +571,7 @@ export default function NewRequest() {
     setSubmitting(true); setError(null);
     const amount      = Number(answers["__amount"] || product.defaultAmount);
     const termMonths  = Number(answers["__term"]   || product.defaultTerm);
-    const decisionDeadline = new Date(Date.now() + deadlineDays * 86_400_000).toISOString();
+    const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
       amount,
@@ -575,8 +581,9 @@ export default function NewRequest() {
       productAnswers:      Object.fromEntries(
         Object.entries(activeAnswers(product, answers)).filter(([k, v]) => v && !k.startsWith("__"))
       ),
-      namedBidderConsent:  namedConsent,
-      shareName,
+      namedBidderConsent: namedConsent && bid.length > 0,
+      namedBidderFields: bid,
+      shareOnPosting: agreed ? posted : [],
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
 
@@ -631,7 +638,7 @@ export default function NewRequest() {
           </Link>
           <div className="flex items-center gap-1.5 bg-white/8 border border-white/10 rounded-pill px-3 py-1.5">
             {anonymous ? <Lock size={11} className="text-white/50" /> : <UserCheck size={11} className="text-white/50" />}
-            <span className="text-[11px] text-white/50 font-medium">{anonymous ? "Anonymous to providers" : "Providers see your name"}</span>
+            <span className="text-[11px] text-white/50 font-medium">{anonymous ? "Anonymous to providers" : `Providers see your ${posted.length > 2 ? "details" : itemWords(posted)}`}</span>
           </div>
         </div>
         <h1 className="font-display text-[28px] font-extrabold text-white leading-tight mb-8">
@@ -991,7 +998,7 @@ export default function NewRequest() {
             )}
 
             <div className="mb-4">
-              <label className="text-[13px] font-semibold text-ink block mb-2">What's this for? <span className="text-muted font-normal">({anonymous ? "providers see this, not your name" : "providers see this"})</span></label>
+              <label className="text-[13px] font-semibold text-ink block mb-2">What's this for? <span className="text-muted font-normal">({posted.includes("full_name") ? "providers see this" : "providers see this, not your name"})</span></label>
               <input type="text" value={multiPurpose} onChange={e => setMultiPurpose(e.target.value)}
                 placeholder="e.g. Diversifying savings, retirement planning"
                 className="w-full px-4 py-3 rounded-xl border border-ink/10 text-[14px]" />
@@ -1003,8 +1010,8 @@ export default function NewRequest() {
                 onChange={e => setMultiTermMonths(Number(e.target.value))} className="w-full" />
             </div>
 
-            {!anonymous && <NameNotice agreed={nameAgreed} onChange={setNameAgreed} className="mb-4" />}
-            <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
+            {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mb-4" />}
+            <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
 
             {error && (
               <div className="flex items-center gap-2 text-danger-strong text-[13px] mb-4">
@@ -1099,8 +1106,8 @@ export default function NewRequest() {
                 )}
               </div>
 
-              {!anonymous && <NameNotice agreed={nameAgreed} onChange={setNameAgreed} className="mx-6 mb-5" />}
-              <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
+              {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mx-6 mb-5" />}
+              <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden bg-white px-4 py-3.5">
                 <div className="flex items-center gap-3 mb-3">
@@ -1134,7 +1141,7 @@ export default function NewRequest() {
               {anonymous && <div className="mx-6 mb-5 flex items-start gap-2.5 bg-ficium/4 border border-ficium/12 rounded-xl px-4 py-3">
                 <Lock size={13} className="text-ficium shrink-0 mt-0.5" />
                 <p className="text-[12px] text-ink/70 leading-relaxed">
-                  {namedConsent
+                  {namedConsent && bid.length > 0
                     ? "Providers that bid anonymously see only your request details. Those that show their name get your details once they bid."
                     : "Your identity stays private. Providers see only your request details until you accept an offer."}
                 </p>

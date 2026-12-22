@@ -1,3 +1,4 @@
+import { clientItems } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
 import { Controller }     from "react-hook-form";
 import type { Control, UseFormRegister, FieldErrors, UseFormSetValue } from "react-hook-form";
@@ -25,7 +26,7 @@ export function Step3Compliance({
   control, register, errors, setValue, isPep, sourceOfWealth,
   h, submitError, isSubmitting,
 }: Step3Props) {
-  const anonymous = useAppSettings()["privacy.client_anonymous"];
+  const anonymous = clientItems(useAppSettings()).posted.length === 0;
   return (
     <div className="flex flex-col gap-6 pt-4 animate-in fade-in slide-in-from-right-4 duration-300">
       <div>
@@ -172,7 +173,7 @@ export function Step3Compliance({
         <p className="text-[12px] text-ink/70 leading-relaxed">
           {anonymous
             ? "Banks see your profile without your name or contact details until you accept a bid."
-            : "Banks see your name only if you agree when you post a request, and your contact details only once you choose to share them."}
+            : "Before you post a request we show you exactly what banks will see about you, and you decide."}
         </p>
       </div>
 
