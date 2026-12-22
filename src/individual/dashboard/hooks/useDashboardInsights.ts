@@ -23,7 +23,7 @@ export function useDashboardInsights() {
           icon:  BarChart2,
           color: "var(--color-primary)",
           bg:    "color-mix(in srgb, var(--color-primary) 12%, transparent)",
-          text:  `${r.product_type.replace(/_/g, " ")} on Ficium: avg ${r.avg_rate_pct}% APR — ${r.bid_count} competing bids across ${r.request_count} requests`,
+          text:  `${r.product_type.replace(/_/g, " ")} on Ficium: avg ${r.avg_rate_pct}% interest — ${r.bid_count} competing bids across ${r.request_count} requests`,
           type:  "info" as const,
         })) ?? []),
         ...(intel?.acceptanceIntel?.slice(0, 1).map((a) => ({
