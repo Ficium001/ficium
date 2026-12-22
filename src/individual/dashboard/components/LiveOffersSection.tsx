@@ -1,13 +1,14 @@
 /**
  * LiveOffersSection
  *
- * Shows the best live bids across all the user's open requests —
- * the core value-prop of Ficium made visible on the home screen.
+ * Shows the live bids on the user's open requests — the core value-prop
+ * of Ficium made visible on the home screen. Every bank gets the same row,
+ * in the order the offers arrived: the app doesn't rank or recommend.
  *
- * Layout mirrors the design reference:
+ * Layout:
  *   - Section header with "View all →"
  *   - Active request selector (if multiple)
- *   - Ranked bid rows: logo | name | rate | "Best Offer" badge | "View" CTA
+ *   - Bid rows: avatar | name, monthly payment, age | rate
  *
  * Data: reads from the requests + bids already cached by React Query
  * so there are no extra network calls on mount.
@@ -15,10 +16,13 @@
 
 import { useState }                  from "react";
 import { useNavigate }               from "react-router-dom";
-import { TrendingDown, Zap, Clock }  from "lucide-react";
+import { ChevronRight, Clock, Users } from "lucide-react";
 import { useMyRequests, useMyOpenRequestBids } from "@/individual/requests/hooks/useRequests";
 import type { RequestSummary }       from "@/individual/requests/api/requests";
 import type { Bid }                  from "@/individual/requests/api/requests";
+import { bidKind, bidFigures, rateRange, sortBids, yearlyFigures } from "@/individual/requests/bids/lib/bidFacts";
+import { BidderAvatar }              from "@/individual/requests/bids/components/Bidder";
+import { formatAmount, formatDistanceToNow, formatRate } from "@/shared/lib/format";
 
 // ─── helpers ──────────────────────────────────────────────────
 
@@ -44,257 +48,47 @@ function fmtAmt(n: number) {
   return `Rs ${n}`;
 }
 
-/** Full comma-grouped amount, e.g. "Rs 32,450" — used in the hero row
- *  where precision reads as trustworthy rather than cluttered. */
-function fmtComma(n: number) {
-  return `Rs ${Math.round(n).toLocaleString("en-US")}`;
-}
-
-/** Standard amortizing monthly payment. Falls back gracefully if the
- *  bid is missing amount/term data. */
-function monthlyPayment(amount: number, ratePct: number, termMonths: number): number | null {
-  if (!amount || !termMonths) return null;
-  const r = ratePct / 100 / 12;
-  if (r === 0) return amount / termMonths;
-  const factor = Math.pow(1 + r, termMonths);
-  return (amount * r * factor) / (factor - 1);
-}
-
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 2)    return "Just now";
-  if (mins < 60)   return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24)    return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1)  return "Yesterday";
-  return `${days}d ago`;
-}
-
-/** Derive an initials avatar from an institution name */
-function institutionInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(w => w[0].toUpperCase())
-    .join("");
-}
-
-/** Deterministic pastel bg from institution name */
-function institutionColor(name: string): string {
-  const PALETTES = [
-    { bg: "var(--color-info-tint)", text: "var(--color-info-strong)" },
-    { bg: "var(--color-primary-tint)", text: "var(--color-brand-deep)" },
-    { bg: "var(--color-success-tint)", text: "var(--color-success-strong)" },
-    { bg: "var(--color-highlight-tint)", text: "var(--color-highlight-strong)" },
-    { bg: "var(--color-warning-tint)", text: "var(--color-warning-strong)" },
-    { bg: "var(--color-danger-tint)", text: "var(--color-danger-strong)" },
-  ];
-  const idx = name.charCodeAt(0) % PALETTES.length;
-  return PALETTES[idx]!.bg;
-}
-function institutionTextColor(name: string): string {
-  const PALETTES = [
-    { bg: "var(--color-info-tint)", text: "var(--color-info-strong)" },
-    { bg: "var(--color-primary-tint)", text: "var(--color-brand-deep)" },
-    { bg: "var(--color-success-tint)", text: "var(--color-success-strong)" },
-    { bg: "var(--color-highlight-tint)", text: "var(--color-highlight-strong)" },
-    { bg: "var(--color-warning-tint)", text: "var(--color-warning-strong)" },
-    { bg: "var(--color-danger-tint)", text: "var(--color-danger-strong)" },
-  ];
-  const idx = name.charCodeAt(0) % PALETTES.length;
-  return PALETTES[idx]!.text;
-}
-
 // ─── sub-components ───────────────────────────────────────────
 
-/** Avatar: logo image with initials fallback */
-function InstitutionAvatar({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (logoUrl && !imgFailed) {
-    return (
-      <img
-        src={logoUrl}
-        alt={name}
-        onError={() => setImgFailed(true)}
-        className="w-10 h-10 rounded-xl object-contain border border-ink/6 bg-white"
-      />
-    );
-  }
-
-  return (
-    <div
-      className="w-10 h-10 rounded-xl flex items-center justify-center text-[13px] font-bold shrink-0"
-      style={{
-        background: institutionColor(name),
-        color:      institutionTextColor(name),
-      }}
-    >
-      {institutionInitials(name)}
-    </div>
-  );
-}
-
-/** Hero row for the #1 ranked bid — mirrors the reference layout:
- *  logo/name/badge on the left, then Interest rate | Monthly payment |
- *  Term stat columns, then a prominent View offer CTA. Collapses to a
- *  stacked 2-col stat grid on mobile. */
-function HeroBidRow({
-  bid,
-  requestId,
-}: {
-  bid:       Bid;
-  requestId: string;
-}) {
-  const navigate = useNavigate();
-  const payment  = monthlyPayment(bid.amountOffered, Number(bid.rate), bid.termMonths);
-
-  return (
-    <div
-      className="group rounded-[16px] bg-success-soft border border-success-tint p-4 cursor-pointer hover:bg-success-tint/50 transition-colors"
-      onClick={() => navigate(`/requests/${requestId}`)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={e => e.key === "Enter" && navigate(`/requests/${requestId}`)}
-      aria-label={`View ${bid.institutionName} offer at ${bid.rate}%`}
-    >
-      <div className="flex items-center gap-3 mb-3 sm:mb-0">
-        <InstitutionAvatar name={bid.institutionName} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[13px] font-bold text-ink truncate">{bid.institutionName}</span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-tint text-success-strong shrink-0">
-              <Zap size={9} />
-              Best Offer
-            </span>
-          </div>
-          <div className="flex items-center gap-1 text-[11px] text-muted mt-0.5">
-            <Clock size={10} />
-            {timeAgo(bid.submittedAt)}
-            {bid.rateType === "variable" && (
-              <span className="ml-1 text-warning-strong font-medium">· variable</span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4 sm:gap-6 flex-wrap sm:flex-nowrap">
-        <div className="flex-1 min-w-[70px]">
-          <div className="text-[10px] text-muted font-medium mb-0.5">Interest rate</div>
-          <div className="text-[16px] sm:text-[18px] font-extrabold font-display text-success-strong leading-none">
-            {Number(bid.rate).toFixed(2)}% <span className="text-[10px] font-medium text-muted">p.a.</span>
-          </div>
-        </div>
-
-        {payment != null && (
-          <div className="flex-1 min-w-[90px]">
-            <div className="text-[10px] text-muted font-medium mb-0.5">Monthly payment</div>
-            <div className="text-[16px] sm:text-[18px] font-extrabold font-display text-ink leading-none">
-              {fmtComma(payment)}
-            </div>
-          </div>
-        )}
-
-        {bid.termMonths > 0 && (
-          <div className="flex-1 min-w-[70px]">
-            <div className="text-[10px] text-muted font-medium mb-0.5">Term</div>
-            <div className="text-[16px] sm:text-[18px] font-extrabold font-display text-ink leading-none">
-              {bid.termMonths >= 12 ? `${Math.round(bid.termMonths / 12)} yrs` : `${bid.termMonths} mo`}
-            </div>
-          </div>
-        )}
-
-        <span
-          className="shrink-0 text-[12px] sm:text-[13px] font-bold px-4 py-2.5 rounded-[10px] bg-success text-white group-hover:bg-success-strong transition-colors w-full sm:w-auto text-center"
-          aria-hidden="true"
-        >
-          View offer
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Single bid row */
+/** One offer. Every bank gets the same row. */
 function BidRow({
   bid,
-  isBest,
-  requestId,
+  yearly,
+  isApr,
+  request,
 }: {
-  bid:       Bid;
-  isBest:    boolean;
-  requestId: string;
+  bid:     Bid;
+  /** The APR or interest rate, a decimal fraction. */
+  yearly:  number;
+  isApr:   boolean;
+  request: RequestSummary;
 }) {
   const navigate = useNavigate();
+  const { monthly } = bidFigures(bid, bidKind(request.productType));
+  const figure = `${formatRate(yearly)}${isApr ? " APR" : ""}`;
+  const details = [
+    monthly !== null && `${formatAmount(Math.round(monthly))} a month`,
+    bid.rateType === "variable" && "Variable",
+    formatDistanceToNow(bid.submittedAt),
+  ].filter(Boolean).join(" · ");
 
   return (
-    <div
-      className={[
-        "group flex items-center gap-3 px-4 py-3.5 rounded-[14px] transition-colors cursor-pointer",
-        isBest
-          ? "bg-success-soft border border-success-tint hover:bg-success-tint/60"
-          : "bg-white border border-ink/6 hover:bg-ink/2",
-      ].join(" ")}
-      onClick={() => navigate(`/requests/${requestId}`)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={e => e.key === "Enter" && navigate(`/requests/${requestId}`)}
-      aria-label={`View ${bid.institutionName} offer at ${bid.rate}%`}
+    <button
+      type="button"
+      className="w-full flex items-center gap-3 px-4 py-3.5 rounded-[14px] text-left transition-colors bg-white border border-ink/6 hover:bg-ink/2"
+      onClick={() => navigate(`/requests/${request.id}`)}
+      aria-label={`View ${bid.institutionName} offer at ${figure}`}
     >
-      {/* Logo */}
-      <InstitutionAvatar name={bid.institutionName} />
-
-      {/* Name + time */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[13px] font-bold text-ink truncate">
-            {bid.institutionName}
-          </span>
-          {isBest && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-tint text-success-strong shrink-0">
-              <Zap size={9} />
-              Best Offer
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1 text-[11px] text-muted mt-0.5">
-          <Clock size={10} />
-          {timeAgo(bid.submittedAt)}
-          {bid.rateType === "variable" && (
-            <span className="ml-1 text-warning-strong font-medium">· variable</span>
-          )}
-        </div>
-      </div>
-
-      {/* Rate */}
-      <div className="text-right shrink-0">
-        <div
-          className={[
-            "text-[18px] font-extrabold font-display leading-none",
-            isBest ? "text-success-strong" : "text-ink",
-          ].join(" ")}
-        >
-          {Number(bid.rate).toFixed(2)}%
-        </div>
-        <div className="text-[10px] text-muted font-medium">p.a.</div>
-      </div>
-
-      {/* View CTA */}
-      <span
-        className={[
-          "shrink-0 text-[12px] font-bold px-3 py-1.5 rounded-[8px] transition-colors",
-          isBest
-            ? "bg-success text-white group-hover:bg-success-strong"
-            : "border border-ink/12 text-ink group-hover:bg-ink/4",
-        ].join(" ")}
-        aria-hidden="true"
-      >
-        View
+      <BidderAvatar name={bid.institutionName} />
+      <span className="flex-1 min-w-0">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-[15px] font-bold text-ink leading-snug">{bid.institutionName}</span>
+          <span className="text-[18px] font-extrabold font-display leading-none text-ink shrink-0">{figure}</span>
+        </span>
+        <span className="block text-[13px] text-muted mt-1">{details}</span>
       </span>
-    </div>
+      <ChevronRight size={16} className="text-ink/25 shrink-0" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -312,8 +106,9 @@ function RequestBidPanel({
 }) {
   const navigate = useNavigate();
 
-  // Sort ascending by rate (lower = better for borrower products)
-  const sorted = [...bids].sort((a, b) => Number(a.rate) - Number(b.rate));
+  const kind   = bidKind(request.productType);
+  const sorted = sortBids(bids, kind);
+  const yearly = yearlyFigures(sorted, kind);
   const visible = sorted.slice(0, maxRows);
   const hidden  = sorted.length - visible.length;
 
@@ -346,13 +141,9 @@ function RequestBidPanel({
 
   return (
     <div className="space-y-2">
-      {visible.map((bid, i) =>
-        i === 0 ? (
-          <HeroBidRow key={bid.id} bid={bid} requestId={request.id} />
-        ) : (
-          <BidRow key={bid.id} bid={bid} isBest={false} requestId={request.id} />
-        ),
-      )}
+      {visible.map((bid, i) => (
+        <BidRow key={bid.id} bid={bid} yearly={yearly.figures[i]} isApr={yearly.isApr} request={request} />
+      ))}
       {hidden > 0 && (
         <button
           onClick={() => navigate(`/requests/${request.id}`)}
@@ -480,9 +271,7 @@ export function LiveOffersSection() {
 
   const totalBids = liveRequests.reduce((s, r) => s + (bidsByRequest[r.id]?.length ?? 0), 0);
   const activeBids = activeRequest ? (bidsByRequest[activeRequest.id] ?? []) : [];
-  const activeBestRate = activeBids.length
-    ? Math.min(...activeBids.map(b => Number(b.rate)))
-    : null;
+  const activeRates = activeRequest ? rateRange(activeBids, bidKind(activeRequest.productType)) : null;
 
   return (
     <div className="bg-white rounded-[22px] border border-ink/6 shadow-card p-5">
@@ -497,15 +286,15 @@ export function LiveOffersSection() {
             Live offers{" "}
             <span className="text-ficium">for you</span>
           </h2>
-          <p className="text-[12px] text-success-strong font-medium mt-0.5 flex items-center gap-1">
-            <TrendingDown size={12} />
+          <p className="text-[12px] text-muted font-medium mt-0.5 flex items-center gap-1">
+            <Users size={12} />
             {totalBids} bid{totalBids !== 1 ? "s" : ""} across {liveRequests.length} request{liveRequests.length !== 1 ? "s" : ""}
           </p>
         </div>
         <div className="text-right shrink-0 ml-4">
-          {activeBestRate !== null && (
-            <p className="text-[13px] font-extrabold font-display text-success-strong leading-none mb-1.5">
-              Best {activeBestRate.toFixed(2)}% p.a.
+          {activeRates !== null && (
+            <p className="text-[13px] font-extrabold font-display text-ink leading-none mb-1.5">
+              {activeRates}
             </p>
           )}
           <button

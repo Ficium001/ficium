@@ -2,6 +2,7 @@ import { supabase , getCachedUser } from "@/shared/lib/supabase";
 import { audit } from "@/shared/lib/audit";
 import { formatProductType } from "@/shared/lib/format";
 import { apiUrl, confirmSensitiveAction } from "@/shared/platform";
+import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
 export { formatProductType } from "@/shared/lib/format";
 
 /* ---------- Types ---------- */
@@ -159,7 +160,8 @@ export type RequestSummary = {
   status:      RequestStatus;
   createdAt:   string;
   bidCount:    number;
-  bestRate:    number | null;
+  /** Rates offered so far, e.g. "6.50% – 7.00%". */
+  rateRange:   string | null;
 };
 
 /* ---------- Get my requests (list) ---------- */
@@ -181,8 +183,7 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token ?? "";
 
-  const bidMap = new Map<string, { count: number; bestRate: number | null }>();
-  for (const id of ids) bidMap.set(id, { count: 0, bestRate: null });
+  const bidMap = new Map<string, Bid[]>();
 
   try {
     const r = await fetch(apiUrl("/api/request-bids-bulk"), {
@@ -191,19 +192,9 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
       body: JSON.stringify({ requestIds: ids }),
     });
     if (r.ok) {
-      const json = await r.json() as { ok: boolean; data?: Record<string, Array<{ rate: number }>> };
+      const json = await r.json() as { ok: boolean; data?: Record<string, Array<Record<string, unknown>>> };
       const bulkData = json?.ok ? json.data : null;
-      if (bulkData) {
-        for (const [rid, bids] of Object.entries(bulkData)) {
-          const entry = bidMap.get(rid);
-          if (!entry) continue;
-          entry.count = bids.length;
-          for (const bid of bids) {
-            const rate = Number(bid.rate);
-            if (entry.bestRate === null || rate < entry.bestRate) entry.bestRate = rate;
-          }
-        }
-      }
+      for (const [rid, bids] of Object.entries(bulkData ?? {})) bidMap.set(rid, bids.map(mapApiBid));
     }
   } catch { /* bids unavailable — requests still render */ }
 
@@ -213,8 +204,8 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
     amount:      r.amount,
     status:      r.status,
     createdAt:   r.created_at,
-    bidCount:    bidMap.get(r.id)?.count    ?? 0,
-    bestRate:    bidMap.get(r.id)?.bestRate ?? null,
+    bidCount:    bidMap.get(r.id)?.length ?? 0,
+    rateRange:   rateRange(bidMap.get(r.id) ?? [], bidKind(r.product_type)),
   }));
 }
 
@@ -380,6 +371,28 @@ export async function cancelRequest(requestId: string): Promise<{ ok: true } | {
   return { ok: false, error: CANCEL_ERRORS[res?.error ?? ""] ?? "Couldn't cancel this request. Try again shortly." };
 }
 
+/* ---------- Relist ---------- */
+
+/**
+ * Ask the banks again. An expired or declined request reopens for 14 days; a declined deal becomes a
+ * new request. Returns the request that is now open.
+ */
+export async function relistRequest(
+  requestId: string,
+): Promise<{ ok: true; requestId: string } | { ok: false; error: string }> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const res = await fetch(apiUrl("/api/request-actions"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` },
+    // The endpoint reads a POST's action from the body, not from the URL.
+    body: JSON.stringify({ action: "relist", requestId }),
+  });
+  const body = await res.json().catch(() => null) as { error?: unknown; data?: { request_id?: unknown } } | null;
+  const openId = body?.data?.request_id;
+  if (res.ok && typeof openId === "string") return { ok: true, requestId: openId };
+  return { ok: false, error: typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again." };
+}
+
 
 /* ---------- Get single request ---------- */
 
@@ -415,7 +428,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
 
 const UNIT_MAX = { rate_pa: 0.1, fee_fraction: 1, amount: Infinity } as const;
 
-/** Benefits now set the ranking, so trust only well-formed numbers (contract 1.3.0
+/** Benefits change the figures shown, so trust only well-formed numbers (contract 1.3.0
  *  limits). Anything else falls back to wording only. */
 export function normalizeBenefit(raw: Record<string, unknown>): BidBenefit {
   const unit = raw.value_unit as string | null | undefined;
@@ -438,7 +451,7 @@ export function conditionsText(v: unknown): string | null {
   return typeof t === "string" && t.trim() ? t.trim() : null;
 }
 
-function mapApiBid(b: Record<string, unknown>): Bid {
+export function mapApiBid(b: Record<string, unknown>): Bid {
   return {
     id:              b.id as string,
     requestId:       b.request_id as string,

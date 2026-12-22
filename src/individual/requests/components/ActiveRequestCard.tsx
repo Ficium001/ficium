@@ -94,11 +94,11 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
           <Icon size={32} className="text-white" />
         </div>
 
-        {/* Best rate */}
-        {request.bestRate !== null && (
+        {/* Rates offered so far */}
+        {request.rateRange !== null && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/20 rounded-full px-3 py-1">
             <span className="text-[11px] font-bold text-white whitespace-nowrap">
-              Best {Number(request.bestRate).toFixed(2)}% a year
+              Offers {request.rateRange}
             </span>
           </div>
         )}

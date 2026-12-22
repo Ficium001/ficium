@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bidCost, byEffectiveCost, canStillAccept, headlineOf } from "./bidCost";
+import { bidCost } from "./bidCost";
 import { conditionsText, normalizeBenefit } from "@/individual/requests/api/requests";
 import type { Bid, BidBenefit } from "@/individual/requests/api/requests";
 
@@ -43,12 +43,6 @@ describe("bidCost", () => {
     expect(c.monthly).toBeCloseTo(1_000_000 / 240, 6);
     expect(c.costOfCredit).toBeCloseTo(0, 6);
   });
-
-  it("ranks by effective rate, not headline rate", () => {
-    const a = bid(0.074);
-    const c = bid(0.075, [b({ value_amount: 0.0025, value_unit: "rate_pa" })]);
-    expect([a, c].sort(byEffectiveCost)[0]).toBe(c);
-  });
 });
 
 describe("normalizeBenefit", () => {
@@ -79,7 +73,6 @@ describe("fees and APR", () => {
     const c = bidCost(rbi());
     expect(c.apr).toBe(0.1707);
     expect(c.costOfCredit!).toBeCloseTo(c.monthly! * 24 - 20_000 + 400, 6);
-    expect(headlineOf(rbi())).toEqual({ value: 0.1707, label: "APR, fees included" });
   });
 
   it("works the same APR out itself once a guaranteed benefit changes it", () => {
@@ -88,29 +81,13 @@ describe("fees and APR", () => {
     expect(bidCost(rbi({ benefits: [b({ value_amount: 0.01, value_unit: "rate_pa" })] })).apr!).toBeLessThan(0.162);
   });
 
-  it("ranks a higher rate with no fees above a lower rate with heavy fees", () => {
-    const q = (apr: number, up: number) => ({ quote: { pricing: "instalment_loan" as const, fees: [], upfront_fees: up, monthly_fees: 0, apr } });
-    const cheapLooking = bid(0.08, [], { terms: q(0.095, 90_000) });
-    const honest = bid(0.085, [], { terms: q(0.085, 0) });
-    expect([cheapLooking, honest].sort(byEffectiveCost)[0]).toBe(honest);
-  });
-
-  it("puts the highest rate first where the bank pays you, and never calls it APR", () => {
-    const dep = (r: number) => bid(r, [], { terms: { quote: { pricing: "pays_customer", fees: [], upfront_fees: 0, monthly_fees: 0 } } });
-    const low = dep(0.03), high = dep(0.05);
-    expect([low, high].sort(byEffectiveCost)[0]).toBe(high);
-    expect(headlineOf(high).label).toBe("a year, paid to you");
-    expect(bidCost(high).costOfCredit).toBeNull();
+  it("has no cost and no APR where the bank pays you", () => {
+    const deposit = bid(0.05, [], { terms: { quote: { pricing: "pays_customer", fees: [], upfront_fees: 0, monthly_fees: 0 } } });
+    expect(bidCost(deposit)).toMatchObject({ costOfCredit: null, apr: null });
   });
 });
 
-describe("accept by", () => {
-  it("ends at the offer's own date; an old bid without one stays open", () => {
-    const now = Date.parse("2026-12-22T10:00:00Z");
-    expect(canStillAccept(bid(0.1, [], { acceptBy: "2026-12-22T10:01:00Z" }), now)).toBe(true);
-    expect(canStillAccept(bid(0.1, [], { acceptBy: "2026-12-22T09:59:00Z" }), now)).toBe(false);
-    expect(canStillAccept(bid(0.1, [], { acceptBy: null }), now)).toBe(true);
-  });
+describe("conditions", () => {
   it("reads conditions from every channel", () => {
     expect([{ notes: "a" }, { text: "b" }, "c", {}, null].map(conditionsText)).toEqual(["a", "b", "c", null, null]);
   });

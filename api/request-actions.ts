@@ -2,9 +2,9 @@
  * api/request-actions.ts
  * Merged serverless function to stay within Vercel Hobby 12-function limit.
  *
- * Routes (via ?action= query param, or { action } in POST body):
+ * Routes (GET: ?action= in the URL. POST: { action } in the body; the URL is ignored):
  *   GET  ?action=tracker&requestId=            → loan pipeline tracker
- *   POST ?action=relist                        → relist an expired/declined request (a declined deal relists as a new request)
+ *   POST { action: "relist", ... }             → relist an expired/declined request (a declined deal relists as a new request)
  *   GET  ?action=invitation-preview&token=     → public invite preview (no auth)
  *   GET  ?action=couple                        → caller's couple + joint requests
  *   POST { action: "invitation-create", ... }  → invite a co-applicant

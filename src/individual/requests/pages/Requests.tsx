@@ -2,7 +2,6 @@
 // Ficium — Requests page (/requests)
 // 2026 revamp: storytelling Hero + shared dashboard kit.
 // Activity feed wired to real notifications DB.
-// Best rate computed from live bids.
 // =============================================================
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
@@ -48,20 +47,10 @@ export default function Requests() {
   const filteredRequests = requests.filter(r => statusFilterKey(r.status) === statusFilter);
   const totalOffers   = requests.reduce((s, r) => s + r.bidCount, 0);
 
-  // Compute best rate from real bids across all requests
-  const bestRate = requests.reduce<number | null>((best, r) => {
-    if (r.bestRate === null) return best;
-    const rate = r.bestRate > 1 ? r.bestRate : r.bestRate * 100; // normalise decimal vs percent
-    if (best === null || rate < best) return rate;
-    return best;
-  }, null);
-
   const heroStats: HeroStat[] = [
     { label: "Active requests",    value: openRequests.length },
     { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" },
-    ...(bestRate !== null
-      ? [{ label: "Best rate", value: bestRate, decimals: 2, suffix: "%" } as HeroStat]
-      : [{ label: "Best rate", display: "—" } as HeroStat]),
+    { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length },
     { label: "Readiness",          value: readiness ?? 72, suffix: "%" },
   ];
 

@@ -2,8 +2,9 @@
 // Ficium — Request Workspace (/requests/:id)
 // Unified 7-tab workspace: Plan | Documents | Insights | Details | Bids | Progress | Chat
 // =============================================================
-import { useState, useEffect } from "react";
-import { bidCost, byEffectiveCost, canStillAccept, headlineOf } from "@/individual/requests/lib/bidCost";
+import { useState } from "react";
+import { BidsTab } from "@/individual/requests/bids/components/BidsTab";
+import { bidKind, rateRange, type BidSort } from "@/individual/requests/bids/lib/bidFacts";
 import { BankDocuments } from "@/individual/requests/documents/components/BankDocuments";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
@@ -17,13 +18,11 @@ import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
 import { Button, Card, BottomNav } from "../../../shared/ui";
 import RequestThreads from "../components/RequestThreads";
-import { supabase } from "../../../shared/lib/supabase";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import { useVault } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
-import { apiUrl } from "@/shared/platform";
 
 /* ── Tab definition ── */
 type TabId = "plan" | "documents" | "insights" | "details" | "bids" | "tracker" | "chat";
@@ -215,12 +214,7 @@ function InsightsTab({ bids, request, profile }: {
 
   // Compute insights from real data
   const bidCount   = bids.length;
-  const bestRate   = bids.length > 0
-    ? Math.min(...bids.map(b => b.source === "institution" ? b.rate * 100 : b.rate))
-    : null;
-  const avgRate    = bids.length > 0
-    ? bids.reduce((s, b) => s + (b.source === "institution" ? b.rate * 100 : b.rate), 0) / bids.length
-    : null;
+  const rates      = rateRange(bids, bidKind(request.productType));
   const healthScore = profile?.healthScore ?? null;
   const dsr         = profile?.monthlyIncome && request.amount
     ? Math.round((request.amount / (request.preferredTermMonths * (profile.monthlyIncome))) * 100)
@@ -228,8 +222,8 @@ function InsightsTab({ bids, request, profile }: {
 
   const coachInsight = (() => {
     if (bidCount === 0) return "Your request is live. Institutions typically review within 24 hours. Ensure your dossier is complete to attract better offers.";
-    if (bidCount === 1) return `You have 1 offer so far. Waiting for the bid window to close often yields better competing rates.`;
-    return `${bidCount} institutions are competing for you. The best rate is ${bestRate?.toFixed(2)}% a year. Compare the total cost, not just the rate.`;
+    if (bidCount === 1) return "You have 1 offer so far. More may arrive before bidding closes.";
+    return `You have ${bidCount} offers. The Bids tab shows them side by side, so you can choose what matters to you.`;
   })();
 
   return (
@@ -246,20 +240,11 @@ function InsightsTab({ bids, request, profile }: {
       {bidCount > 0 && (
         <div className="bg-white rounded-[22px] border border-ink/6 shadow-xs p-5 space-y-3">
           <div className="text-[12px] font-bold text-muted uppercase tracking-widest">Live bid signals</div>
-          {bestRate !== null && (
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-success-soft border border-success-tint">
-              <BarChart3 size={16} className="text-success-strong shrink-0" />
-              <span className="text-[13px] font-medium text-ink">
-                Best rate so far: <strong>{bestRate.toFixed(2)}%</strong> a year, before fees
-              </span>
-            </div>
-          )}
-          {avgRate !== null && bestRate !== null && (
+          {rates !== null && (
             <div className="flex items-center gap-3 p-3 rounded-xl bg-info-soft border border-info-tint">
               <BarChart3 size={16} className="text-info-strong shrink-0" />
               <span className="text-[13px] font-medium text-ink">
-                Market avg: <strong>{avgRate.toFixed(2)}%</strong> — you are{" "}
-                <strong className="text-success-strong">{(avgRate - bestRate).toFixed(2)}%</strong> below average
+                Rates offered so far: <strong>{rates}</strong>
               </span>
             </div>
           )}
@@ -380,392 +365,6 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
       </Card>
     </div>
   );
-}
-
-/* ── The accepted bank declined the deal ──
-   Relisting creates a NEW request (same ask, fresh window) and opens it. Old offers are not revived:
-   they closed at acceptance and were priced on that day. */
-function DealDeclinedState({ requestId, bankName }: { requestId: string; bankName?: string }) {
-  const navigate = useNavigate();
-  const [relisting, setRelisting] = useState(false);
-  const [error, setError]         = useState<string | null>(null);
-  const bank = bankName && bankName !== "Institution" ? bankName : "The bank";
-
-  const handleRelist = async () => {
-    setRelisting(true); setError(null);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch(apiUrl("/api/request-actions?action=relist"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` },
-        body: JSON.stringify({ requestId }),
-      });
-      const body = await res.json().catch(() => null);
-      const newId: string | undefined = body?.data?.request_id;
-      if (res.ok && newId) { navigate(`/requests/${newId}`); return; }
-      setError(typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again.");
-    } finally { setRelisting(false); }
-  };
-
-  return (
-    <div className="px-4 py-4 bg-danger-soft border border-danger-line rounded-2xl">
-      <div className="font-semibold text-danger-strong text-[14px] mb-1">Declined by {bank === "The bank" ? "the bank" : bank}</div>
-      <p className="text-[12px] text-danger-strong leading-relaxed mb-3">
-        {bank} declined this deal during its review. Relisting sends the same request to every
-        provider again, for a fresh round of offers.
-      </p>
-      {error && <p className="text-[12px] text-danger-strong mb-3">{error}</p>}
-      <button
-        onClick={handleRelist}
-        disabled={relisting}
-        className="w-full py-3 rounded-xl text-[13px] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-        style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
-      >
-        {relisting ? "Relisting…" : "Relist this request"}
-      </button>
-    </div>
-  );
-}
-
-/* ── No-bids / closed state ── */
-function NoBidsState({
-  requestId, status, bidCount,
-}: {
-  requestId: string; status: string; bidCount: number;
-}) {
-  const navigate = useNavigate();
-  const [relisting, setRelisting] = useState(false);
-  const [done, setDone]           = useState(false);
-
-  const handleRelist = async () => {
-    setRelisting(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token ?? "";
-      const res = await fetch(apiUrl("/api/request-actions?action=relist"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ requestId }),
-      });
-      if (res.ok) { setDone(true); setTimeout(() => navigate("/requests"), 2000); }
-    } finally { setRelisting(false); }
-  };
-
-  if (done) return (
-    <div className="mt-5 px-4 py-4 bg-success-soft border border-success-line rounded-2xl text-center">
-      <div className="text-[22px] mb-1">✓</div>
-      <div className="font-semibold text-success-strong text-[13px]">Request relisted!</div>
-      <div className="text-[12px] text-success-strong mt-0.5">Redirecting to your requests…</div>
-    </div>
-  );
-
-  const isExpired  = status === "expired";
-  const isRejected = status === "rejected";
-
-  return (
-    <div className="mt-5 space-y-3">
-      {isRejected ? (
-        <div className="px-4 py-4 bg-danger-soft border border-danger-line rounded-2xl">
-          <div className="font-semibold text-danger-strong text-[14px] mb-1">Declined by the provider</div>
-          <p className="text-[12px] text-danger-strong leading-relaxed mb-3">
-            The institution reviewing this request wasn't able to proceed with it.
-            This isn't necessarily a reflection of your profile — you can post a
-            similar request to reach other providers.
-          </p>
-          <button
-            onClick={handleRelist}
-            disabled={relisting}
-            className="w-full py-3 rounded-xl text-[13px] font-bold text-white
-                       transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
-          >
-            {relisting ? "Relisting…" : "Try again with a new request"}
-          </button>
-        </div>
-      ) : isExpired ? (
-        <div className="px-4 py-4 bg-warning-soft border border-warning-line rounded-2xl">
-          <div className="font-semibold text-warning-strong text-[14px] mb-1">No bids received</div>
-          <p className="text-[12px] text-warning-strong leading-relaxed mb-3">
-            Your bid window closed without any offers. You can relist to give institutions
-            another 14 days to respond.
-          </p>
-          <ul className="text-[11px] text-warning-strong space-y-1 mb-4 pl-3">
-            <li>• Consider increasing your max rate slightly</li>
-            <li>• Complete any missing profile sections</li>
-            <li>• Check that your dossier is fully verified</li>
-          </ul>
-          <button
-            onClick={handleRelist}
-            disabled={relisting}
-            className="w-full py-3 rounded-xl text-[13px] font-bold text-white
-                       transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
-          >
-            {relisting ? "Relisting…" : "Relist my request"}
-          </button>
-        </div>
-      ) : (
-        <div className="px-4 py-3 bg-ink/4 border border-ink/10 rounded-2xl">
-          <div className="font-semibold text-ink text-[13px] mb-0.5">Bid window closed</div>
-          <p className="text-[12px] text-muted">
-            {bidCount > 0
-              ? `You have ${bidCount} offer${bidCount !== 1 ? "s" : ""} to review above.`
-              : "No offers were received. You can relist to try again."}
-          </p>
-          {bidCount === 0 && (
-            <button
-              onClick={handleRelist}
-              disabled={relisting}
-              className="mt-3 w-full py-2.5 rounded-xl text-[12px] font-bold text-white
-                         transition-opacity hover:opacity-90 disabled:opacity-60"
-              style={{ background: "linear-gradient(135deg,var(--color-brand-1),var(--color-brand-3))" }}
-            >
-              {relisting ? "Relisting…" : "Relist request"}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ── Live countdown hook ── */
-function useCountdown(deadline: string | null) {
-  const [ms, setMs] = useState(() => deadline ? new Date(deadline).getTime() - Date.now() : null);
-  useEffect(() => {
-    if (!deadline) return;
-    const tick = () => setMs(new Date(deadline).getTime() - Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [deadline]);
-  if (ms === null || ms <= 0) return null;
-  const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  const s = Math.floor((ms % 60_000) / 1000);
-  return { h, m, s, ms, urgent: ms < 2 * 3_600_000 };
-}
-
-/** The current time, refreshed so an offer that ends while you read stops being acceptable. */
-function useNow(everyMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), everyMs); return () => clearInterval(id); }, [everyMs]);
-  return now;
-}
-
-const fmtDateTime = (iso: string) => new Date(iso).toLocaleString("en-MU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-/* ── Bids tab — side-by-side comparison + live countdown ── */
-function BidsTab({ bids, request, isClosed, accepting, acceptingBid, onAccept, acceptError }: {
-  acceptError: string | null;
-  bids: Bid[];
-  request: RequestDetailType;
-  isClosed: boolean;
-  accepting: boolean;
-  acceptingBid: Bid | undefined;
-  onAccept: (bid: Bid) => void;
-}) {
-  const [view, setView] = useState<"table" | "cards">(bids.length >= 2 ? "table" : "cards");
-  const countdown  = useCountdown(request.decisionDeadline ?? null);
-  const now        = useNow(30_000);
-  const acceptedBid = bids.find(b => b.status === "accepted");
-
-  if (request.status === "deal_declined") {
-    return <DealDeclinedState requestId={request.id} bankName={acceptedBid?.institutionName} />;
-  }
-
-  // Best first: APR with fees counted and guaranteed benefits taken off. Offers that have
-  // ended go last, so "best" is always one you can still accept.
-  const sorted = [...bids].sort((a, b) =>
-    Number(canStillAccept(b, now)) - Number(canStillAccept(a, now)) || byEffectiveCost(a, b));
-  // Bidding is over but the request is still open: the borrower has until each offer's own date.
-  const choosing   = !isClosed && !acceptedBid && bids.length > 0 && !!request.decisionDeadline
-    && new Date(request.decisionDeadline).getTime() <= now;
-  const lastAccept = bids.filter(b => canStillAccept(b, now)).map(b => b.acceptBy).filter((d): d is string => !!d).sort().at(-1) ?? null;
-
-  return (
-    <div>
-      {acceptError && (
-        <div role="alert" className="px-4 py-3 mb-4 rounded-2xl border bg-danger-soft border-danger-line text-danger-strong text-[13px]">
-          {acceptError}
-        </div>
-      )}
-      {/* Live countdown banner */}
-      {!isClosed && countdown && (
-        <div className={`flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border text-[12px] ${
-          countdown.urgent
-            ? "bg-danger-soft border-danger-line text-danger-strong"
-            : "bg-warning-soft border-warning-tint text-warning-strong"
-        }`}>
-          <Clock size={14} className="shrink-0" />
-          <span>Bidding closes in{" "}
-            <strong className="tabular-nums">
-              {countdown.h > 0 ? `${countdown.h}h ` : ""}{String(countdown.m).padStart(2,"0")}m {String(countdown.s).padStart(2,"0")}s
-            </strong>
-          </span>
-        </div>
-      )}
-      {choosing && (
-        <div className="flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border bg-warning-soft border-warning-tint text-warning-strong text-[12px]">
-          <Clock size={14} className="shrink-0" />
-          <span>Bidding has closed. {lastAccept
-            ? <>Choose an offer by <strong>{fmtDateTime(lastAccept)}</strong>.</>
-            : "These offers have ended. New ones need a new request."}</span>
-        </div>
-      )}
-      {isClosed && !acceptedBid && (
-        <div className="flex items-center gap-3 px-4 py-3 mb-4 rounded-2xl border bg-ink/4 border-ink/10 text-[12px] text-muted">
-          <Clock size={14} className="shrink-0" />
-          <span>Bid window closed</span>
-        </div>
-      )}
-
-      {acceptedBid && (
-        <div className="flex items-start gap-3 px-4 py-4 mb-5 bg-ficium/6 border border-ficium/20 rounded-2xl">
-          <CheckCircle size={20} className="text-ficium shrink-0 mt-0.5" />
-          <div>
-            <div className="text-sm font-semibold">Offer accepted</div>
-            <div className="text-[13px] text-muted mt-0.5">
-              You accepted {acceptedBid.institutionName}'s offer at{" "}
-              {(headlineOf(acceptedBid).value * 100).toFixed(2)}% {headlineOf(acceptedBid).label}.
-            </div>
-          </div>
-        </div>
-      )}
-
-      {bids.length === 0 ? (
-        <Card className="text-center py-10">
-          <div className="w-12 h-12 rounded-2xl bg-ink/5 grid place-items-center mx-auto mb-3">
-            <Clock size={22} className="text-muted" />
-          </div>
-          <div className="font-semibold mb-1">Awaiting offers</div>
-          <div className="text-sm text-muted max-w-[240px] mx-auto">Providers will submit offers once they review your request.</div>
-        </Card>
-      ) : (
-        <>
-          {/* View toggle — only show if 2+ bids */}
-          {bids.length >= 2 && (
-            <div className="flex items-center gap-2 mb-4">
-              <button onClick={() => setView("table")}
-                className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold transition-all ${view === "table" ? "bg-ficium text-white" : "bg-ink/6 text-muted"}`}>
-                Compare
-              </button>
-              <button onClick={() => setView("cards")}
-                className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold transition-all ${view === "cards" ? "bg-ficium text-white" : "bg-ink/6 text-muted"}`}>
-                Cards
-              </button>
-            </div>
-          )}
-
-          {/* Comparison table */}
-          {view === "table" && bids.length >= 2 ? (
-            <div className="overflow-x-auto rounded-[18px] border border-ink/8 bg-white">
-              <table className="w-full text-[12px]">
-                <thead>
-                  <tr className="border-b border-ink/6">
-                    <th className="text-left px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Provider</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">{sorted[0] && bidCost(sorted[0]).apr !== null ? "APR" : "Rate"}</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Amount</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Term</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider">Monthly</th>
-                    <th className="text-right px-4 py-3 text-[10px] font-bold text-muted uppercase tracking-wider" title="Interest and fees over the term, minus guaranteed cashback">Cost of credit</th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sorted.map((bid, i) => {
-                    const cost        = bidCost(bid);
-                    const monthly     = cost.monthly;
-                    // Interest and fees minus guaranteed cashback. Was monthly x term,
-                    // which counted the loan itself as a cost.
-                    const totalCost   = cost.costOfCredit;
-                    const rateDisplay = (headlineOf(bid, cost).value * 100).toFixed(2);
-                    const isBest      = i === 0 && canStillAccept(bid, now);
-                    const isAccepted  = bid.status === "accepted";
-                    return (
-                      <tr key={bid.id} className={`border-b border-ink/4 last:border-0 transition-colors ${isBest ? "bg-ficium/2" : "hover:bg-ink/2"}`}>
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            {isBest && <span className="w-1.5 h-1.5 rounded-full bg-ficium shrink-0" />}
-                            <span className="font-semibold text-ink">{bid.institutionName}</span>
-                            <BidIdentityTag bid={bid} />
-                            {isBest && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-ficium text-white rounded-full">BEST</span>}
-                            {isAccepted && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-success-bright text-white rounded-full">ACCEPTED</span>}
-                          </div>
-                          <div className="text-[10px] text-muted mt-0.5 capitalize">{bid.rateType}</div>
-                          {bid.allocations && bid.allocations.length > 0 && (
-                            <div className="flex items-center gap-1 text-[10px] text-ficium mt-0.5">
-                              <Layers size={10} /> {bid.allocations.length} products — switch to Cards for the split
-                            </div>
-                          )}
-                        </td>
-                        <td className={`px-4 py-3.5 text-right font-bold ${isBest ? "text-ficium" : "text-ink"}`}>
-                          {rateDisplay}%
-                          {cost.apr !== null && (
-                            <div className="text-[10px] font-normal text-muted">{(cost.effectiveRate * 100).toFixed(2)}% interest{cost.upfrontFees + cost.monthlyFees > 0 ? " + fees" : ", no fees"}</div>
-                          )}
-                          {cost.rateDiscount > 0 && (
-                            <div className="text-[10px] font-normal text-muted">
-                              <s>{(cost.headlineRate * 100).toFixed(2)}%</s> with guaranteed discount
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-ink">
-                          {bid.amountOffered > 0 ? `MUR ${Number(bid.amountOffered).toLocaleString()}` : "—"}
-                        </td>
-                        <td className="px-4 py-3.5 text-right text-muted">{bid.termMonths > 0 ? `${bid.termMonths}m` : "—"}</td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-ink">
-                          {monthly ? `MUR ${Math.round(monthly).toLocaleString()}` : "—"}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-ink">
-                          {totalCost ? `MUR ${Math.round(totalCost).toLocaleString()}` : "—"}
-                        </td>
-                        <td className="px-4 py-3.5 text-right">
-                          {!isClosed && !isAccepted && !canStillAccept(bid, now) && <span className="text-[11px] text-muted">Ended</span>}
-                          {!isClosed && !isAccepted && canStillAccept(bid, now) && (
-                            <Button size="sm" onClick={() => onAccept(bid)} loading={accepting && acceptingBid?.id === bid.id}>
-                              Accept
-                            </Button>
-                          )}
-                          {isAccepted && <span className="text-[11px] font-bold text-success-strong">✓</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            /* Card view */
-            <div className="flex flex-col gap-3">
-              {sorted.map((bid, i) => (
-                <BidCard key={bid.id} bid={bid} rank={i + 1}
-                  isBest={i === 0 && !isClosed && canStillAccept(bid, now)} canAccept={!isClosed && canStillAccept(bid, now)}
-                  isAccepting={accepting && acceptingBid?.id === bid.id}
-                  onAccept={() => onAccept(bid)}
-                />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {isClosed && !acceptedBid && (
-        <NoBidsState requestId={request.id} status={request.status} bidCount={bids.length} />
-      )}
-    </div>
-  );
-}
-
-/* ── Provider name / shared details on an offer (contract 1.11.0) ── */
-function BidIdentityTag({ bid }: { bid: Bid }) {
-  if (bid.institutionDisclosure === "anonymous") {
-    return <span title="This provider shows its name only once you accept" className="text-[9px] font-bold px-1.5 py-0.5 bg-ink/8 text-muted rounded-full">NAME ON ACCEPT</span>;
-  }
-  if (bid.identityShared) {
-    return <span title="You agreed to share your details with providers that show their name" className="text-[9px] font-bold px-1.5 py-0.5 bg-success-soft text-success-strong border border-success-line rounded-full">YOUR DETAILS SHARED</span>;
-  }
-  return null;
 }
 
 /* ── Share details with named providers (open requests) ── */
@@ -927,34 +526,32 @@ export default function RequestDetail() {
   const navigate   = useNavigate();
   const [tab, setTab] = useState<TabId>("plan");
   const [reveal, setReveal] = useState<Phase2Reveal | null>(null);
-  const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [bidSort, setBidSort] = useState<BidSort>("received");
 
   const { data: request, isLoading: reqLoading }    = useRequest(id!);
   const { data: bids = [], isLoading: bidsLoading } = useRequestBids(id!);
   const { data: profile }                            = useProfile();
-  const { mutate: accept, isPending: accepting, variables: acceptingBid } = useAcceptBid(id!);
+  const { mutateAsync: accept }                      = useAcceptBid(id!);
   useVault(); // preload vault docs so DocumentsTab renders instantly
 
   const isAccepted = request?.status === "accepted";
 
   const loading  = reqLoading || bidsLoading;
-  const isClosed = request?.status !== "open";
 
   if (loading) return <LoadingSkeleton />;
   if (!request) return <NotFound />;
 
-  const handleAccept = (bid: Bid) => {
-    setAcceptError(null);
-    accept(bid, {
-      onSuccess: (result) => {
-        if (result.ok) setReveal(result.reveal);
-        // Server detail stays out of the UI; the user gets what happened and what to do.
-        else setAcceptError(result.notConfirmed
-          ? result.error
-          : "This offer couldn't be accepted. Check your connection and try again. If it keeps failing, the offer may have expired or been withdrawn.");
-      },
-      onError: () => setAcceptError("This offer couldn't be accepted. Check your connection and try again."),
-    });
+  /** Resolves to what to tell the user, or null once accepted. Server detail stays out of the UI. */
+  const handleAccept = async (bid: Bid): Promise<string | null> => {
+    try {
+      const result = await accept(bid);
+      if (result.ok) { setReveal(result.reveal); return null; }
+      return result.notConfirmed
+        ? result.error
+        : "This offer couldn't be accepted. Check your connection and try again. If it keeps failing, the offer may have expired or been withdrawn.";
+    } catch {
+      return "This offer couldn't be accepted. Check your connection and try again.";
+    }
   };
 
   return (
@@ -1059,15 +656,7 @@ export default function RequestDetail() {
         {tab === "insights"  && <InsightsTab bids={bids} request={request} profile={profile} />}
         {tab === "details"   && <DetailsTab request={request} profile={profile} />}
         {tab === "bids"      && (
-          <BidsTab
-            bids={bids}
-            request={request}
-            isClosed={isClosed}
-            accepting={accepting}
-            acceptingBid={acceptingBid}
-            onAccept={handleAccept}
-            acceptError={acceptError}
-          />
+          <BidsTab bids={bids} request={request} sort={bidSort} onSort={setBidSort} onAccept={handleAccept} />
         )}
         {tab === "tracker"   && <TrackerTab requestId={id!} />}
         {tab === "chat"      && (
@@ -1090,151 +679,6 @@ export default function RequestDetail() {
 }
 
 /* ── Sub-components ── */
-function BidCard({ bid, rank, isBest, canAccept, isAccepting, onAccept }: {
-  bid: Bid; rank: number; isBest: boolean; canAccept: boolean; isAccepting: boolean; onAccept: () => void;
-}) {
-  const isAccepted  = bid.status === "accepted";
-  const cost        = bidCost(bid);
-  const monthly     = cost.monthly;
-  const headline    = headlineOf(bid, cost);
-  const quote       = bid.terms.quote;
-
-  return (
-    <Card padded={false} className={["p-4", isBest ? "border-ficium/30 bg-ficium/2" : "", isAccepted ? "border-success-line bg-success-soft/50" : ""].join(" ")}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className={["w-8 h-8 rounded-full grid place-items-center text-xs font-bold shrink-0",
-            isBest ? "bg-ficium text-white" : isAccepted ? "bg-success-bright text-white" : "bg-ink/10 text-muted"].join(" ")}>
-            {isAccepted ? "✓" : `#${rank}`}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Building2 size={13} className="text-muted shrink-0" />
-              <span className="text-[13px] font-semibold truncate">{bid.institutionName}</span>
-              <BidIdentityTag bid={bid} />
-              {isBest && <span className="text-[10px] font-bold px-2 py-0.5 bg-ficium text-white rounded-pill">Best value</span>}
-            </div>
-            <div className="font-display text-2xl font-bold mt-0.5">
-              {(headline.value * 100).toFixed(2)}%
-              <span className="text-sm font-normal text-muted ml-1">{headline.label}</span>
-            </div>
-            {cost.apr !== null && (
-              <div className="text-[12px] text-muted">{(cost.effectiveRate * 100).toFixed(2)}% {bid.rateType} interest rate</div>
-            )}
-            {bid.terms.reference && (
-              <div className="text-[11px] text-muted">Follows {bid.terms.reference.label} {bid.terms.reference.margin_pct < 0 ? "−" : "+"} {Math.abs(bid.terms.reference.margin_pct)}%</div>
-            )}
-            {cost.rateDiscount > 0 && (
-              <div className="text-[11px] text-muted">
-                <s>{(cost.headlineRate * 100).toFixed(2)}%</s> before a guaranteed{" "}
-                {(cost.rateDiscount * 100).toFixed(2)}% discount
-              </div>
-            )}
-            {bid.source === "institution" && bid.amountOffered > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                <div className="bg-paper rounded-lg px-3 py-1.5">
-                  <div className="text-[9px] text-muted uppercase tracking-wide">Offered</div>
-                  <div className="text-[12px] font-bold text-ink">MUR {Number(bid.amountOffered).toLocaleString()}</div>
-                </div>
-                {bid.termMonths > 0 && (
-                  <div className="bg-paper rounded-lg px-3 py-1.5">
-                    <div className="text-[9px] text-muted uppercase tracking-wide">Term</div>
-                    <div className="text-[12px] font-bold text-ink">{bid.termMonths}m</div>
-                  </div>
-                )}
-                {monthly !== null && (
-                  <div className="bg-ficium/6 border border-ficium/15 rounded-lg px-3 py-1.5">
-                    <div className="text-[9px] text-ficium uppercase tracking-wide font-bold">Monthly</div>
-                    <div className="text-[12px] font-bold text-ficium">MUR {Math.round(monthly).toLocaleString()}</div>
-                  </div>
-                )}
-                {cost.costOfCredit !== null && (
-                  <div className="bg-paper rounded-lg px-3 py-1.5" title="Interest and fees over the term, minus guaranteed cashback">
-                    <div className="text-[9px] text-muted uppercase tracking-wide">Cost of credit</div>
-                    <div className="text-[12px] font-bold text-ink">MUR {Math.round(cost.costOfCredit).toLocaleString()}</div>
-                  </div>
-                )}
-              </div>
-            )}
-            {quote && (quote.fees.length > 0 || !cost.paysYou) && (
-              <ul className="mt-2 text-[12px] text-ink space-y-0.5">
-                {quote.fees.length === 0 && <li className="text-muted">No fees</li>}
-                {quote.fees.map((f, i) => (
-                  <li key={i}><span className="text-muted">{f.label}:</span> MUR {Number(f.amount).toLocaleString()}{f.when === "monthly" ? " a month" : ""}</li>
-                ))}
-              </ul>
-            )}
-            {bid.terms.late_charges && <p className="text-[12px] text-ink mt-1"><span className="text-muted">Late payment:</span> {bid.terms.late_charges}</p>}
-            {bid.conditionsText && (
-              <p className="text-xs text-muted mt-1 leading-relaxed bg-paper rounded-lg px-3 py-2">{bid.conditionsText}</p>
-            )}
-            {bid.acceptBy && !isAccepted && (
-              <p className={`text-[12px] mt-2 ${canAccept ? "text-ink" : "text-muted"}`}>
-                {canStillAccept(bid) ? <>Accept by <strong>{fmtDateTime(bid.acceptBy)}</strong></> : `Ended ${fmtDateTime(bid.acceptBy)}`}
-              </p>
-            )}
-            {/* Per-product breakdown — mixed_portfolio bids only */}
-            {bid.allocations && bid.allocations.length > 0 && (
-              <div className="mt-2 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[10px] text-muted uppercase tracking-wide font-bold">
-                  <Layers size={11} /> Per-product offer
-                </div>
-                {bid.allocations.map(a => (
-                  <div key={a.productType} className="flex items-center justify-between bg-paper rounded-lg px-3 py-1.5">
-                    <span className="text-[12px] font-medium text-ink">{a.productLabel}</span>
-                    <span className="text-[12px] text-ink">
-                      {a.rate != null && <span className="font-bold">{(a.rate * 100).toFixed(2)}%</span>}
-                      {a.rate != null && " · "}
-                      MUR {Number(a.amountOffered).toLocaleString()}
-                      {a.termMonths ? ` · ${a.termMonths}m` : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {/* Benefits */}
-            {bid.benefits && bid.benefits.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {bid.benefits.map((benefit, idx) => (
-                  <span
-                    key={idx}
-                    className={[
-                      "inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-pill",
-                      benefit.is_guaranteed
-                        ? "bg-warning-soft text-warning-strong border border-warning-line"
-                        : "bg-surface text-muted border border-line",
-                    ].join(" ")}
-                  >
-                    {benefit.is_guaranteed && <span className="text-warning-strong">★</span>}
-                    {benefit.title}
-                    {benefit.value_display && (
-                      <span className="font-normal opacity-70">· {benefit.value_display}</span>
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
-            {cost.notCounted.some(n => n.reason !== "no_value") && (
-              <p className="mt-1.5 text-[10px] text-muted">
-                Not in the price above:{" "}
-                {cost.notCounted.filter(n => n.reason !== "no_value").map(n =>
-                  `${n.benefit.title} (${n.reason === "not_guaranteed" ? "not guaranteed" : "which fee it covers is not stated"})`,
-                ).join(", ")}.
-              </p>
-            )}
-          </div>
-        </div>
-        {canAccept && !isAccepted && (
-          <Button size="sm" onClick={onAccept} loading={isAccepting} className="shrink-0">Accept</Button>
-        )}
-        {isAccepted && (
-          <span className="text-xs font-bold text-success-strong bg-success-tint px-2.5 py-1 rounded-pill shrink-0">Accepted</span>
-        )}
-      </div>
-    </Card>
-  );
-}
-
 function ProfileStat({ label, value, accent }: { label: string; value: string; accent?: "green" | "amber" | "red" }) {
   const valueCls = accent === "green" ? "text-success-strong font-bold" : accent === "amber" ? "text-warning-strong font-bold" : accent === "red" ? "text-danger-strong font-bold" : "font-semibold text-ink";
   return (

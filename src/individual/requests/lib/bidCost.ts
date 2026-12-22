@@ -108,23 +108,3 @@ export function bidCost(bid: Bid): BidCost {
   return { apr, paysYou, upfrontFees, monthlyFees, headlineRate, effectiveRate, rateDiscount, cashback, monthly, totalRepaid,
            costOfCredit, notCounted };
 }
-
-/**
- * Best first. Loans: lowest APR (fees counted, guaranteed benefits taken off), or the rate on an
- * old bid without one; then more guaranteed cashback. Where the bank pays you: highest rate.
- */
-export function byEffectiveCost(a: Bid, b: Bid): number {
-  const ca = bidCost(a), cb = bidCost(b);
-  if (ca.paysYou && cb.paysYou) return cb.headlineRate - ca.headlineRate || cb.cashback - ca.cashback;
-  return (ca.apr ?? ca.effectiveRate) - (cb.apr ?? cb.effectiveRate) || cb.cashback - ca.cashback;
-}
-
-/** The figure to compare offers by, and its name. */
-export function headlineOf(bid: Bid, cost: BidCost = bidCost(bid)): { value: number; label: string } {
-  if (cost.apr !== null) return { value: cost.apr, label: "APR, fees included" };
-  return { value: cost.effectiveRate, label: cost.paysYou ? "a year, paid to you" : `${bid.rateType} interest rate` };
-}
-
-export function canStillAccept(bid: Bid, now = Date.now()): boolean {
-  return !bid.acceptBy || new Date(bid.acceptBy).getTime() > now;
-}
