@@ -100,7 +100,6 @@ export type Bid = {
   rateType: "fixed" | "variable";
   amountOffered: number;
   termMonths: number;
-  terms: string | null;
   conditions: Record<string, unknown> | null;
   status: "submitted" | "accepted" | "rejected" | "expired" | "withdrawn";
   submittedAt: string;
@@ -114,6 +113,26 @@ export type Bid = {
   institutionDisclosure: "named" | "anonymous";
   /** Your details were sent to this bank because it bid with its name and you agreed. */
   identityShared: boolean;
+  /** Last moment you can accept (worked out by the bank side). null on old bids. */
+  acceptBy: string | null;
+  /** Fees, reference rate and the figures worked out from them. Empty on old bids. */
+  terms: BidTerms;
+  /** The bank's conditions in words. */
+  conditionsText: string | null;
+};
+
+type BidTerms = {
+  reference?: { label: string; margin_pct: number };
+  late_charges?: string;
+  quote?: {
+    pricing: "instalment_loan" | "revolving" | "pays_customer";
+    fees: { label: string; when: "upfront" | "monthly"; amount: number }[];
+    upfront_fees: number;
+    monthly_fees: number;
+    /** Yearly cost with every fee counted, decimal fraction. Loans only. */
+    apr?: number;
+    apr_method?: "nominal" | "effective";
+  };
 };
 
 export type Phase2Reveal = {
@@ -210,7 +229,7 @@ function generateAnonymizedBrief(input: CreateRequestInput): string {
     `Mauritius client seeking ${product} of ${amount}.`,
     `Preferred term: ${input.preferredTermMonths} months.`,
   ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% APR.`);
+  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
   if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
   if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
   return parts.join(" ");
@@ -284,7 +303,7 @@ function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInp
       : "Client has specified the exact split above.",
     `Preferred term: ${input.preferredTermMonths} months.`,
   ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% APR.`);
+  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
   if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
   if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
   return parts.join(" ");
@@ -413,6 +432,12 @@ export function normalizeBenefit(raw: Record<string, unknown>): BidBenefit {
   };
 }
 
+/** {"notes"} from the portal, {"text"} from Autobid and the API, a plain string from old API bids. */
+export function conditionsText(v: unknown): string | null {
+  const t = typeof v === "string" ? v : (v as { notes?: unknown; text?: unknown } | null)?.notes ?? (v as { text?: unknown } | null)?.text;
+  return typeof t === "string" && t.trim() ? t.trim() : null;
+}
+
 function mapApiBid(b: Record<string, unknown>): Bid {
   return {
     id:              b.id as string,
@@ -426,7 +451,9 @@ function mapApiBid(b: Record<string, unknown>): Bid {
     amountOffered:   b.amount_offered as number,
     termMonths:      b.term_months as number,
     conditions:      b.conditions as Record<string, unknown> | null,
-    terms:           null,
+    acceptBy:        (b.expires_at as string | null) ?? null,
+    terms:           (b.fee_structure as BidTerms | null) ?? {},
+    conditionsText:  conditionsText(b.conditions),
     status:          "submitted" as const,
     submittedAt:     b.submitted_at as string,
     createdAt:       b.submitted_at as string,
