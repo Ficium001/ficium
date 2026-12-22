@@ -10,7 +10,12 @@
 // Only GUARANTEED benefits change the price. A non-guaranteed benefit
 // is something the bank may give, and pricing a maybe would make one
 // bid look cheaper than it is. A fee waiver can't be priced either:
-// the bid doesn't say what the fee is. Both are listed, not counted.
+// it doesn't say which of the bid's fees it waives. Both are listed, not counted.
+//
+// Fees: a bid now states every fee, and carries the bank side's APR
+// (terms.quote). "APR" is only ever used for that figure or the same
+// sum with guaranteed benefits taken off; the bank's interest rate
+// alone is never called APR.
 // =============================================================
 import { monthlyRepayment } from "@/shared/lib/finance";
 import type { Bid, BidBenefit } from "@/individual/requests/api/requests";
@@ -26,7 +31,14 @@ export interface BidCost {
   cashback: number;
   monthly: number | null;
   totalRepaid: number | null;
-  /** Interest paid minus guaranteed cashback: what borrowing costs you. */
+  /** Yearly cost with fees counted and guaranteed benefits taken off. null: not a loan, or fees unknown. */
+  apr: number | null;
+  /** The bank pays you (deposits, investments): a higher rate is better. */
+  paysYou: boolean;
+  /** Fees paid at the start, and each month, in the bid currency. */
+  upfrontFees: number;
+  monthlyFees: number;
+  /** Interest and fees, minus guaranteed cashback: what borrowing costs you. */
   costOfCredit: number | null;
   /** Benefits shown but not in the price, and why. */
   notCounted: { benefit: BidBenefit; reason: "not_guaranteed" | "fee_unknown" | "no_value" }[];
@@ -40,7 +52,24 @@ function repayment(principal: number, rate: number, months: number): number | nu
   return rate === 0 ? principal / months : monthlyRepayment(principal, rate, months);
 }
 
+/** Yearly rate at which `months` payments repay what you actually received. */
+function aprOf(received: number, payment: number, months: number, method: "nominal" | "effective"): number | null {
+  if (received <= 0 || payment <= 0 || months <= 0) return null;
+  if (payment * months <= received) return 0;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 80; i++) {
+    const m = (lo + hi) / 2;
+    const worth = m < 1e-12 ? payment * months : (payment * (1 - (1 + m) ** -months)) / m;
+    if (worth > received) lo = m; else hi = m;
+  }
+  return method === "effective" ? (1 + lo) ** 12 - 1 : lo * 12;
+}
+
 export function bidCost(bid: Bid): BidCost {
+  const quote = bid.terms?.quote;
+  const paysYou = quote?.pricing === "pays_customer";
+  const upfrontFees = quote?.upfront_fees ?? 0;
+  const monthlyFees = quote?.monthly_fees ?? 0;
   const headlineRate = yearlyRate(bid);
   let discount = 0;
   let cashback = 0;
@@ -60,18 +89,48 @@ export function bidCost(bid: Bid): BidCost {
     }
   }
 
-  const rateDiscount = Math.min(discount, headlineRate);
+  // A rate discount lowers what you pay; it means nothing where the bank pays you.
+  const rateDiscount = paysYou ? 0 : Math.min(discount, headlineRate);
   const effectiveRate = headlineRate - rateDiscount;
-  const monthly = repayment(bid.amountOffered, effectiveRate, bid.termMonths);
-  const totalRepaid = monthly === null ? null : monthly * bid.termMonths;
+  if (paysYou) {
+    return { headlineRate, effectiveRate, rateDiscount, cashback, monthly: null, totalRepaid: null, costOfCredit: null,
+             apr: null, paysYou, upfrontFees, monthlyFees, notCounted };
+  }
+  const repay = repayment(bid.amountOffered, effectiveRate, bid.termMonths);
+  const monthly = repay === null ? null : repay + monthlyFees;
+  const totalRepaid = monthly === null ? null : monthly * bid.termMonths + upfrontFees;
   const costOfCredit = totalRepaid === null ? null : totalRepaid - bid.amountOffered - cashback;
+  // The bank side's own figure when no benefit changes it, so both screens show the same number.
+  const apr = quote?.apr == null || monthly === null ? null
+    : rateDiscount === 0 && cashback === 0 ? quote.apr
+    : aprOf(bid.amountOffered - upfrontFees + cashback, monthly, bid.termMonths, quote.apr_method ?? "nominal");
 
-  return { headlineRate, effectiveRate, rateDiscount, cashback, monthly, totalRepaid,
+  return { apr, paysYou, upfrontFees, monthlyFees, headlineRate, effectiveRate, rateDiscount, cashback, monthly, totalRepaid,
            costOfCredit, notCounted };
 }
 
-/** Cheapest first: effective rate, then guaranteed cashback as the tie-break. */
+/** One scale for ranking: offers made before and after a country changes its method still compare fairly. */
+function comparable(bid: Bid, c: BidCost): number {
+  if (c.apr === null) return c.effectiveRate;
+  return bid.terms?.quote?.apr_method === "effective" ? 12 * ((1 + c.apr) ** (1 / 12) - 1) : c.apr;
+}
+
+/**
+ * Best first. Loans: lowest APR (fees counted, guaranteed benefits taken off), or the rate on an
+ * old bid without one; then more guaranteed cashback. Where the bank pays you: highest rate.
+ */
 export function byEffectiveCost(a: Bid, b: Bid): number {
   const ca = bidCost(a), cb = bidCost(b);
-  return ca.effectiveRate - cb.effectiveRate || cb.cashback - ca.cashback;
+  if (ca.paysYou && cb.paysYou) return cb.headlineRate - ca.headlineRate || cb.cashback - ca.cashback;
+  return comparable(a, ca) - comparable(b, cb) || cb.cashback - ca.cashback;
+}
+
+/** The figure to compare offers by, and its name. */
+export function headlineOf(bid: Bid, cost: BidCost = bidCost(bid)): { value: number; label: string } {
+  if (cost.apr !== null) return { value: cost.apr, label: `${bid.terms?.quote?.apr_label ?? "APR"}, fees included` };
+  return { value: cost.effectiveRate, label: cost.paysYou ? "a year, paid to you" : `${bid.rateType} interest rate` };
+}
+
+export function canStillAccept(bid: Bid, now = Date.now()): boolean {
+  return !bid.acceptBy || new Date(bid.acceptBy).getTime() > now;
 }
