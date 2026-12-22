@@ -51,6 +51,8 @@ export type CreateRequestInput = {
   productAnswers?: Record<string, string>;
   /** Contract 1.11.0: share my identity with banks that bid with their name. Default no. */
   namedBidderConsent?: boolean;
+  /** Client anonymity is off and I agreed that providers see my name on this request. */
+  shareName?: boolean;
 };
 
 export type CreateRequestResult =
@@ -70,6 +72,8 @@ export type RequestDetail = {
   createdAt: string;
   allocations: AllocationLine[] | null; // present only for mixed_portfolio requests
   namedBidderConsent: boolean;
+  /** Providers see the client's name on this request. */
+  nameShared: boolean;
 };
 
 export type BidBenefit = {
@@ -235,6 +239,8 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
       anonymized_brief:      anonymizedBrief,
       product_answers:       input.productAnswers ?? {},
       named_bidder_consent:  input.namedBidderConsent === true,
+      // The database keeps it only while client anonymity is off, with its own time.
+      ...(input.shareName && { name_shared_at: new Date().toISOString() }),
       status:                "open",
     })
     .select("id")
@@ -263,6 +269,8 @@ export type CreateMultiProductRequestInput = {
   allocationMode: AllocationMode;
   allocations: AllocationLine[]; // must have >= 2 lines
   namedBidderConsent?: boolean;
+  /** Client anonymity is off and I agreed that providers see my name on this request. */
+  shareName?: boolean;
 };
 
 function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInput): string {
@@ -316,6 +324,8 @@ export async function createMultiProductRequest(
   });
 
   if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
+  // If this fails the request stays anonymous.
+  if (input.shareName) await supabase.rpc("share_name_on_request", { p_request_id: data as string });
   if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true);
   await audit.requestCreated(data as string, input.totalAmount, "mixed_portfolio");
   return { ok: true, requestId: data as string };
@@ -391,6 +401,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     createdAt:           data.created_at,
     allocations,
     namedBidderConsent:  data.named_bidder_consent === true,
+    nameShared:          data.name_shared_at != null,
   };
 }
 

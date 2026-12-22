@@ -129,7 +129,7 @@ export const PRIVACY: LegalDoc = {
     {
       heading: "3. Who receives it",
       body: [
-        "Institutions, while a request is open: an anonymous profile only, such as amount, product, income band, debt ratios, age and risk scores. Never your name, contact details, identity number or employer.",
+        "Institutions, while a request is open: a profile such as amount, product, income band, debt ratios, age and risk scores, without your name, contact details, identity number or employer. Two exceptions, each only if you agree for that request: your name, when the app asks before you post; and your name, contact details and identity number, for institutions that bid with their name.",
         "The institution whose offer you accept: the identifying details shown to you before you confirm.",
         "Service providers that process data for us under contract: Supabase (database and file storage), Cloudflare (website hosting, network security and image storage), Railway (servers), Neon (databases for sign-in and Ficium's staff tools), Amazon Web Services and Google Cloud (document reading and face comparison), Anthropic (the Fia assistant and document reading) and Resend (email).",
         "Authorities, when the law requires it.",

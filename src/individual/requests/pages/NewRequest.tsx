@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
-  Loader2, AlertCircle, BarChart2, CalendarDays, Sparkles,
+  Loader2, AlertCircle, BarChart2, CalendarDays, Sparkles, UserCheck,
 } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { createRequest, createMultiProductRequest, type ProductType, type AllocationMode } from "../api/requests";
@@ -15,6 +15,8 @@ import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav } from "../../../shared/ui";
 import NamedBidderConsent from "../components/NamedBidderConsent";
+import NameNotice from "../components/NameNotice";
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
@@ -140,6 +142,7 @@ function QuestionScreen({
   };
 
   const pct = Math.round((questionNum / totalQuestions) * 100);
+  const anonymous = useAppSettings()["privacy.client_anonymous"];
 
   return (
     <div className="flex flex-col min-h-[60vh]">
@@ -159,7 +162,8 @@ function QuestionScreen({
         {question.question}
       </h2>
       {question.subtext && (
-        <p className="text-[13px] text-muted mb-6">{question.subtext}</p>
+        // The catalogue's wording may promise "not your name": true only while clients are anonymous.
+        <p className="text-[13px] text-muted mb-6">{anonymous ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, "")}</p>
       )}
       {!question.subtext && <div className="mb-6" />}
 
@@ -350,6 +354,11 @@ export default function NewRequest() {
   const [inviteNote,   setInviteNote]   = useState<string | null>(null);
   const [deadlineDays, setDeadlineDays] = useState(14);
   const [namedConsent, setNamedConsent] = useState(false);
+  const anonymous = useAppSettings()["privacy.client_anonymous"];
+  // Asked for every request, never remembered in a draft.
+  const [nameAgreed, setNameAgreed] = useState(false);
+  const shareName = !anonymous && nameAgreed;
+  const mustAgree = !anonymous && !nameAgreed;
 
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
@@ -456,6 +465,7 @@ export default function NewRequest() {
         amount: allocationMode === "client_specified" ? (lineAmounts[t] ?? null) : null,
       })),
       namedBidderConsent: namedConsent,
+      shareName,
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
     void draft.complete();
@@ -566,6 +576,7 @@ export default function NewRequest() {
         Object.entries(activeAnswers(product, answers)).filter(([k, v]) => v && !k.startsWith("__"))
       ),
       namedBidderConsent:  namedConsent,
+      shareName,
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
 
@@ -619,8 +630,8 @@ export default function NewRequest() {
             <ArrowLeft size={15} /> Back
           </Link>
           <div className="flex items-center gap-1.5 bg-white/8 border border-white/10 rounded-pill px-3 py-1.5">
-            <Lock size={11} className="text-white/50" />
-            <span className="text-[11px] text-white/50 font-medium">Anonymous to providers</span>
+            {anonymous ? <Lock size={11} className="text-white/50" /> : <UserCheck size={11} className="text-white/50" />}
+            <span className="text-[11px] text-white/50 font-medium">{anonymous ? "Anonymous to providers" : "Providers see your name"}</span>
           </div>
         </div>
         <h1 className="font-display text-[28px] font-extrabold text-white leading-tight mb-8">
@@ -980,7 +991,7 @@ export default function NewRequest() {
             )}
 
             <div className="mb-4">
-              <label className="text-[13px] font-semibold text-ink block mb-2">What's this for? <span className="text-muted font-normal">(providers see this, not your name)</span></label>
+              <label className="text-[13px] font-semibold text-ink block mb-2">What's this for? <span className="text-muted font-normal">({anonymous ? "providers see this, not your name" : "providers see this"})</span></label>
               <input type="text" value={multiPurpose} onChange={e => setMultiPurpose(e.target.value)}
                 placeholder="e.g. Diversifying savings, retirement planning"
                 className="w-full px-4 py-3 rounded-xl border border-ink/10 text-[14px]" />
@@ -992,6 +1003,7 @@ export default function NewRequest() {
                 onChange={e => setMultiTermMonths(Number(e.target.value))} className="w-full" />
             </div>
 
+            {!anonymous && <NameNotice agreed={nameAgreed} onChange={setNameAgreed} className="mb-4" />}
             <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
 
             {error && (
@@ -1004,7 +1016,7 @@ export default function NewRequest() {
               <button onClick={() => setStage("recommend")} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
                 Back
               </button>
-              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || selectedTypes.length < 2}
+              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || mustAgree || selectedTypes.length < 2}
                 className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-2xl transition-colors text-[14px] shadow-ficium">
                 {submitting ? <Loader2 size={16} className="animate-spin" /> : <>Post request <ArrowRight size={15} /></>}
               </button>
@@ -1087,6 +1099,7 @@ export default function NewRequest() {
                 )}
               </div>
 
+              {!anonymous && <NameNotice agreed={nameAgreed} onChange={setNameAgreed} className="mx-6 mb-5" />}
               <NamedBidderConsent checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden bg-white px-4 py-3.5">
@@ -1118,14 +1131,14 @@ export default function NewRequest() {
                 </div>
               </div>
 
-              <div className="mx-6 mb-5 flex items-start gap-2.5 bg-ficium/4 border border-ficium/12 rounded-xl px-4 py-3">
+              {anonymous && <div className="mx-6 mb-5 flex items-start gap-2.5 bg-ficium/4 border border-ficium/12 rounded-xl px-4 py-3">
                 <Lock size={13} className="text-ficium shrink-0 mt-0.5" />
                 <p className="text-[12px] text-ink/70 leading-relaxed">
                   {namedConsent
                     ? "Providers that bid anonymously see only your request details. Those that show their name get your details once they bid."
                     : "Your identity stays private. Providers see only your request details until you accept an offer."}
                 </p>
-              </div>
+              </div>}
 
               {error && (
                 <div className="mx-6 mb-5 flex items-center gap-2 bg-danger-soft border border-danger-line rounded-xl px-4 py-3">
@@ -1135,7 +1148,7 @@ export default function NewRequest() {
               )}
 
               <div className="px-6 pb-6 flex gap-3">
-                <button onClick={submit} disabled={submitting}
+                <button onClick={submit} disabled={submitting || mustAgree}
                   className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep text-white font-bold py-3.5 rounded-2xl transition-colors text-[15px] disabled:opacity-60 shadow-ficium">
                   {submitting ? <><Loader2 size={16} className="animate-spin" /> Posting…</> : <><CheckCircle2 size={16} /> Post request</>}
                 </button>

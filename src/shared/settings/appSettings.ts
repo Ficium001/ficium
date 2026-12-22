@@ -20,6 +20,9 @@ export const APP_SETTING_DEFAULTS = {
   // Upload limits, in MB. The storage buckets enforce the same numbers.
   "kyc.upload_max_mb": 5,
   "app.vault_upload_max_mb": 10,
+  // On: providers don't see who posted a request. Off: they see the name of a client who agreed.
+  // The database decides what is really sent (guard_name_shared).
+  "privacy.client_anonymous": true,
   "kyc.countries": [
     "Mauritius", "Réunion", "Madagascar", "Seychelles", "Comoros",
     "India", "South Africa", "France", "United Kingdom",

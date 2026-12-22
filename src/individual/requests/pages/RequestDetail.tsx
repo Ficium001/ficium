@@ -356,7 +356,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           <div className="flex items-center gap-2 mb-4">
             <User size={15} className="text-ficium" />
             <span className="text-[12px] font-bold text-ficium uppercase tracking-wider">Your profile</span>
-            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">Shown anonymously to providers</span>
+            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.nameShared ? "Shown to providers with your name" : "Shown anonymously to providers"}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <ProfileStat label="Credit Score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
@@ -977,8 +977,8 @@ export default function RequestDetail() {
               </span>
               {chat && (
                 <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
-                  {chat.identity_shared ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
-                  <span className="text-[10px] text-white/50 font-medium">{chat.identity_shared ? "Details shared" : "Anonymous"}</span>
+                  {chat.identity_shared || request.nameShared ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
+                  <span className="text-[10px] text-white/50 font-medium">{chat.identity_shared ? "Details shared" : request.nameShared ? "Name shared" : "Anonymous"}</span>
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { Controller }     from "react-hook-form";
 import type { Control, UseFormRegister, FieldErrors, UseFormSetValue } from "react-hook-form";
 import { ArrowRight, Sparkles, Check } from "lucide-react";
@@ -24,6 +25,7 @@ export function Step3Compliance({
   control, register, errors, setValue, isPep, sourceOfWealth,
   h, submitError, isSubmitting,
 }: Step3Props) {
+  const anonymous = useAppSettings()["privacy.client_anonymous"];
   return (
     <div className="flex flex-col gap-6 pt-4 animate-in fade-in slide-in-from-right-4 duration-300">
       <div>
@@ -168,7 +170,9 @@ export function Step3Compliance({
       <div className="flex gap-3 px-4 py-3 bg-ficium/4 border border-ficium/15 rounded-2xl">
         <span className="text-lg shrink-0">🔒</span>
         <p className="text-[12px] text-ink/70 leading-relaxed">
-          Banks see your profile anonymized — never your name or contact details — until you accept a bid.
+          {anonymous
+            ? "Banks see your profile without your name or contact details until you accept a bid."
+            : "Banks see your name only if you agree when you post a request, and your contact details only once you choose to share them."}
         </p>
       </div>
 

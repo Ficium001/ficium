@@ -9,8 +9,12 @@ const CLOSED = {
   offer_ended: "Closed because this offer has ended.",
 } as const;
 
-function privacy(t: ChatThread): string {
+function privacy(t: ChatThread, nameShared: boolean): string {
   if (t.knows_client) return `${t.name} has your name, contact details and ID number.`;
+  if (nameShared) {
+    return `${t.anonymous ? "This provider" : t.name} can see your name, not your contact details or ID number.`
+      + (t.anonymous ? " You see its name once you accept its offer." : "");
+  }
   if (t.anonymous) return "You see this provider's name, and it sees yours, once you accept its offer.";
   return `${t.name} doesn't know who you are.`;
 }
@@ -35,9 +39,10 @@ function Bubble({ m, name }: { m: ChatMessage; name: string }) {
   );
 }
 
-export default function Conversation({ requestId, thread, questions, checkedAt }: {
+export default function Conversation({ requestId, thread, nameShared, questions, checkedAt }: {
   requestId: string;
   thread: ChatThread;
+  nameShared: boolean;
   questions: ChatOverview["questions"];
   /** When the thread was last refreshed. */
   checkedAt: number;
@@ -65,7 +70,7 @@ export default function Conversation({ requestId, thread, questions, checkedAt }
     else if (m.template_code) waiting.add(m.template_code);
   }
   const awaitingAnswer = messages.at(-1)?.sender_type === "client" && thread.state !== "closed";
-  const PrivacyIcon = thread.knows_client ? UserCheck : ShieldCheck;
+  const PrivacyIcon = thread.knows_client || nameShared ? UserCheck : ShieldCheck;
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -73,7 +78,7 @@ export default function Conversation({ requestId, thread, questions, checkedAt }
         <h3 className="text-[13px] font-bold text-ink truncate">{thread.name}</h3>
         {thread.state === "open" && (
           <p className="flex items-start gap-1.5 text-[11px] text-muted mt-0.5">
-            <PrivacyIcon className="w-3 h-3 mt-px shrink-0" aria-hidden /> {privacy(thread)}
+            <PrivacyIcon className="w-3 h-3 mt-px shrink-0" aria-hidden /> {privacy(thread, nameShared)}
           </p>
         )}
       </div>

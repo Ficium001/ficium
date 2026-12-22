@@ -33,6 +33,8 @@ export interface ChatThread {
 export interface ChatOverview {
   /** At least one provider has the client's details, so the request is no longer anonymous. */
   identity_shared: boolean;
+  /** The request was posted with the client's name on it. */
+  name_shared: boolean;
   threads: ChatThread[];
   questions: { code: string; label: string }[];
 }

@@ -12,7 +12,14 @@ vi.mock("@/individual/couple/api/couple", () => ({ createInvitation: vi.fn() }))
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/lib/supabase", async (o) => ({ ...(await o<object>()), supabase: { rpc } }));
 
+const settings = vi.hoisted(() => ({ value: null as object | null }));
+vi.mock("@/shared/settings/appSettings", async (o) => {
+  const real = await o<typeof import("@/shared/settings/appSettings")>();
+  return { ...real, useAppSettings: () => settings.value ?? real.APP_SETTING_DEFAULTS };
+});
+
 import NewRequest from "./NewRequest";
+import { createRequest } from "../api/requests";
 
 async function open(path: string) {
   const router = createMemoryRouter([{ path: "/requests/new", element: <NewRequest /> }], { initialEntries: [path] });
@@ -23,6 +30,32 @@ const tap = async (name: string | RegExp) => {
   const el = (await screen.findAllByText(name)).map(e => e.closest("button")!).find(Boolean)!;
   await act(async () => { fireEvent.click(el); await new Promise(r => setTimeout(r, 250)); });
 };
+
+describe("client anonymity switched off", () => {
+  it("asks for agreement before posting and sends it", async () => {
+    const { mergeAppSettings } = await import("@/shared/settings/appSettings");
+    settings.value = mergeAppSettings({ "privacy.client_anonymous": false });
+    try {
+      rpc.mockResolvedValue({ data: null, error: { message: "not there" } });
+      vi.mocked(createRequest).mockResolvedValue({ ok: true, requestId: "r1" });
+      await open("/requests/new?type=mortgage");
+      expect(screen.getByText("Providers see your name")).toBeTruthy();
+      await tap("Purchase"); await tap("House"); await tap(/Continue/);
+      fireEvent.change(await screen.findByPlaceholderText(/Flic en Flac/), { target: { value: "Moka" } });
+      await tap(/Continue/);
+      fireEvent.change(await screen.findByLabelText("Property price"), { target: { value: "6000000" } });
+      await tap("20%"); await tap(/Continue/);
+      await screen.findByText("Over how many years?"); await tap(/Continue/);
+      const post = (await screen.findByText("Post request")).closest("button")!;
+      expect(post.disabled).toBe(true);
+      expect(screen.queryByText(/Your identity stays private/)).toBeNull();
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(post.disabled).toBe(false);
+      await tap("Post request");
+      expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ shareName: true }));
+    } finally { settings.value = null; }
+  });
+});
 
 describe("home loan flow", () => {
   it("walks through without crashing (built-in catalogue when the server has none)", async () => {
