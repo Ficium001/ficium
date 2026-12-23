@@ -11,7 +11,7 @@ import { useProfile, useBankReadiness }  from "@/individual/dashboard/hooks/useD
 import { PageShell }                     from "@/shared/ui";
 import {
   ProfileSection, InfoRow, EmptySection,
-  LoadingScreen, IdentityEditForm, AddressEditForm,
+  LoadingScreen, IdentityEditForm, LockedIdentityNote, AddressEditForm,
   formatMUR, formatEmployment,
 } from "@/individual/dashboard/components/profile/ProfileComponents";
 
@@ -91,6 +91,8 @@ export default function Profile() {
   if (isLoading) return <LoadingScreen />;
 
   const kycVerified = profile?.kycStatus === "verified";
+  const kycInReview = profile?.kycStatus === "pending_review" || profile?.kycStatus === "under_review";
+  const identityLocked = kycVerified || kycInReview;   // the database refuses a change too
   const completion  = profile?.completion;
   const percent     = completion?.percent ?? 0;
 
@@ -233,7 +235,7 @@ export default function Profile() {
         <div className="space-y-4">
 
           <ProfileSection title="Identity" icon={<User size={15} />}
-            isEditing={editing === "identity"} onEdit={() => setEditing("identity")} onClose={() => setEditing(null)}>
+            isEditing={editing === "identity"} onEdit={identityLocked ? undefined : () => setEditing("identity")} onClose={() => setEditing(null)}>
             {editing === "identity" ? (
               <IdentityEditForm profile={profile ?? null} onClose={() => setEditing(null)} />
             ) : (
@@ -243,9 +245,10 @@ export default function Profile() {
                 <InfoRow icon={<Globe size={14} />}       label="Country"    value={profile?.country ?? "—"} />
                 <InfoRow icon={<ShieldCheck size={14} />} label="KYC status" value={
                   <span className={["text-[12px] font-bold px-2.5 py-1 rounded-pill", kycVerified ? "bg-good/10 text-good" : "bg-warn/10 text-warn"].join(" ")}>
-                    {kycVerified ? "✓ Verified" : "Pending"}
+                    {kycVerified ? "✓ Verified" : kycInReview ? "In review" : "Pending"}
                   </span>
                 } />
+                {identityLocked && <LockedIdentityNote inReview={kycInReview} onReopened={() => setEditing("identity")} />}
               </>
             )}
           </ProfileSection>

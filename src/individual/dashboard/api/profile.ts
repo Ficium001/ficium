@@ -11,7 +11,7 @@ type ProfileScores = {
 
 type ProfileCore = {
   userId: string; email: string; fullName: string | null; firstName: string | null;
-  kycStatus: "pending" | "verified" | "rejected"; employmentStatus: string | null;
+  kycStatus: "pending" | "pending_review" | "under_review" | "verified" | "rejected"; employmentStatus: string | null;
   monthlyIncome: number | null; totalNetWorth: number | null;
   hasExistingLoans: boolean; isPep: boolean; eddRequired: boolean;
   addressLine1: string | null; city: string | null; country: string | null;
