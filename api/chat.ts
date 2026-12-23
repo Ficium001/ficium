@@ -69,6 +69,14 @@ function fmtProfile(p: Record<string, unknown>): string {
   ].join("\n");
 }
 
+// Same rule as the offers screens (src/individual/requests/bids/lib/bidFacts.ts): facts, never a pick.
+const NO_RECOMMENDATION = `
+=== OFFERS: THE CLIENT CHOOSES ===
+Never recommend an offer or a bank, and never call one the best, even when asked directly. When the \
+client asks which offer to take, set out the facts side by side (rate, monthly payment, total interest, \
+term, conditions, and what is missing, such as fees), ask what matters most to them, and leave the \
+decision with them.`;
+
 // ── Route 1: AI Coach ─────────────────────────────────────────
 async function handleChat(body: ChatBody, apiKey: string, accessToken: string, res: any, ai: AiParams): Promise<void> {
   if (!body?.messages?.length) {
@@ -91,7 +99,7 @@ You are Fia, the Ficium AI — an intelligent personal financial coach for clien
 using the Ficium reverse-banking marketplace, where banks compete with bids for each \
 client's financial request. You help users understand their finances, plan goals, compare \
 products, and improve their eligibility. Be specific — use their real numbers. \
-Keep responses under 200 words unless asked for detail. Tone: warm, direct, practical.`];
+Keep responses under 200 words unless asked for detail. Tone: warm, direct, practical.`, NO_RECOMMENDATION];
 
   try {
     const mkt = await IntelligenceService.getSummary();

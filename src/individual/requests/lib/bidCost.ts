@@ -109,28 +109,7 @@ export function bidCost(bid: Bid): BidCost {
            costOfCredit, notCounted };
 }
 
-/** One scale for ranking: offers made before and after a country changes its method still compare fairly. */
-function comparable(bid: Bid, c: BidCost): number {
-  if (c.apr === null) return c.effectiveRate;
-  return bid.terms?.quote?.apr_method === "effective" ? 12 * ((1 + c.apr) ** (1 / 12) - 1) : c.apr;
-}
-
-/**
- * Best first. Loans: lowest APR (fees counted, guaranteed benefits taken off), or the rate on an
- * old bid without one; then more guaranteed cashback. Where the bank pays you: highest rate.
- */
-export function byEffectiveCost(a: Bid, b: Bid): number {
-  const ca = bidCost(a), cb = bidCost(b);
-  if (ca.paysYou && cb.paysYou) return cb.headlineRate - ca.headlineRate || cb.cashback - ca.cashback;
-  return comparable(a, ca) - comparable(b, cb) || cb.cashback - ca.cashback;
-}
-
-/** The figure to compare offers by, and its name. */
-export function headlineOf(bid: Bid, cost: BidCost = bidCost(bid)): { value: number; label: string } {
-  if (cost.apr !== null) return { value: cost.apr, label: `${bid.terms?.quote?.apr_label ?? "APR"}, fees included` };
-  return { value: cost.effectiveRate, label: cost.paysYou ? "a year, paid to you" : `${bid.rateType} interest rate` };
-}
-
-export function canStillAccept(bid: Bid, now = Date.now()): boolean {
-  return !bid.acceptBy || new Date(bid.acceptBy).getTime() > now;
+/** The APR on one scale, so offers made before and after a country changes its method still sort fairly. */
+export function comparableApr(bid: Bid, apr: number): number {
+  return bid.terms.quote?.apr_method === "effective" ? 12 * ((1 + apr) ** (1 / 12) - 1) : apr;
 }

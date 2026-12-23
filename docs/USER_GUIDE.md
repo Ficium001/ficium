@@ -87,10 +87,12 @@ Your request is live immediately. Banks can start bidding within minutes.
 When a bank places a bid on your request, you'll receive a notification.
 
 From your request detail page, you can:
-- See all bids ranked by rate (lowest first)
-- Compare rate, term, amount offered, and conditions side by side
+- See every bid in the order it arrived, or sort by what matters to you (APR, monthly payment, total cost)
+- Compare APR, fees, monthly payment, term, amount offered and conditions side by side
 - Chat with a bank directly to ask questions
 - Accept the bid you want
+
+Ficium never recommends a bid. It shows the facts, and the choice is yours.
 
 When you accept a bid:
 - Your request is closed

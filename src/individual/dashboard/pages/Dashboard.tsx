@@ -15,7 +15,7 @@ import { useNetWorthHistory } from "@/individual/money/finance/hooks/useFinanceR
 import {
   OnboardingBanners,
   SmartInsightsFeed, MarketTile, NextActions,
-  LiveOffersSection, RecommendedForYou,
+  LiveOffersSection,
 } from "@/individual/dashboard/components";
 import { WhatAreYouPlanningSection } from "@/individual/dashboard/components/WhatAreYouPlanningSection";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
@@ -168,19 +168,10 @@ export default function Dashboard() {
 
         <DraftBanner />
 
-        {/* 1 — Live offers + Recommended for you (2/3 + 1/3 on desktop, stacked on mobile) */}
-        {requests.some(r => r.status === "open") ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
-            <ErrorBoundary name="Live Offers">
-              <LiveOffersSection />
-            </ErrorBoundary>
-            <ErrorBoundary name="Recommended">
-              <RecommendedForYou />
-            </ErrorBoundary>
-          </div>
-        ) : (
-          <ErrorBoundary name="Recommended">
-            <RecommendedForYou />
+        {/* 1 — Live offers */}
+        {requests.some(r => r.status === "open") && (
+          <ErrorBoundary name="Live Offers">
+            <LiveOffersSection />
           </ErrorBoundary>
         )}
 
