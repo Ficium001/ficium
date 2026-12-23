@@ -12,7 +12,7 @@
  * The sums themselves (repayment, fees, APR) are in ../../lib/bidCost.
  */
 import type { Bid, ProductType } from "@/individual/requests/api/requests";
-import { bidCost } from "@/individual/requests/lib/bidCost";
+import { bidCost, comparableApr } from "@/individual/requests/lib/bidCost";
 import { formatAmount, formatRate } from "@/shared/lib/format";
 
 /** What the rate means to the client: something they pay, something they earn, or only a quote. */
@@ -80,6 +80,12 @@ const gaveFees = (bid: Bid) => !!bid.terms.quote;
 /** Loans compare on APR only when every offer has one; an interest rate next to an APR isn't like for like. */
 const allHaveApr = (bids: Bid[], kind: BidKind) =>
   kind === "loan" && bids.length > 0 && bids.every((b) => bidFigures(b, kind).apr !== null);
+/** What the client's country calls the APR. Ficium staff set the name; an offer keeps the one it was made with. */
+const aprName = (bids: Bid[]) => {
+  const names = new Set(bids.map((b) => b.terms.quote?.apr_label).filter(Boolean));
+  return names.size === 1 ? [...names][0]! : "APR";
+};
+const sameAprMethod = (bids: Bid[]) => new Set(bids.map((b) => b.terms.quote?.apr_method ?? "nominal")).size <= 1;
 
 // ── Formatting ────────────────────────────────────────────────
 
@@ -140,7 +146,7 @@ export function bidRows(bids: Bid[], kind: BidKind, asked: { amount: number; ter
   };
 
   if (figures.some((f) => f.apr !== null)) {
-    figureRow("apr", "APR, fees included", figures.map((f) => f.apr), want, formatRate);
+    figureRow("apr", `${aprName(bids)}, fees included`, figures.map((f) => f.apr), sameAprMethod(bids) ? want : null, formatRate);
   }
   // With an APR on every offer, the rate alone isn't marked: a low rate can hide high fees.
   figureRow("rate", RATE_LABEL[kind], figures.map((f) => f.rate), byApr ? null : want, formatRate, (b) => {
@@ -214,7 +220,12 @@ export function bidNotes(bids: Bid[], kind: BidKind): string[] {
   const notes: string[] = [];
   const fees = bids.filter(gaveFees).length;
   if (kind === "loan" || kind === "credit_line") {
-    if (allHaveApr(bids, kind)) notes.push("APR is the yearly cost of the loan with the bank's fees counted.");
+    if (allHaveApr(bids, kind)) {
+      const own = new Set(bids.map((b) => b.terms.quote?.apr_note).filter(Boolean));
+      if (own.size === 0) notes.push(`${aprName(bids)} is the yearly cost of the loan with the bank's fees counted.`);
+      for (const note of own) notes.push(`${aprName(bids)}: ${note}`);
+      if (!sameAprMethod(bids)) notes.push(`The banks worked out ${aprName(bids)} in two ways, so it isn't marked. Compare the total cost.`);
+    }
     if (fees === 0) {
       notes.push(`${kind === "loan" ? "Total interest leaves out bank fees. " : ""}Ask the bank for its fees before you accept.`);
     } else if (fees < bids.length) {
@@ -243,7 +254,7 @@ export function sortOptions(bids: Bid[], kind: BidKind): { key: BidSort; label: 
   if (kind === "credit_line") return [received, { key: "rate", label: "Lowest rate" }];
   return [
     received,
-    allHaveApr(bids, kind) ? { key: "apr", label: "Lowest APR" } : { key: "rate", label: "Lowest rate" },
+    allHaveApr(bids, kind) ? { key: "apr", label: `Lowest ${aprName(bids)}` } : { key: "rate", label: "Lowest rate" },
     { key: "monthly", label: "Lowest monthly payment" },
     { key: "cost", label: bids.some(gaveFees) ? "Lowest total cost" : "Lowest total interest" },
   ];
@@ -261,7 +272,10 @@ export function sortBids(bids: Bid[], kind: BidKind, sort: BidSort = "received",
   const at = (b: Bid) => Date.parse(b.submittedAt) || 0;
   const ended = (b: Bid) => Number(!canStillAccept(b, now));
   const key = sortOptions(bids, kind).some((o) => o.key === sort) ? sort : "received";
-  const figure = new Map(bids.map((b) => [b.id, key === "received" ? null : bidFigures(b, kind)[key]]));
+  const figure = new Map(bids.map((b) => {
+    const value = key === "received" ? null : bidFigures(b, kind)[key];
+    return [b.id, key === "apr" && value !== null ? comparableApr(b, value) : value];
+  }));
   const direction = FAVOURS[kind] === "Highest" ? -1 : 1;
   const byFigure = (a: Bid, b: Bid) => {
     const x = figure.get(a.id) ?? null, y = figure.get(b.id) ?? null;
@@ -273,16 +287,19 @@ export function sortBids(bids: Bid[], kind: BidKind, sort: BidSort = "received",
 
 // ── Summaries (dashboard, request cards) ──────────────────────
 
-/** One yearly figure per offer, for lists: the APR when every offer has one, else the interest rate. */
-export function yearlyFigures(bids: Bid[], kind: BidKind): { isApr: boolean; figures: number[] } {
+/** One yearly figure per offer, for lists: the APR (and its name) when every offer has one, else the interest rate. */
+export function yearlyFigures(bids: Bid[], kind: BidKind): { name: string | null; figures: number[] } {
   const isApr = allHaveApr(bids, kind);
-  return { isApr, figures: bids.map((b) => { const f = bidFigures(b, kind); return isApr ? f.apr! : f.rate; }) };
+  return {
+    name: isApr ? aprName(bids) : null,
+    figures: bids.map((b) => { const f = bidFigures(b, kind); return isApr ? f.apr! : f.rate; }),
+  };
 }
 
 /** The spread of offers, e.g. "6.50% – 7.00%". A range takes no side, for loans and deposits alike. */
 export function rateRange(bids: Bid[], kind: BidKind): string | null {
   if (bids.length === 0) return null;
-  const { isApr, figures } = yearlyFigures(bids, kind);
+  const { name, figures } = yearlyFigures(bids, kind);
   const low = formatRate(Math.min(...figures)), high = formatRate(Math.max(...figures));
-  return `${low === high ? low : `${low} – ${high}`}${isApr ? " APR" : ""}`;
+  return `${low === high ? low : `${low} – ${high}`}${name ? ` ${name}` : ""}`;
 }

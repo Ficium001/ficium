@@ -133,6 +133,9 @@ type BidTerms = {
     /** Yearly cost with every fee counted, decimal fraction. Loans only. */
     apr?: number;
     apr_method?: "nominal" | "effective";
+    /** What this country calls that figure, and how it explains it. Set by Ficium staff. */
+    apr_label?: string;
+    apr_note?: string;
   };
 };
 

@@ -83,6 +83,25 @@ describe("fees and APR", () => {
     expect(sortOptions(bids, "loan").map((o) => o.label)).toEqual(["Order received", "Lowest APR", "Lowest monthly payment", "Lowest total cost"]);
     expect(ids(sortBids(bids, "loan", "apr"))).toEqual(["none", "fees"]);
   });
+  it("uses the country's own name and explanation for the APR", () => {
+    const kenyan = (id: string, apr: number) => {
+      const b = quoted(id, 0.09, apr);
+      b.terms.quote!.apr_label = "Annual cost"; b.terms.quote!.apr_note = "Set out by the central bank.";
+      return b;
+    };
+    const bids = [kenyan("a", 0.09), kenyan("b", 0.1)];
+    expect(row(bids, "personal_loan", "apr").label).toBe("Annual cost, fees included");
+    expect(sortOptions(bids, "loan")[1].label).toBe("Lowest Annual cost");
+    expect(rateRange(bids, "loan")).toBe("9.00% – 10.00% Annual cost");
+    expect(bidNotes(bids, "loan")).toContain("Annual cost: Set out by the central bank.");
+  });
+  it("doesn't mark APRs worked out in two ways, but still sorts them on one scale", () => {
+    const before = quoted("before", 0.09, 0.09), after = quoted("after", 0.0895, 0.0933);
+    before.terms.quote!.apr_method = "nominal"; after.terms.quote!.apr_method = "effective";
+    expect(marks([before, after], "personal_loan", "apr")).toEqual([null, null]);
+    expect(ids(sortBids([before, after], "loan", "apr"))).toEqual(["after", "before"]);
+    expect(bidNotes([before, after], "loan").join(" ")).toMatch(/worked out APR in two ways/);
+  });
   it("won't compare an APR with a rate, or a cost with fees against one without", () => {
     const bids = [noFees, bid("old", 0.07)];
     expect(marks(bids, "personal_loan", "apr")).toEqual([null, null]);

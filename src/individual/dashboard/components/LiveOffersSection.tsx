@@ -54,18 +54,19 @@ function fmtAmt(n: number) {
 function BidRow({
   bid,
   yearly,
-  isApr,
+  aprName,
   request,
 }: {
   bid:     Bid;
   /** The APR or interest rate, a decimal fraction. */
   yearly:  number;
-  isApr:   boolean;
+  /** What the APR is called here; null when it is an interest rate. */
+  aprName: string | null;
   request: RequestSummary;
 }) {
   const navigate = useNavigate();
   const { monthly } = bidFigures(bid, bidKind(request.productType));
-  const figure = `${formatRate(yearly)}${isApr ? " APR" : ""}`;
+  const figure = `${formatRate(yearly)}${aprName ? ` ${aprName}` : ""}`;
   const details = [
     monthly !== null && `${formatAmount(Math.round(monthly))} a month`,
     bid.rateType === "variable" && "Variable",
@@ -142,7 +143,7 @@ function RequestBidPanel({
   return (
     <div className="space-y-2">
       {visible.map((bid, i) => (
-        <BidRow key={bid.id} bid={bid} yearly={yearly.figures[i]} isApr={yearly.isApr} request={request} />
+        <BidRow key={bid.id} bid={bid} yearly={yearly.figures[i]} aprName={yearly.name} request={request} />
       ))}
       {hidden > 0 && (
         <button

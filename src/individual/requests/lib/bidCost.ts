@@ -108,3 +108,8 @@ export function bidCost(bid: Bid): BidCost {
   return { apr, paysYou, upfrontFees, monthlyFees, headlineRate, effectiveRate, rateDiscount, cashback, monthly, totalRepaid,
            costOfCredit, notCounted };
 }
+
+/** The APR on one scale, so offers made before and after a country changes its method still sort fairly. */
+export function comparableApr(bid: Bid, apr: number): number {
+  return bid.terms.quote?.apr_method === "effective" ? 12 * ((1 + apr) ** (1 / 12) - 1) : apr;
+}

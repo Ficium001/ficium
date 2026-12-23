@@ -17,7 +17,14 @@
 import { execSync } from "node:child_process";
 
 const ALLOWLIST = [
-  // Empty. GHSA-qwww-vcr4-c8h2 (react-router) removed 2026-10-24: no longer
+  {
+    ghsa: "GHSA-rwwr-mcmf-whxp",
+    reviewBy: "2027-01-30",
+    reason:
+      "plist, only through @capacitor/cli (dev machine and CI builds of the phone apps); it reads our own " +
+      "project files and is not shipped. The fix (plist 5.0.1) needs a Capacitor release that uses it. Accepted by KJ 2026-12-22.",
+  },
+  // GHSA-qwww-vcr4-c8h2 (react-router) removed 2026-10-24: no longer
   // reported against the locked react-router-dom 7.18.4.
 ];
 
