@@ -11,7 +11,7 @@ export type Tone = 'blue' | 'violet' | 'warn' | 'good'
 
 type MessageRole = 'ai' | 'user'
 
-/** An entry in Fia's "remit" outline shown in the rail. */
+/** An entry in Fixie's "remit" outline shown in the rail. */
 export interface RemitItem {
   label: string
   icon:  ElementType

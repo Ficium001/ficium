@@ -32,7 +32,7 @@ export const CHANNELS = {
   "integration.documents_out":  { direction: "outbound", pausable: true },   // document release to a bank
   "kyc.aws_out":                { direction: "outbound", pausable: true },   // Rekognition
   "kyc.vision_out":             { direction: "outbound", pausable: true },   // Claude Vision
-  "ai.advisor_out":             { direction: "outbound", pausable: true },   // Fia
+  "ai.advisor_out":             { direction: "outbound", pausable: true },   // Fixie
   "ai.documents_out":           { direction: "outbound", pausable: true },   // document reading (vault extract)
 } as const satisfies Record<string, Channel>;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fiaModel, mergeSettings, SETTING_DEFAULTS } from "./appSettings.js";
+import { assistantModel, mergeSettings, SETTING_DEFAULTS } from "./appSettings.js";
 
 describe("app settings", () => {
   it("falls back to the previous hardcoded values when nothing can be read", () => {
@@ -17,9 +17,9 @@ describe("app settings", () => {
     expect(m["kyc.scan_limit_anon_per_hour"]).toBe(10);     // NaN is ignored
     expect((m as Record<string, unknown>)["evil.key"]).toBeUndefined();
   });
-  it("only lets Fia use a model on the allowed list", () => {
-    expect(fiaModel("claude-haiku-5-5")).toBe("claude-haiku-5-5");
-    expect(fiaModel("gpt-whatever")).toBe("claude-sonnet-4-6");
-    expect(fiaModel("")).toBe("claude-sonnet-4-6");
+  it("only lets Fixie use a model on the allowed list", () => {
+    expect(assistantModel("claude-haiku-5-5")).toBe("claude-haiku-5-5");
+    expect(assistantModel("gpt-whatever")).toBe("claude-sonnet-4-6");
+    expect(assistantModel("")).toBe("claude-sonnet-4-6");
   });
 });

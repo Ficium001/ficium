@@ -35,10 +35,10 @@ export const SETTING_DEFAULTS = {
   "compliance.account_closure_retention_years": 7,
 } as const;
 
-/** Models Fia may use; anything else falls back to the default. */
-export const FIA_MODELS = ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
-export function fiaModel(v: string): string {
-  return (FIA_MODELS as readonly string[]).includes(v) ? v : SETTING_DEFAULTS["app.fia_model"];
+/** Models Fixie may use; anything else falls back to the default. */
+export const ASSISTANT_MODELS = ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
+export function assistantModel(v: string): string {
+  return (ASSISTANT_MODELS as readonly string[]).includes(v) ? v : SETTING_DEFAULTS["app.fia_model"];
 }
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

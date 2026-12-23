@@ -1,9 +1,9 @@
 /**
  * @module advisor/config/prompts
  * @description
- *   What the client can tap to ask Fia, and the topics she covers.
+ *   What the client can tap to ask Fixie, and the topics she covers.
  *
- *   Fia sees the financial profile the client filled in, and rates offered on Ficium when there
+ *   Fixie sees the financial profile the client filled in, and rates offered on Ficium when there
  *   are enough of them (api/chat.ts). Prompts ask only about that: not bank accounts, exchange
  *   rates or insurance policies, which she cannot see and would have to guess.
  *
@@ -39,7 +39,7 @@ export const QUICK_CHIPS: string[] = [
   'Improve my credit health',
 ]
 
-/** Fia's remit: the topics she can talk through. */
+/** Fixie's remit: the topics she can talk through. */
 export const REMIT: RemitItem[] = [
   { label: 'Accounts & everyday banking', icon: Wallet,        tone: 'blue'   },
   { label: 'Cards & credit',              icon: CreditCard,    tone: 'violet' },

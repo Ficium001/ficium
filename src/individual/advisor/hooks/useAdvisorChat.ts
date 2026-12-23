@@ -2,9 +2,9 @@
  * @module advisor/hooks/useAdvisorChat
  * @description
  *   Owns the advisor's conversational state so the page stays a thin
- *   orchestrator: message stream, free-tier metering, send + clear.
- *   An opening message says what Fia can and cannot see. It is shown, never
- *   sent to the model: it is ours, not something Fia worked out.
+ *   orchestrator: message stream, the monthly message count, send + clear.
+ *   An opening message says what Fixie can and cannot see. It is shown, never
+ *   sent to the model: it is ours, not something Fixie worked out.
  *
  * @owner Ficium Engineering
  */
@@ -17,7 +17,7 @@ import { useAppSettings } from '@/shared/settings/appSettings'
 import type { ChatMessage } from '../types'
 
 /**
- * Free messages per calendar month before the upgrade wall: the admin setting
+ * Messages per calendar month per client: the admin setting
  * app.fia_free_messages (this is the fallback). Shown and counted on the
  * device only; the server's real cap is the daily limit.
  */
@@ -39,7 +39,7 @@ function bumpUsed(): number {
 
 const OPENING = 'opening'
 
-/** What Fia can and cannot see (api/chat.ts). Never a figure: she has not looked at anything yet. */
+/** What Fixie can and cannot see (api/chat.ts). Never a figure: she has not looked at anything yet. */
 function opening(firstName: string): ChatMessage {
   return {
     id:   OPENING,
@@ -122,7 +122,7 @@ export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorCh
     void (async () => {
       try {
         const reply = await askAdvisor(history, userId)
-        setUsed(bumpUsed()) // only count on success — a network error shouldn't burn a free message
+        setUsed(bumpUsed()) // only count on success — a network error shouldn't use one up
         void saveExchange(trimmed, reply, sentAt)
         setMessages((cur) => [...cur, { id: `${Date.now() + 1}`, role: 'ai', text: reply }])
       } catch {

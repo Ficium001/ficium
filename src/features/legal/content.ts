@@ -7,6 +7,8 @@
  * text in git history: signups record the version they agreed to.
  */
 
+import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
+
 export const LEGAL_DRAFT = true;
 
 export const CONTACT_EMAIL = "kishan.jeebun@ficium.net";
@@ -56,9 +58,9 @@ export const TERMS: LegalDoc = {
       ],
     },
     {
-      heading: "5. Information, tools and Fia",
+      heading: `5. Information, tools and ${ASSISTANT_NAME}`,
       body: [
-        "Calculators, market data, insights and the Fia assistant are for general information. They are not financial, legal or tax advice and do not take your full circumstances into account.",
+        `Calculators, market data, insights and the ${ASSISTANT_NAME} assistant are for general information. They are not financial, legal or tax advice and do not take your full circumstances into account.`,
         "Market prices may be delayed or inaccurate. Check with the institution before you rely on any figure.",
       ],
     },
@@ -131,7 +133,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Institutions, while a request is open: a profile such as amount, product, income band, debt ratios, age and risk scores, without your name, contact details, identity number or employer. Two exceptions, each only if you agree for that request: the items the app lists before you post, for every institution; and the items it lists for sharing early, for institutions that bid with their name. The items can be your name, phone, email, address, date of birth and identity number.",
         "The institution whose offer you accept: the identifying details shown to you before you confirm.",
-        "Service providers that process data for us under contract: Supabase (database and file storage), Cloudflare (website hosting, network security and image storage), Railway (servers), Neon (databases for sign-in and Ficium's staff tools), Amazon Web Services and Google Cloud (document reading and face comparison), Anthropic (the Fia assistant and document reading) and Resend (email).",
+        `Service providers that process data for us under contract: Supabase (database and file storage), Cloudflare (website hosting, network security and image storage), Railway (servers), Neon (databases for sign-in and Ficium's staff tools), Amazon Web Services and Google Cloud (document reading and face comparison), Anthropic (the ${ASSISTANT_NAME} assistant and document reading) and Resend (email).`,
         "Authorities, when the law requires it.",
         "We do not sell your data.",
       ],

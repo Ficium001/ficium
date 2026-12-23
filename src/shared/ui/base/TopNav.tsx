@@ -12,7 +12,8 @@
 import { Link, useLocation } from "react-router-dom";
 import { Home, Tag, Target, TrendingUp, User } from "lucide-react";
 import { FiciumLogo } from "./FiciumLogo";
-import { FiaMark } from "./FiaMark";
+import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
+import { AssistantMark } from "./AssistantMark";
 import { useAppSettings } from "@/shared/settings/appSettings";
 
 const tabs = [
@@ -25,7 +26,7 @@ const tabs = [
 
 export function TopNav({ role }: { role: string | null | undefined }) {
   const { pathname } = useLocation();
-  const fiaOn = useAppSettings()["app.fia_enabled"];
+  const assistantOn = useAppSettings()["app.fia_enabled"];
 
   if (role !== "client") return null;
 
@@ -66,14 +67,14 @@ export function TopNav({ role }: { role: string | null | undefined }) {
         })}
       </nav>
 
-      {/* Fia advisor CTA (hidden when Fia is switched off in the admin site) */}
-      {fiaOn && <Link
+      {/* Fixie advisor CTA (hidden when Fixie is switched off in the admin site) */}
+      {assistantOn && <Link
         to="/advisor"
-        aria-label="Fia Advisor"
+        aria-label={`${ASSISTANT_NAME} adviser`}
         className="ml-4 no-underline flex items-center gap-2 px-4 py-1.5 rounded-pill bg-hero text-white text-sm font-semibold transition-opacity hover:opacity-90"
       >
-        <FiaMark size={20} />
-        Fia
+        <AssistantMark size={20} />
+        {ASSISTANT_NAME}
       </Link>}
     </header>
   );
