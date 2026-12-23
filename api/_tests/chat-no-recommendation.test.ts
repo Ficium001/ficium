@@ -8,14 +8,14 @@ vi.mock("../_lib/cors.js", () => ({ handleCors: () => false }));
 vi.mock("../_lib/api-traffic.js", () => ({ traffic: { fetch: () => fetch } }));
 vi.mock("../_lib/ai-quota.js", () => ({ consumeAiQuota: async () => ({ allowed: true }), quotaRefusal: vi.fn() }));
 vi.mock("../_lib/appSettings.js", () => ({
-  appSettings: async () => ({ "app.fia_enabled": true, "app.fia_max_tokens": 400 }), fiaModel: () => "m",
+  appSettings: async () => ({ "app.fia_enabled": true, "app.fia_max_tokens": 400 }), assistantModel: () => "m",
 }));
 vi.mock("../_lib/intelligence-service.js", () => ({ IntelligenceService: { getSummary: async () => null } }));
 import handler from "../chat.js";
 
 const res = () => { const r: any = { status: () => r, json: () => r, setHeader: () => r, end: () => r }; return r; };
 
-describe("Fia never picks an offer for the client", () => {
+describe("Fixie never picks an offer for the client", () => {
   beforeEach(() => { create.mockReset().mockResolvedValue({ content: [{ type: "text", text: "ok" }], usage: {} }); });
 
   it("sends the rule with every coach message", async () => {

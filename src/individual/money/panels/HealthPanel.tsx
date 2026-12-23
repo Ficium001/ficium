@@ -1,5 +1,6 @@
 // src/individual/money/panels/HealthPanel.tsx
 // Health score breakdown and action plan, computed from Assets & debts.
+import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight } from "lucide-react";
 import { useSnapshot, computeHealthMetrics, type HealthMetric } from "@/individual/money/networth/hooks/useSnapshot";
@@ -85,7 +86,7 @@ export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
 
       <button onClick={() => navigate("/advisor")}
         className="w-full py-3.5 rounded-xl bg-ficium text-white text-[14px] font-bold flex items-center justify-center gap-1.5">
-        Ask Fia about my score <ArrowRight size={14} />
+        Ask {ASSISTANT_NAME} about my score <ArrowRight size={14} />
       </button>
     </>
   );

@@ -1,4 +1,4 @@
-/** Fia never states a figure she did not work out, and is never told that she did. */
+/** Fixie never states a figure she did not work out, and is never told that she did. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 
@@ -16,7 +16,7 @@ beforeEach(() => {
   api.loadHistory.mockResolvedValue([]);
 });
 
-describe("Fia before she is asked anything", () => {
+describe("Fixie before she is asked anything", () => {
   it("shows no figure and claims no review", () => {
     const { result } = renderHook(() => useAdvisorChat("Sam", "u1"));
     render(<AdvisorHero firstName="Sam" />);

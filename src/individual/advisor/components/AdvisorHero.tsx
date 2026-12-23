@@ -1,6 +1,6 @@
 /**
  * @component AdvisorHero
- * @description Fia's opening band — identity (dark mark + role + live) and
+ * @description Fixie's opening band — identity (dark mark + role + live) and
  *   the greeting with a gradient accent line. Built on the app's ink-hero
  *   treatment (radial var(--color-night-2) → var(--color-fg)) with drifting logo blades.
  * @owner Ficium Engineering
@@ -8,7 +8,7 @@
 
 import { useId } from 'react'
 import { GradText } from '@/shared/ui/dashboard'
-import { FiaMark } from '@/shared/ui'
+import { AssistantMark } from '@/shared/ui'
 import { ASSISTANT, greetingFor } from '../config/assistant'
 
 /** Decorative drifting Ficium blades (logo motif) behind the hero. */
@@ -51,7 +51,7 @@ export function AdvisorHero({ firstName }: { firstName: string }) {
       {/* Identity row */}
       <div className="relative z-2 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <FiaMark size={52} glow pulse />
+          <AssistantMark size={52} glow pulse />
           <div>
             <div className="flex items-center gap-2.5">
               <span className="font-display font-bold tracking-display text-[21px] leading-none">{ASSISTANT.name}</span>

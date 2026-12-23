@@ -1,6 +1,6 @@
 // src/individual/money/lib/tabs.ts
 // The one Money page is split into tabs, addressed by ?tab= so every old
-// entry point (dashboard tiles, Fia, bookmarks) can deep-link to its part.
+// entry point (dashboard tiles, Fixie, bookmarks) can deep-link to its part.
 
 export const MONEY_TABS = [
   { key: "overview",    label: "Overview" },

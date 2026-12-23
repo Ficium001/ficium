@@ -17,23 +17,24 @@
 
 import { Link, useLocation } from "react-router-dom";
 import { Home, Tag, Target, TrendingUp, User } from "lucide-react";
-import { FiaMark } from "./FiaMark";
+import { AssistantMark } from "./AssistantMark";
+import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
 import { useAppSettings } from "@/shared/settings/appSettings";
 
 const tabs = [
   { to: "/dashboard", label: "Home",     icon: Home,       key: "home"     },
   { to: "/offers",    label: "Offers",   icon: Tag,        key: "offers"   },
-  { to: "/advisor",   label: "Fia",     icon: Target,     key: "advisor", accent: true },
+  { to: "/advisor",   label: ASSISTANT_NAME, icon: Target,     key: "advisor", accent: true },
   { to: "/markets",   label: "Market",   icon: TrendingUp, key: "markets"  },
   { to: "/profile",   label: "Profile",  icon: User,       key: "profile"  },
 ] as const;
 
 export function BottomNav({ role }: { role: string | null | undefined }) {
   const { pathname } = useLocation();
-  const fiaOn = useAppSettings()["app.fia_enabled"];
+  const assistantOn = useAppSettings()["app.fia_enabled"];
 
   if (role !== "client") return null;
-  const shown = fiaOn ? tabs : tabs.filter((t) => t.key !== "advisor");
+  const shown = assistantOn ? tabs : tabs.filter((t) => t.key !== "advisor");
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-paper/85 backdrop-blur-xl border-t border-line">
@@ -42,13 +43,13 @@ export function BottomNav({ role }: { role: string | null | undefined }) {
           const active = pathname === t.to || (t.to !== "/dashboard" && pathname.startsWith(t.to));
           const Icon   = t.icon;
 
-          // Centre Fia tab: raised identity mark
+          // Centre Fixie tab: raised identity mark
           if ("accent" in t && t.accent) {
             return (
               <Link key={t.to} to={t.to} aria-label={t.label}
                 className="relative flex flex-col items-center justify-center py-2 gap-1 no-underline">
                 <span className="-mt-5 transition-transform duration-300 ease-swift active:scale-95">
-                  <FiaMark size={44} glow />
+                  <AssistantMark size={44} glow />
                 </span>
                 <span className={`text-[10px] font-semibold ${active ? "text-ficium" : "text-muted"}`}>
                   {t.label}
