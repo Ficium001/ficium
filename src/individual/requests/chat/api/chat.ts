@@ -25,6 +25,8 @@ export interface ChatThread {
   rate: number | null;
   /** This provider has the client's name, contact details and ID number. */
   knows_client: boolean;
+  /** The identifying items this provider has. */
+  knows: string[];
   state: "won" | "open" | "closed";
   closed_reason: "other_accepted" | "offer_ended" | null;
   unread: number;

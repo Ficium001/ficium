@@ -180,7 +180,7 @@ export function Hero({ scene, sceneIndex, activeOffer, scrollY, reducedMotion }:
             financing — let<br />the market<br />compete for you.
           </h1>
           <p className="text-base sm:text-lg lg:text-[19px] leading-snug text-muted mt-6 sm:mt-8 max-w-[480px]">
-            Submit your financial requirement anonymously. Banks, fintechs, and other qualified financial providers compete with tailored offers. Compare options, stay in control, and connect only when you're ready.
+            Submit your financial requirement once. Banks, fintechs, and other qualified financial providers compete with tailored offers. Compare options, stay in control, and connect only when you're ready.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 mt-8 sm:mt-10">
             <Link to="/register" className="inline-flex items-center justify-center gap-2 text-white px-6 sm:px-7 py-4 rounded-pill text-base font-semibold no-underline shadow-ficium" style={{ background: GRADIENT }}>
@@ -228,7 +228,7 @@ export function Hero({ scene, sceneIndex, activeOffer, scrollY, reducedMotion }:
 
 const STEPS = [
   { n: "01", icon: Send,     t: "Tell us what you need",     d: "Pick a product — loan, deposit, business funding, investment. Set your terms. Takes 90 seconds." },
-  { n: "02", icon: Gavel,    t: "Banks bid on your request", d: "Banks see your anonymized request and compete with their best offer. Your identity stays private." },
+  { n: "02", icon: Gavel,    t: "Banks bid on your request", d: "Banks compete for your request with their best offer. Your contact details stay private until you choose." },
   { n: "03", icon: Check,    t: "Pick the winner",           d: "Compare offers side by side. Accept with one tap. We handle the handover." },
 ];
 
@@ -338,7 +338,7 @@ function StoryCard({ beat, local }: { beat: number; local: number }) {
 
       <div className="text-[13px] opacity-85 mb-3 h-5 flex items-center gap-2">
         {beat === 0
-          ? <span className="inline-flex items-center gap-2"><Send size={13} /> Posting anonymously…</span>
+          ? <span className="inline-flex items-center gap-2"><Send size={13} /> Posting…</span>
           : beat === 2
             ? <span className="inline-flex items-center gap-2 text-good font-semibold"><Check size={14} /> Best offer accepted</span>
             : <span className="inline-flex items-center gap-2">{bidsShown} of 3 banks bidding<span className="ticker-dot inline-block w-1.5 h-1.5 rounded-full bg-good" /></span>}
@@ -471,7 +471,7 @@ export function Trust() {
             <Shield size={56} className="sm:hidden relative" />
             <Shield size={64} className="hidden sm:block relative" />
             <div className="font-display text-4xl sm:text-5xl font-bold mt-10 relative tracking-display">Privacy<br />by design</div>
-            <div className="relative mt-5 opacity-85 text-sm sm:text-[15px]">Bank-grade encryption. Your identity stays anonymous to banks until you accept an offer.</div>
+            <div className="relative mt-5 opacity-85 text-sm sm:text-[15px]">Bank-grade encryption. Your contact details stay hidden from banks until you choose.</div>
           </div>
         </Reveal>
         <div>
@@ -481,7 +481,7 @@ export function Trust() {
           </Reveal>
           <div className="flex flex-col gap-5">
             {[
-              { i: Lock,   t: "Anonymized by default",  d: "Banks see your need, not your name. They bid blind." },
+              { i: Lock,   t: "Private by default",     d: "Banks see your need. Your phone, email and ID number stay hidden until you choose." },
               { i: Shield, t: "Built privacy-first",    d: "Compliance with FSC Mauritius guidelines underway. India next." },
               { i: Globe,  t: "No selling, no sharing", d: "We make money when you accept an offer — never from your data." },
             ].map((f, i) => (
@@ -520,7 +520,7 @@ export function CTA() {
             </div>
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-7 mt-8 sm:mt-10 text-sm opacity-85">
               <div className="flex items-center gap-1.5"><Check size={16} /> Free for clients</div>
-              <div className="flex items-center gap-1.5"><Check size={16} /> Anonymized requests</div>
+              <div className="flex items-center gap-1.5"><Check size={16} /> Contact details private</div>
             </div>
           </div>
         </div>

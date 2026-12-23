@@ -51,6 +51,10 @@ export type CreateRequestInput = {
   productAnswers?: Record<string, string>;
   /** Contract 1.11.0: share my identity with banks that bid with their name. Default no. */
   namedBidderConsent?: boolean;
+  /** Items named by the choice above. */
+  namedBidderFields?: string[];
+  /** Items I agreed every provider sees from posting. */
+  shareOnPosting?: string[];
 };
 
 export type CreateRequestResult =
@@ -70,6 +74,8 @@ export type RequestDetail = {
   createdAt: string;
   allocations: AllocationLine[] | null; // present only for mixed_portfolio requests
   namedBidderConsent: boolean;
+  /** Identifying items every provider sees on this request. */
+  sharedOnPosting: string[];
 };
 
 export type BidBenefit = {
@@ -257,6 +263,9 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
       anonymized_brief:      anonymizedBrief,
       product_answers:       input.productAnswers ?? {},
       named_bidder_consent:  input.namedBidderConsent === true,
+      // The database keeps only the items Ficium allows, and notes the time.
+      ...(input.namedBidderConsent && { named_bidder_fields: input.namedBidderFields }),
+      ...(input.shareOnPosting?.length && { shared_on_posting: input.shareOnPosting }),
       status:                "open",
     })
     .select("id")
@@ -285,6 +294,10 @@ export type CreateMultiProductRequestInput = {
   allocationMode: AllocationMode;
   allocations: AllocationLine[]; // must have >= 2 lines
   namedBidderConsent?: boolean;
+  /** Items named by the choice above. */
+  namedBidderFields?: string[];
+  /** Items I agreed every provider sees from posting. */
+  shareOnPosting?: string[];
 };
 
 function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInput): string {
@@ -338,7 +351,11 @@ export async function createMultiProductRequest(
   });
 
   if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
-  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true);
+  // If this fails the request stays anonymous.
+  if (input.shareOnPosting?.length) {
+    await supabase.rpc("share_details_on_request", { p_request_id: data as string, p_fields: input.shareOnPosting });
+  }
+  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true, input.namedBidderFields);
   await audit.requestCreated(data as string, input.totalAmount, "mixed_portfolio");
   return { ok: true, requestId: data as string };
 }
@@ -351,9 +368,11 @@ export async function createMultiProductRequest(
  * Open requests only. Stopping does not recall details already sent to a bank.
  */
 export async function setNamedBidderConsent(
-  requestId: string, consent: boolean,
+  requestId: string, consent: boolean, fields?: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc("set_named_bidder_consent", { p_request_id: requestId, p_consent: consent });
+  const { data, error } = await supabase.rpc("set_named_bidder_consent", {
+    p_request_id: requestId, p_consent: consent, ...(consent && fields && { p_fields: fields }),
+  });
   const res = data as { ok: boolean; error?: string } | null;
   if (error || !res?.ok) {
     return { ok: false, error: res?.error === "request_not_open"
@@ -413,6 +432,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     createdAt:           data.created_at,
     allocations,
     namedBidderConsent:  data.named_bidder_consent === true,
+    sharedOnPosting:     data.shared_on_posting ?? [],
   };
 }
 

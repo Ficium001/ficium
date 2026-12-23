@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({ getChatOverview: vi.fn(), getMessages: vi.fn(), 
 vi.mock("../api/chat", () => api);
 import ChatPanel from "./ChatPanel";
 
-const thread = (o: object) => ({ institution_id: "a", name: "Harbour Bank", anonymous: false, rate: 0.05, knows_client: false,
+const thread = (o: object) => ({ institution_id: "a", name: "Harbour Bank", anonymous: false, rate: 0.05, knows_client: false, knows: [],
   state: "open", closed_reason: null, unread: 0, ...o });
 const QUESTIONS = [{ code: "q.insurance", label: "Is insurance required?" }, { code: "q.docs_required", label: "What documents will you need?" }];
 const said = (sender_type: string, body: string, template_code: string | null = null) =>
@@ -80,7 +80,9 @@ describe("before accepting an offer", () => {
   });
 
   it.each([
-    [{ knows_client: true }, "Harbour Bank has your name, contact details and ID number."],
+    [{ knows: ["full_name", "phone", "email", "address", "date_of_birth", "document_number"] }, "Harbour Bank can see your name, phone, email, address, date of birth and ID number."],
+    [{ knows: ["full_name", "phone"] }, "Harbour Bank can see your name and phone, not your email, address, date of birth or ID number."],
+    [{ knows: ["full_name"], anonymous: true, name: "Anonymous institution" }, "This provider can see your name, not your phone, email, address, date of birth or ID number. You see its name once you accept its offer."],
     [{}, "Harbour Bank doesn't know who you are."],
     [{ anonymous: true, name: "Anonymous institution" }, "You see this provider's name, and it sees yours, once you accept its offer."],
   ])("says truthfully who knows whom", async (o, text) => {
