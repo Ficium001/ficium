@@ -28,4 +28,10 @@ describe("OfferAccepted", () => {
     render(<OfferAccepted bankName="MCB" reveal={REVEAL} kind="deposit" onClose={vi.fn()} />);
     expect(document.body.textContent).not.toMatch(/loan|lender/i);
   });
+
+  it.each([[3, "within 3 business days to begin"], [1, "within 1 business day to begin"], [null, "will contact you to begin"], [undefined, "will contact you to begin"]])(
+    "states the bank's own contact time, and none when it set none (%s)", (days, words) => {
+      render(<OfferAccepted bankName="MCB" reveal={{ ...REVEAL, contact_within_business_days: days }} kind="loan" onClose={vi.fn()} />);
+      expect(document.body.textContent?.replace(/\s+/g, " ")).toContain(words);
+    });
 });

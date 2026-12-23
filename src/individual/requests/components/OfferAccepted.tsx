@@ -13,6 +13,7 @@ const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function OfferAccepted({ bankName, reveal, kind, onClose }: Props) {
   const borrowing = kind === "loan" || kind === "credit_line";
+  const days = reveal?.contact_within_business_days;
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="offer-accepted-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 backdrop-blur-xs p-4">
@@ -81,7 +82,7 @@ export default function OfferAccepted({ bankName, reveal, kind, onClose }: Props
           <div className="bg-ficium/4 border border-ficium/10 rounded-2xl px-4 py-3">
             <div className="text-[12px] text-ink/70 leading-relaxed">
               <strong className="text-ink">{upperFirst(bankName)}</strong> will contact
-              you within <strong className="text-ink">2 business days</strong> to begin
+              you {days ? <>within <strong className="text-ink">{days} business day{days === 1 ? "" : "s"}</strong> </> : null}to begin
               {borrowing ? " the loan processing" : " the next steps"}. Please have your documents ready.
             </div>
           </div>
