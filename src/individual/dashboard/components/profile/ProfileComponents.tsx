@@ -12,7 +12,8 @@ export function ProfileSection({
   title, icon, isEditing, onEdit, onClose, children,
 }: {
   title: string; icon: React.ReactNode; isEditing: boolean;
-  onEdit: () => void; onClose: () => void; children: React.ReactNode;
+  /** Left out when the section cannot be edited. */
+  onEdit?: () => void; onClose: () => void; children: React.ReactNode;
 }) {
   return (
     <div className={[
@@ -28,7 +29,7 @@ export function ProfileSection({
           <button onClick={onClose} className="w-8 h-8 rounded-full bg-line/60 grid place-items-center hover:bg-line transition-colors">
             <X size={14} className="text-muted" />
           </button>
-        ) : (
+        ) : onEdit && (
           <button onClick={onEdit} className="text-[12px] font-bold text-ficium hover:underline flex items-center gap-1.5">
             <Edit3 size={12} /> Edit
           </button>
@@ -177,6 +178,54 @@ export function IdentityEditForm({ profile, onClose }: { profile: ProfileSummary
         </select>
       </div>
       <SaveBar onSave={handleSave} onCancel={onClose} saving={saving} />
+    </div>
+  );
+}
+
+const REOPEN_ERROR: Record<string, string> = {
+  request_live: "You have an open request. Wait until it ends, or cancel it, then try again.",
+  not_verified: "Your details are not locked any more. Refresh this page.",
+};
+
+/** The name was checked against an ID: changing it ends the verified status and needs a new check. */
+export function LockedIdentityNote({ inReview, onReopened }: { inReview: boolean; onReopened: () => void }) {
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reopen = async () => {
+    setBusy(true); setError(null);
+    const { data, error: failed } = await supabase.rpc("reopen_identity");
+    const result = data as { ok: boolean; error?: string } | null;
+    if (failed || !result?.ok) {
+      setError(REOPEN_ERROR[result?.error ?? ""] ?? "That didn't work. Nothing was changed. Please try again.");
+      setBusy(false);
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["profile"] });
+    onReopened();
+  };
+
+  if (inReview) return <p className="text-[13px] text-muted mt-3">Your name can't be changed while we check your ID.</p>;
+  return (
+    <div className="mt-3 text-[13px] text-muted">
+      <p>Your name and date of birth match the ID we checked, so they are locked.</p>
+      {asking ? (
+        <div className="mt-3 rounded-xl border border-line p-4">
+          <p className="text-ink font-semibold">Change your details?</p>
+          <p className="mt-1">You will no longer be verified until you pass a new ID check.</p>
+          {error && <p role="alert" className="mt-2 text-danger-strong">{error}</p>}
+          <div className="flex gap-2.5 mt-3">
+            <button type="button" onClick={() => { setAsking(false); setError(null); }} disabled={busy}
+              className="flex-1 py-3 rounded-xl border border-ink/10 font-bold disabled:opacity-40">Keep as is</button>
+            <button type="button" onClick={() => void reopen()} disabled={busy}
+              className="flex-1 py-3 rounded-xl bg-ficium text-white font-bold disabled:opacity-70">{busy ? "Unlocking…" : "Change details"}</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setAsking(true)} className="mt-1 py-2 font-bold text-ficium hover:underline">Change my details</button>
+      )}
     </div>
   );
 }
