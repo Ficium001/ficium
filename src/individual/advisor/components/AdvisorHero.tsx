@@ -1,18 +1,15 @@
 /**
  * @component AdvisorHero
- * @description Fia's opening band — identity (dark mark + role + live),
- *   the personalised greeting with a gradient accent line, and the "watching"
- *   chips that signal proactive monitoring. Built on the app's ink-hero
+ * @description Fia's opening band — identity (dark mark + role + live) and
+ *   the greeting with a gradient accent line. Built on the app's ink-hero
  *   treatment (radial var(--color-night-2) → var(--color-fg)) with drifting logo blades.
  * @owner Ficium Engineering
  */
 
 import { useId } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { GradText } from '@/shared/ui/dashboard'
 import { FiaMark } from '@/shared/ui'
 import { ASSISTANT, greetingFor } from '../config/assistant'
-import { WATCH } from '../config/briefing'
 
 /** Decorative drifting Ficium blades (logo motif) behind the hero. */
 function Blades() {
@@ -44,7 +41,7 @@ function Blades() {
   )
 }
 
-export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset: () => void }) {
+export function AdvisorHero({ firstName }: { firstName: string }) {
   return (
     <section
       className="relative overflow-hidden rounded-hero text-white bg-hero px-7 py-9 sm:px-10 sm:py-10"
@@ -67,14 +64,6 @@ export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset
             <div className="text-[13px] text-white/60 font-medium mt-1">{ASSISTANT.role}</div>
           </div>
         </div>
-        <button
-          onClick={onReset}
-          aria-label="Refresh briefing"
-          title="Refresh briefing"
-          className="w-10 h-10 rounded-xl grid place-items-center text-white/80 border border-white/15 bg-white/8 hover:bg-white/[0.14] transition-colors"
-        >
-          <RefreshCw size={18} />
-        </button>
       </div>
 
       {/* Greeting */}
@@ -83,24 +72,9 @@ export function AdvisorHero({ firstName, onReset }: { firstName: string; onReset
           {greetingFor()}, {firstName}
         </div>
         <h1 className="font-display font-bold tracking-display leading-[1.06] text-[30px] sm:text-[40px] lg:text-[46px]">
-          I've gone over everything.<br />
-          <GradText>Three moves stand out.</GradText>
+          What would you like<br />
+          <GradText>to work out today?</GradText>
         </h1>
-      </div>
-      <p className="relative z-2 text-[var(--color-on-night-muted)] mt-3.5 text-[15.5px] max-w-[52ch] leading-relaxed">
-        Accounts, debt, cards, deposits, FX, investments, cover — I reviewed your full position against every
-        provider on Ficium tonight. Here's what's worth your attention, ranked by what it's worth to you.
-      </p>
-
-      {/* Watch chips */}
-      <div className="relative z-2 flex flex-wrap gap-2.5 mt-6">
-        {WATCH.map(({ label, icon: Icon }) => (
-          <span key={label} className="inline-flex items-center gap-2 text-[13px] font-medium text-white/90
-                                       bg-white/[0.07] border border-white/[0.14] rounded-pill px-3.5 py-2">
-            <Icon size={15} className="opacity-85" aria-hidden />
-            {label}
-          </span>
-        ))}
       </div>
     </section>
   )

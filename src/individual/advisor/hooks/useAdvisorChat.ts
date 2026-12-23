@@ -2,9 +2,9 @@
  * @module advisor/hooks/useAdvisorChat
  * @description
  *   Owns the advisor's conversational state so the page stays a thin
- *   orchestrator: message stream, free-tier metering, send + reset.
- *   The briefing (greeting + proactive moves) seeds the stream and is
- *   rebuilt when the profile name resolves or the user resets.
+ *   orchestrator: message stream, free-tier metering, send + clear.
+ *   An opening message says what Fia can and cannot see. It is shown, never
+ *   sent to the model: it is ours, not something Fia worked out.
  *
  * @owner Ficium Engineering
  */
@@ -12,9 +12,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { askAdvisor, type ChatMessage as WireMessage } from '../api/advisor'
 import { clearHistory, loadHistory, saveExchange } from '../api/history'
-import { DEFAULT_MOVES, QUICK_CHIPS } from '../config/briefing'
+import { QUICK_CHIPS } from '../config/prompts'
 import { useAppSettings } from '@/shared/settings/appSettings'
-import type { ChatMessage, Move } from '../types'
+import type { ChatMessage } from '../types'
 
 /**
  * Free messages per calendar month before the upgrade wall: the admin setting
@@ -37,17 +37,17 @@ function bumpUsed(): number {
   return next
 }
 
-/** Builds the seeded briefing message (greeting + moves + chips). */
-function buildBriefing(firstName: string, moves: Move[]): ChatMessage {
+const OPENING = 'opening'
+
+/** What Fia can and cannot see (api/chat.ts). Never a figure: she has not looked at anything yet. */
+function opening(firstName: string): ChatMessage {
   return {
-    id:       'briefing',
-    role:     'ai',
-    briefing: true,
+    id:   OPENING,
+    role: 'ai',
     text:
-      `Here's your briefing, ${firstName}. I looked across everything — your accounts and cash flow, ` +
-      `cards, home loan, deposits, FX, investments and cover — and matched it live against every provider ` +
-      `on Ficium. The moves below are the ones that pay off most, in order.`,
-    moves,
+      `Hello ${firstName}. I can see the financial profile you filled in, and rates offered on Ficium when ` +
+      `there are enough of them. I can't see your bank accounts, cards or insurance.\n\n` +
+      `I'm an AI and can be wrong. Check any figure with the provider before you act on it.`,
     chips: QUICK_CHIPS,
   }
 }
@@ -62,18 +62,12 @@ export interface UseAdvisorChat {
   remaining:  number
   exhausted:  boolean
   send:       (text: string) => void
-  /** Refreshes the briefing card in place; the conversation is kept. */
-  reset:      () => void
   /** Permanently deletes the saved conversation and starts over. */
   clear:      () => Promise<void>
 }
 
-export function useAdvisorChat(
-  firstName: string,
-  userId?: string,
-  moves: Move[] = DEFAULT_MOVES,
-): UseAdvisorChat {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [buildBriefing(firstName, moves)])
+export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorChat {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [opening(firstName)])
   const [thinking, setThinking] = useState(false)
   const [used, setUsed]         = useState(readUsed)
 
@@ -81,11 +75,10 @@ export function useAdvisorChat(
   const remaining = Math.max(0, freeLimit - used)
   const exhausted = used >= freeLimit
 
-  // Keep the briefing card current (profile name / moves) without touching
-  // the conversation around it.
+  // The name arrives with the profile, after the first render.
   useEffect(() => {
-    setMessages((cur) => cur.map((m) => (m.id === 'briefing' ? buildBriefing(firstName, moves) : m)))
-  }, [firstName, moves])
+    setMessages((cur) => cur.map((m) => (m.id === OPENING ? opening(firstName) : m)))
+  }, [firstName])
 
   // Restore the saved conversation once the signed-in user is known.
   const loadedFor = useRef<string | null>(null)
@@ -100,19 +93,15 @@ export function useAdvisorChat(
         role: m.role === 'assistant' ? 'ai' : 'user',
         text: m.content,
       }))
-      // Anything sent while loading is already in `cur` after the briefing.
+      // Anything sent while loading is already in `cur` after the opening.
       setMessages((cur) => [cur[0], ...restored, ...cur.slice(1)])
     })
     return () => { cancelled = true }
   }, [userId])
 
-  const reset = useCallback(() => {
-    setMessages((cur) => cur.map((m) => (m.id === 'briefing' ? buildBriefing(firstName, moves) : m)))
-  }, [firstName, moves])
-
   const clear = useCallback(async () => {
-    if (await clearHistory()) setMessages([buildBriefing(firstName, moves)])
-  }, [firstName, moves])
+    if (await clearHistory()) setMessages([opening(firstName)])
+  }, [firstName])
 
   const send = useCallback((text: string) => {
     const trimmed = text.trim()
@@ -123,7 +112,7 @@ export function useAdvisorChat(
     setMessages((prev) => [...prev, userMsg])
     setThinking(true)
 
-    const history: WireMessage[] = [...messages, userMsg]
+    const history: WireMessage[] = [...messages.filter((m) => m.id !== OPENING), userMsg]
       .slice(-CONTEXT_WINDOW)
       .map((m) => ({
         role:    m.role === 'ai' ? 'assistant' : 'user',
@@ -147,6 +136,6 @@ export function useAdvisorChat(
     })()
   }, [thinking, exhausted, messages, userId])
 
-  return { messages, thinking, used, remaining, exhausted, send, reset, clear }
+  return { messages, thinking, used, remaining, exhausted, send, clear }
 }
 

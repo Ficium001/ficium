@@ -2,7 +2,7 @@
  * @page Advisor
  * @description
  *   Fia — the AI relationship manager. Thin orchestrator: wires the chat
- *   hook to the hero, the ask-rail, the briefing/chat stream and the
+ *   hook to the hero, the ask-rail, the chat stream and the
  *   composer. All content lives in ../config; all logic in ../hooks.
  * @owner Ficium Engineering
  */
@@ -11,7 +11,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiciumLogo, FiaMark, PageShell } from "@/shared/ui";
 import { useAppSettings } from "@/shared/settings/appSettings";
-import { RefreshCw } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { useAdvisorChat } from "../hooks/useAdvisorChat";
 import { AdvisorHero, AskRail, ChatBubble, ThinkingBubble, Composer } from "../components";
@@ -42,7 +41,7 @@ function AdvisorOn() {
   const { data: profile } = useProfile();
   const firstName = profile?.firstName ?? profile?.fullName?.split(" ")[0] ?? "there";
 
-  const { messages, thinking, remaining, exhausted, send, reset } = useAdvisorChat(
+  const { messages, thinking, remaining, exhausted, send } = useAdvisorChat(
     firstName,
     profile?.userId,
   );
@@ -61,20 +60,14 @@ function AdvisorOn() {
   return (
     <PageShell>
 
-      {/* Chrome row — real brand lock-up + updated pill */}
-      <div className="flex items-center justify-between mb-[18px]">
+      <div className="mb-[18px]">
         <FiciumLogo heightPx={24} withWordmark />
-        <button className="inline-flex items-center gap-2 bg-white border border-line rounded-xl px-3 py-2
-                           text-[12px] font-semibold text-ink/60 hover:bg-ink/3 transition-colors"
-                onClick={reset} title="Refresh briefing">
-          <RefreshCw size={13} /> Updated just now
-        </button>
       </div>
 
       {/* Hero */}
-      <AdvisorHero firstName={firstName} onReset={reset} />
+      <AdvisorHero firstName={firstName} />
 
-      {/* Body grid: ask rail + briefing/chat stream */}
+      {/* Body grid: ask rail + chat stream */}
       <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-5 mt-5 items-start">
         <div className="order-2 lg:order-1">
           <AskRail onAsk={ask} />
@@ -87,7 +80,7 @@ function AdvisorOn() {
           {thinking && <ThinkingBubble />}
           <div ref={bottomRef} />
 
-          <div className="sticky bottom-[88px] lg:bottom-4 pt-1">
+          <div className="sticky bottom-[84px] pt-2 pb-1 bg-paper">
             <Composer
               value={input}
               onChange={setInput}
