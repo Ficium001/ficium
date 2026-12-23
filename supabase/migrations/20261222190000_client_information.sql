@@ -71,7 +71,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
-REVOKE ALL ON FUNCTION public.guard_client_sharing() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.guard_client_sharing() FROM PUBLIC, anon, authenticated, service_role;
 CREATE TRIGGER guard_client_sharing
   BEFORE INSERT OR UPDATE OF shared_on_posting, details_shared_at, named_bidder_consent, named_bidder_fields ON public.requests
   FOR EACH ROW EXECUTE FUNCTION public.guard_client_sharing();
