@@ -16,7 +16,7 @@ import { bidCost, comparableApr } from "@/individual/requests/lib/bidCost";
 import { formatAmount, formatRate } from "@/shared/lib/format";
 
 /** What the rate means to the client: something they pay, something they earn, or only a quote. */
-type BidKind = "loan" | "credit_line" | "deposit" | "savings" | "investment" | "other";
+export type BidKind = "loan" | "credit_line" | "deposit" | "savings" | "investment" | "other";
 
 const KIND: Record<ProductType, BidKind> = {
   personal_loan: "loan", sme_loan: "loan", business_loan: "loan", mortgage: "loan", leasing: "loan",
