@@ -93,6 +93,12 @@ describe("BidsTab", () => {
     for (const fact of ["7.42%", "Processing fee: MUR 10,000", "2% a month", "Salary transfer"]) expect(text).toContain(fact);
   });
 
+  it("repeats a lower amount and the bank's reason before the client commits", () => {
+    show([bid("A", 0.07, { amountOffered: 600_000, conditions: { counter_reason: "The most we can lend on your income." } })]);
+    fireEvent.click(screen.getByRole("button", { name: "Accept the offer from Bank A" }));
+    expect(screen.getByRole("alertdialog").textContent).toMatch(/MUR 600,000MUR 400,000 less than you askedThe most we can lend on your income\./);
+  });
+
   it("after bidding closes, says until when an offer can be accepted and ends each one on its own date", () => {
     const soon = new Date(Date.now() + 3 * 86_400_000).toISOString(), past = new Date(Date.now() - 60_000).toISOString();
     const { container } = show([bid("A", 0.08, { acceptBy: past }), bid("B", 0.07, { acceptBy: soon })], { decisionDeadline: past });

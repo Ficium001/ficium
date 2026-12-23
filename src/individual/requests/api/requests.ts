@@ -476,6 +476,12 @@ export function conditionsText(v: unknown): string | null {
   return typeof t === "string" && t.trim() ? t.trim() : null;
 }
 
+/** Why a bank offers less than was asked, in its own words. */
+export function counterReason(v: Bid["conditions"]): string | null {
+  const t = v?.counter_reason;
+  return typeof t === "string" && t.trim() ? t.trim() : null;
+}
+
 export function mapApiBid(b: Record<string, unknown>): Bid {
   return {
     id:              b.id as string,

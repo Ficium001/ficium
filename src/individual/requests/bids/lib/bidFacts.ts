@@ -11,7 +11,7 @@
  * The side-by-side view, the cards and the dashboard all read from here, so they can't disagree.
  * The sums themselves (repayment, fees, APR) are in ../../lib/bidCost.
  */
-import type { Bid, ProductType } from "@/individual/requests/api/requests";
+import { counterReason, type Bid, type ProductType } from "@/individual/requests/api/requests";
 import { bidCost, comparableApr } from "@/individual/requests/lib/bidCost";
 import { formatAmount, formatRate } from "@/shared/lib/format";
 
@@ -189,7 +189,7 @@ export function bidRows(bids: Bid[], kind: BidKind, asked: { amount: number; ter
   add("amount", kind === "loan" ? "Loan amount" : kind === "credit_line" ? "Limit" : "Amount", bids.map((b) => {
     if (!(b.amountOffered > 0)) return blank("Not given");
     const diff = b.amountOffered - asked.amount;
-    return cell(money(b.amountOffered), [diff !== 0 && `${money(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than you asked`]);
+    return cell(money(b.amountOffered), [diff !== 0 && `${money(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than you asked`, diff < 0 && counterReason(b.conditions)]);
   }));
   add("term", "Term", bids.map((b) => !(b.termMonths > 0) ? blank("Not given") : cell(termText(b.termMonths), [
     asked.termMonths > 0 && b.termMonths !== asked.termMonths && `You asked for ${termText(asked.termMonths)}`,

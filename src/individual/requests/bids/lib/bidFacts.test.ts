@@ -57,6 +57,12 @@ describe("loans", () => {
     expect(row([short, partial], "personal_loan", "amount").cells[1].lines).toEqual(["MUR 400,000 less than you asked"]);
     expect(bidNotes([short, partial], "loan").join(" ")).toMatch(/aren't for the same amount/);
   });
+  it("says why a bank offers less, and only then", () => {
+    const why = { conditions: { counter_reason: " This is the most we can lend on your income. " } };
+    const lines = (over: Partial<Bid>) => row([bid("a", 0.07, { ...why, ...over })], "personal_loan", "amount").cells[0].lines;
+    expect(lines({ amountOffered: 600_000 })).toEqual(["MUR 400,000 less than you asked", "This is the most we can lend on your income."]);
+    expect(lines({})).toEqual([]);
+  });
   it("marks nothing when the figures read the same", () => {
     expect(marks([bid("a", 0.07), bid("b", 0.070001)], "mortgage", "rate")).toEqual([null, null]);
   });
