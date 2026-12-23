@@ -156,7 +156,7 @@ export type Phase2Reveal = {
 };
 
 export type AcceptBidResult =
-  | { ok: true;  reveal: Phase2Reveal }
+  | { ok: true;  /** null: accepted, but the bank's details couldn't be read. */ reveal: Phase2Reveal | null }
   | { ok: false; error: string; notConfirmed?: true };
 
 
@@ -591,9 +591,10 @@ export async function acceptBid(
       return { ok: false, error: body.error ?? `HTTP ${res.status}` };
     }
 
-    const reveal = await res.json() as Phase2Reveal;
+    // From here the bank has the acceptance: an unreadable answer must never be shown as a failure.
+    const body = await res.json().catch(() => null) as { data?: Phase2Reveal } | null;
     await audit.bidAccepted(bidId, requestId);
-    return { ok: true, reveal };
+    return { ok: true, reveal: body?.data?.institution_name ? body.data : null };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
