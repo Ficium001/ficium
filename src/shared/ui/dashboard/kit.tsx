@@ -7,7 +7,6 @@
  *
  *   SectionHead   — h2 + subtitle + optional link
  *   Panel         — white card surface
- *   HoverCard     — Panel with lift + gradient edge on hover
  *   StatMini      — compact metric card (icon + label + value)
  *   FeedItem      — activity feed row with timeline rail
  *   DarkCallout   — dark "one best action" closing card
@@ -72,29 +71,6 @@ export function PanelHead({
         {subtitle && <div className='text-[12.5px] text-muted mt-0.5'>{subtitle}</div>}
       </div>
       {action}
-    </div>
-  )
-}
-
-// ─── HoverCard ────────────────────────────────────────────────
-export function HoverCard({
-  children, className = '',
-}: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={[
-        'group relative overflow-hidden bg-white border border-line rounded-card shadow-card p-6',
-        'transition-all duration-300 ease-swift',
-        'hover:-translate-y-1 hover:shadow-lift hover:border-[var(--color-line-strong)]',
-        className,
-      ].join(' ')}
-    >
-      {/* gradient edge appears on hover */}
-      <span
-        aria-hidden
-        className='absolute left-0 top-0 bottom-0 w-[3px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-edge'
-      />
-      {children}
     </div>
   )
 }

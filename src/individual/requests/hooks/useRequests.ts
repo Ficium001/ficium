@@ -104,7 +104,7 @@ export function useRelistRequest(requestId: string) {
 export function useNamedBidderConsent(requestId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (consent: boolean) => setNamedBidderConsent(requestId, consent),
+    mutationFn: (v: { consent: boolean; fields: string[] }) => setNamedBidderConsent(requestId, v.consent, v.fields),
     networkMode: "always",
     onSuccess: (res) => {
       if (!res.ok) return;

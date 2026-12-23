@@ -10,7 +10,7 @@ import { useRef } from 'react'
 import { Send } from 'lucide-react'
 import { FiaMark } from '@/shared/ui'
 import { ASSISTANT } from '../config/assistant'
-import { QUICK_CHIPS } from '../config/briefing'
+import { QUICK_CHIPS } from '../config/prompts'
 import { useAppSettings } from '@/shared/settings/appSettings'
 
 export function Composer({

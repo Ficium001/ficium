@@ -1,15 +1,14 @@
 /**
  * @component ChatBubble / ThinkingBubble
- * @description Message rendering for the advisor stream. The seeded briefing
- *   message renders the proactive MoveCards + quick chips; subsequent AI
- *   replies render as plain bubbles. Fia's avatar is the shared dark mark.
+ * @description Message rendering for the advisor stream. The opening message
+ *   carries quick chips; AI replies render as plain bubbles. Fia's avatar is
+ *   the shared dark mark.
  * @owner Ficium Engineering
  */
 
-import { User, Boxes, MessageCircle } from 'lucide-react'
+import { User, MessageCircle } from 'lucide-react'
 import { FiaMark } from '@/shared/ui'
 import { ASSISTANT } from '../config/assistant'
-import { MoveCard } from './MoveCard'
 import type { ChatMessage } from '../types'
 
 export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: (chip: string) => void }) {
@@ -36,25 +35,12 @@ export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: 
             <p className="text-[15.5px] text-[var(--color-fg-2)] leading-[1.62] whitespace-pre-line">{message.text}</p>
           )}
 
-          {message.moves && message.moves.length > 0 && (
-            <>
-              <div className="flex items-center gap-2 mt-5 mb-3">
-                <Boxes size={15} className="text-ficium" />
-                <span className="text-[12px] font-semibold text-ficium uppercase tracking-widest">
-                  Moves worth making now
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {message.moves.map((m) => <MoveCard key={m.id} move={m} />)}
-              </div>
-            </>
-          )}
-
+          {/* On a phone the composer carries the same chips. */}
           {message.chips && message.chips.length > 0 && (
-            <>
+            <div className="hidden lg:block">
               <div className="flex items-center gap-2 mt-5 mb-3">
                 <MessageCircle size={15} className="text-muted" />
-                <span className="text-[12px] font-semibold text-muted uppercase tracking-widest">Or just ask</span>
+                <span className="text-[12px] font-semibold text-muted uppercase tracking-widest">Ask me</span>
               </div>
               <div className="flex flex-wrap gap-2.5">
                 {message.chips.map((chip) => (
@@ -68,7 +54,7 @@ export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: 
                   </button>
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
 

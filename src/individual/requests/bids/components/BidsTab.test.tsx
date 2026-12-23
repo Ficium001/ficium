@@ -15,7 +15,7 @@ const bid = (id: string, rate: number, over: Partial<Bid> = {}): Bid => ({
 });
 const request = (over: Partial<RequestDetail> = {}): RequestDetail => ({
   id: "r", productType: "personal_loan", amount: 1_000_000, purpose: "", preferredTermMonths: 60, maxRate: null,
-  decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, ...over,
+  decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, sharedOnPosting: [], ...over,
 });
 
 function show(bids: Bid[], over: Partial<RequestDetail> = {}, onAccept = vi.fn(async (): Promise<string | null> => null)) {

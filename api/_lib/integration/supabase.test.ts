@@ -57,6 +57,13 @@ describe("chat.message applier (contract 1.9)", () => {
       expect.objectContaining({ p_refuse: null }));
   });
 
+  it.each(["your salary must be paid into an account with us", "salary_domiciliation"])(
+    "a condition is accepted in words, and as the code banks sent before 1.12 (%s)", async (note) => {
+      const { rpc } = await run(chat({ template_code: "a.conditions_note", params: { note: "salary_domiciliation" },
+                                       body: `Clarification on conditions: ${note}.` }));
+      expect(rpc).toHaveBeenCalledWith("integration_apply_chat_message_event", expect.objectContaining({ p_refuse: null }));
+    });
+
   it("a body that differs from its template is refused", async () => {
     const { rpc } = await run(chat({ template_code: "a.processing_days", params: { days: 5 },
                                      body: "Call me at 5 5 5 1 2 3 4" }));

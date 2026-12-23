@@ -1,6 +1,6 @@
 export * from '../base/index';
 export {
-  SectionHead, Panel, PanelHead, HoverCard, 
+  SectionHead, Panel, PanelHead,
    Feed, FeedItem, DarkCallout,
      
 } from './kit';

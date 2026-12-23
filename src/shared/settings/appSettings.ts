@@ -20,6 +20,13 @@ export const APP_SETTING_DEFAULTS = {
   // Upload limits, in MB. The storage buckets enforce the same numbers.
   "kyc.upload_max_mb": 5,
   "app.vault_upload_max_mb": 10,
+  // When providers see each identifying item: "accepted", "bid" or "posted" (shared/lib/clientInfo.ts).
+  "client_info.full_name": "bid",
+  "client_info.phone": "bid",
+  "client_info.email": "bid",
+  "client_info.address": "bid",
+  "client_info.date_of_birth": "bid",
+  "client_info.document_number": "bid",
   "kyc.countries": [
     "Mauritius", "Réunion", "Madagascar", "Seychelles", "Comoros",
     "India", "South Africa", "France", "United Kingdom",

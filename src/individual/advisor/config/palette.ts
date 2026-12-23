@@ -1,6 +1,6 @@
 /**
  * @module advisor/config/palette
- * @description Accent tone → token colors used by MoveCard and AskRail.
+ * @description Accent tone → token colors used by AskRail.
  *   Mirrors the design tokens in src/index.css @theme (blue/violet/warn/good).
  * @owner Ficium Engineering
  */

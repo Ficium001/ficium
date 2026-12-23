@@ -6,19 +6,22 @@ import { useState } from "react";
 import { BidsTab } from "@/individual/requests/bids/components/BidsTab";
 import { bidKind, rateRange, type BidSort } from "@/individual/requests/bids/lib/bidFacts";
 import { BankDocuments } from "@/individual/requests/documents/components/BankDocuments";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   ArrowLeft, Lock, CheckCircle, Clock, TrendingDown,
   Building2, AlertCircle, MessageSquare, FileText,
-  User, LayoutGrid, Sparkles,
+  User, UserCheck, LayoutGrid, Sparkles,
   BarChart3, CheckCircle2, MapPin, Layers,
 } from "lucide-react";
 import { TrackerTab } from "../tracker/tabs/TrackerTab";
 import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
 import { Button, Card, BottomNav } from "../../../shared/ui";
-import RequestThreads from "../components/RequestThreads";
+import ChatPanel from "../chat/components/ChatPanel";
+import { useChatLive, useChatOverview } from "../chat/hooks/useChat";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
+import { clientItems, itemWords } from "@/shared/lib/clientInfo";
+import { useAppSettings } from "@/shared/settings/appSettings";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import { useVault } from "../../vault/hooks/useVault";
@@ -340,7 +343,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           <div className="flex items-center gap-2 mb-4">
             <User size={15} className="text-ficium" />
             <span className="text-[12px] font-bold text-ficium uppercase tracking-wider">Your profile</span>
-            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">Shown anonymously to providers</span>
+            <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.sharedOnPosting.length ? `Shown to providers with your ${itemWords(request.sharedOnPosting)}` : "Shown anonymously to providers"}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <ProfileStat label="Credit Score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
@@ -357,17 +360,20 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
 }
 
 /* ── Share details with named providers (open requests) ── */
-function NamedConsentCard({ requestId, consent }: { requestId: string; consent: boolean }) {
+function NamedConsentCard({ requestId, consent, shared }: { requestId: string; consent: boolean; shared: string[] }) {
   const [error, setError] = useState<string | null>(null);
   const { mutate, isPending } = useNamedBidderConsent(requestId);
+  // What a named bidder may have now, less what every provider already sees on this request.
+  const { posted, bid } = clientItems(useAppSettings());
+  const items = [...posted, ...bid].filter((k) => !shared.includes(k));
   return (
     <div className="mt-6">
-      <NamedBidderConsent checked={consent} disabled={isPending} onChange={(v) => {
+      <NamedBidderConsent items={items} checked={consent} disabled={isPending} onChange={(v) => {
         setError(null);
-        mutate(v, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
+        mutate({ consent: v, fields: items }, { onSuccess: (r) => { if (!r.ok) setError(r.error); },
                     onError: () => setError("Couldn't save your choice. Check your connection and try again.") });
       }} />
-      {consent && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
+      {consent && items.length > 0 && <p className="text-[11px] text-muted mt-2 px-1">Turning this off stops new providers getting your details. Providers that already received them keep them.</p>}
       {error && <p role="alert" className="text-[12px] text-danger-strong mt-2 px-1">{error}</p>}
     </div>
   );
@@ -513,7 +519,9 @@ function Phase2RevealModal({ reveal, onClose }: { reveal: Phase2Reveal; onClose:
 export default function RequestDetail() {
   const { id }     = useParams<{ id: string }>();
   const navigate   = useNavigate();
-  const [tab, setTab] = useState<TabId>("plan");
+  const [params, setParams] = useSearchParams();
+  const tab: TabId = TABS.find(t => t.id === params.get("tab"))?.id ?? "plan"; // alerts link to a tab
+  const setTab = (next: TabId) => setParams(next === "plan" ? {} : { tab: next }, { replace: true });
   const [reveal, setReveal] = useState<Phase2Reveal | null>(null);
   const [bidSort, setBidSort] = useState<BidSort>("received");
 
@@ -522,6 +530,8 @@ export default function RequestDetail() {
   const { data: profile }                            = useProfile();
   const { mutateAsync: accept }                      = useAcceptBid(id!);
   useVault(); // preload vault docs so DocumentsTab renders instantly
+  const { data: chat } = useChatOverview(id!);
+  useChatLive(id!);
 
   const isAccepted = request?.status === "accepted";
 
@@ -584,10 +594,12 @@ export default function RequestDetail() {
                 request.status === "open" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
                 {statusLabel(request.status)}
               </span>
-              <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
-                <Lock size={10} className="text-white/50" />
-                <span className="text-[10px] text-white/50 font-medium">Anonymous</span>
-              </div>
+              {chat && (
+                <div className="flex items-center gap-1 bg-white/10 border border-white/20 rounded-pill px-2.5 py-1">
+                  {chat.identity_shared || request.sharedOnPosting.length ? <UserCheck size={10} className="text-white/50" /> : <Lock size={10} className="text-white/50" />}
+                  <span className="text-[10px] text-white/50 font-medium">{!chat.identity_shared && !request.sharedOnPosting.length ? "Anonymous" : !chat.identity_shared && request.sharedOnPosting.join() === "full_name" ? "Name shared" : "Details shared"}</span>
+                </div>
+              )}
             </div>
           </div>
           <p className="text-[12px] text-white/50 mb-5">Submitted {fmtDate(request.createdAt)}</p>
@@ -598,7 +610,8 @@ export default function RequestDetail() {
               {TABS.filter(t => !t.acceptedOnly || isAccepted).map(t => {
                 const TabIcon = t.icon;
                 const active  = tab === t.id;
-                const badgeCount = t.id === "bids" ? bids.length : 0;
+                const badgeCount = t.id === "bids" ? bids.length
+                  : t.id === "chat" ? (chat?.threads ?? []).reduce((n, x) => n + (x.state === "closed" ? 0 : x.unread), 0) : 0;
                 return (
                   <button
                     key={t.id}
@@ -637,7 +650,7 @@ export default function RequestDetail() {
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
         {tab === "plan" && request.status === "open" && (
           <>
-            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} />
+            <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} shared={request.sharedOnPosting} />
             <CancelRequestCard requestId={request.id} bidCount={bids.length} />
           </>
         )}
@@ -650,7 +663,7 @@ export default function RequestDetail() {
         {tab === "tracker"   && <TrackerTab requestId={id!} />}
         {tab === "chat"      && (
           <div className="rounded-2xl overflow-hidden border border-ink/8 bg-white" style={{ height: "520px", display: "flex", flexDirection: "column" }}>
-            <RequestThreads requestId={id!} bids={bids} />
+            <ChatPanel requestId={id!} />
           </div>
         )}
       </div>
