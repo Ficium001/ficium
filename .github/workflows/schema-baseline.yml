@@ -20,6 +20,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/baseline/**"
+      - "supabase/reference/**"
       - "supabase/tests/**"
       - "scripts/app_schema_baseline.py"
       - ".github/workflows/schema-baseline.yml"
@@ -35,6 +36,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A new environment, from the files alone, and the database's own rules on it. Apart from `baseline`, so a
+  # difference with live never hides a broken rule, or the reverse. No secrets.
+  new-environment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: supabase/postgres:17.6.1.121
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["54321:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DSN: postgresql://supabase_admin:ci-only@localhost:54321/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - run: pip install psycopg2-binary==2.9.13
+
+      - name: Build a database from supabase/, with the standard lists
+        run: |
+          latest=$(python -c "import sys; sys.path.insert(0, 'scripts'); import app_schema_baseline as b; print(b.ledger_files()[-1])")
+          python scripts/app_schema_baseline.py build "$DSN" --upto "$latest"
+
+      - name: Database rules hold (supabase/tests, rolled back)
+        run: |
+          psql "$DSN" -q -v ON_ERROR_STOP=1 -f supabase/tests/auth_functions.sql
+          status=0
+          for f in supabase/tests/*.test.sql; do
+            if psql "$DSN" -q -v ON_ERROR_STOP=1 -f "$f"; then echo "ok $f"
+            else echo "::error title=database rules::$f failed"; status=1; fi
+          done
+          exit $status
+
   baseline:
     runs-on: ubuntu-latest
     environment: ci   # Doppler github-ci syncs the DB secrets into this environment
@@ -139,9 +178,6 @@ jobs:
         env:
           POINT: ${{ steps.point.outputs.point }}
         run: python scripts/app_schema_baseline.py apply-after "$SCRATCH_DSN" --after "$POINT"
-
-      - name: Database rules hold (supabase/tests, rolled back)
-        run: for f in supabase/tests/*.test.sql; do psql "$SCRATCH_DSN" -q -v ON_ERROR_STOP=1 -f "$f"; done
 
       - name: Commit the regenerated baseline
         if: env.REGENERATE == 'true'

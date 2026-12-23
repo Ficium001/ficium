@@ -37,7 +37,11 @@ python scripts/app_schema_baseline.py build "$NEW_DB_DSN" --upto <latest migrati
 ```
 
 One transaction applies the baseline and writes a ledger row for every
-migration up to `through`; later migrations then run in order. Afterwards:
+migration up to `through`; later migrations then run in order. When `--upto` is
+the latest migration, `supabase/reference/reference.sql` is loaded last: the
+rows the app cannot work without (ready-made chat messages, app versions,
+identity checks, platform settings). Every identity check starts on; review
+them in the admin site. Afterwards:
 
 1. Set each Vault secret listed at the end of `platform_post.sql` from Doppler.
    `build` creates missing ones with the value `__SET_FROM_DOPPLER__`.
@@ -48,6 +52,10 @@ migration up to `through`; later migrations then run in order. Afterwards:
    expiry) are project settings, not SQL: set them in the dashboard.
 
 ## Proof, every day and on every PR touching migrations
+
+The `new-environment` job needs no secret: it builds a database from the files
+alone and runs every test in `supabase/tests` on it. The `baseline` job compares
+with live:
 
 `.github/workflows/schema-baseline.yml`, needing the repository secret
 `APP_DB_DSN` (App DB session pooler, port 5432):
