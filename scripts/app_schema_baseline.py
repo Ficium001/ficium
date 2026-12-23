@@ -87,6 +87,7 @@ select concat_ws(E'\n\n',
 from e, r
 """
 
+# Buckets and cron jobs through admin.check_*: the CI login sees no rows in the tables themselves.
 POST_SQL = r"""
 with
 b as (
@@ -94,7 +95,7 @@ b as (
     'INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES (%%L, %%L, %%L, %%s, %%s) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;',
     id, name, public, coalesce(file_size_limit::text, 'NULL'),
     coalesce(quote_literal(allowed_mime_types::text) || '::text[]', 'NULL')), E'\n' order by id) s
-  from storage.buckets),
+  from admin.check_bucket),
 p as (
   select string_agg(format('CREATE POLICY %%I ON %%I.%%I AS %%s FOR %%s TO %%s%%s%%s;',
     policyname, schemaname, tablename, permissive, cmd,
@@ -115,7 +116,7 @@ t as (
 j as (
   select string_agg(format('SELECT cron.schedule(%%L, %%L, %%L);', jobname, schedule, command),
                     E'\n' order by jobname) s
-  from cron.job),
+  from admin.check_cron_job),
 pub as (
   select string_agg(format('ALTER PUBLICATION supabase_realtime ADD TABLE %%I.%%I;', schemaname, tablename),
                     E'\n' order by schemaname, tablename) s
