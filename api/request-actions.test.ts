@@ -54,6 +54,14 @@ describe("relist", () => {
     await handler({ method: "POST", query: {}, body: { action: "relist", requestId: "req-1" }, headers: {} }, r);
     expect(r.statusCode).toBe(status);
   });
+
+  it("tells a client who is no longer verified what to do", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "Verify your identity before you post a request.", hint: "kyc_required" } });
+    const r = res();
+    await handler({ method: "POST", query: {}, body: { action: "relist", requestId: "req-1" }, headers: {} }, r);
+    expect(r.statusCode).toBe(403);
+    expect(JSON.stringify(r.body)).toContain("Verify your identity");
+  });
 });
 
 describe("chat-send", () => {

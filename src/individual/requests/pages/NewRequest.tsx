@@ -342,7 +342,9 @@ export default function NewRequest() {
 
   useEffect(() => {
     if (profileLoading || !profile) return;
-    if (profile.kycStatus === "pending") { navigate("/onboarding/kyc", { replace: true }); return; }
+    if (profile.kycStatus === "verified") return;   // the database refuses anyone else's request
+    const inReview = profile.kycStatus === "pending_review" || profile.kycStatus === "under_review";
+    navigate(inReview ? "/onboarding/kyc-pending" : "/onboarding/kyc", { replace: true });
   }, [profile, profileLoading, navigate]);
 
   const [product,    setProduct]    = useState<Product | null>(null);

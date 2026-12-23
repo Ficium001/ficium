@@ -43,4 +43,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261222190000_client_information",
   "20261223110000_ci_login_reads_less",
   "20261223200000_identity_lock",
+  "20261223210000_verified_to_post",
 ];
