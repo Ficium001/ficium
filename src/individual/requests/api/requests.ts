@@ -153,6 +153,8 @@ export type Phase2Reveal = {
   contact_email:    string | null;
   contact_phone:    string | null;
   logo_url:         string | null;
+  /** Business days this bank promised to be in touch within; null: it promised no time. */
+  contact_within_business_days?: number | null;
 };
 
 export type AcceptBidResult =

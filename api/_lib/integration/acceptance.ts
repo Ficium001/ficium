@@ -35,6 +35,11 @@ export interface AcceptanceResult {
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** The bank's own promise (contract 1.14.0), or null: then no time is stated anywhere. */
+function contactDays(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 30 ? v : null;
+}
+
 /** The exact flat shape the legacy endpoint returned, so the browser sees no difference. */
 export function toLegacyReveal(r: any): Record<string, unknown> {
   return {
@@ -45,6 +50,7 @@ export function toLegacyReveal(r: any): Record<string, unknown> {
     contact_email: r.institution.contact_email ?? null,
     contact_phone: r.institution.contact_phone ?? null,
     logo_url: r.institution.logo_url ?? null,
+    contact_within_business_days: contactDays(r.institution.contact_within_business_days),
     pipeline_id: r.pipeline_id,
     rate: r.deal.rate,
     rate_type: r.deal.rate_type ?? "fixed",

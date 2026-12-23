@@ -161,6 +161,7 @@ async function _handler(req: any, res: any): Promise<void> {
     rate_type:        (reveal.rate_type as string)  ?? "fixed",
     amount_offered:   Number(reveal.amount_offered) || 0,
     term_months:      reveal.term_months ? Number(reveal.term_months) : null,
+    contact_days:     (reveal.contact_within_business_days as number | null) ?? null,
   }).catch((e) => console.error("[accept-bid] notification error:", e));
 
   return Response.ok(res, reveal);
