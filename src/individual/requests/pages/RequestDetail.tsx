@@ -10,7 +10,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft, Lock, CheckCircle, Clock, TrendingDown,
   Building2, AlertCircle, MessageSquare, FileText,
-  User, Percent, LayoutGrid, Sparkles,
+  User, LayoutGrid, Sparkles,
   BarChart3, CheckCircle2, MapPin, Layers,
 } from "lucide-react";
 import { TrackerTab } from "../tracker/tabs/TrackerTab";
@@ -352,17 +352,6 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
           </div>
         </Card>
       )}
-
-      <Card>
-        <div className="flex items-center gap-2 mb-3">
-          <Percent size={15} className="text-ficium" />
-          <span className="text-[12px] font-bold text-ficium uppercase tracking-wider">What to expect</span>
-        </div>
-        <div className="bg-paper rounded-xl px-4 py-4 text-[13px] text-ink/70 space-y-2">
-          <p>Based on your profile, providers typically offer rates between <strong className="text-ink">7.5% – 12% a year</strong> for this product.</p>
-          <p>A credit score above 70 usually attracts the most competitive offers.</p>
-        </div>
-      </Card>
     </div>
   );
 }
