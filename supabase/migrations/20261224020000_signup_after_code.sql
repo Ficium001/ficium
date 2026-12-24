@@ -50,6 +50,7 @@ COMMENT ON TABLE public.legal_acceptance IS
 ALTER TABLE public.legal_acceptance ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.legal_acceptance FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.legal_acceptance TO authenticated, service_role;
+GRANT SELECT ON public.legal_acceptance TO ci_readonly;   -- to lock it for the schema dump; no policy, so it sees no row
 CREATE POLICY legal_acceptance_own ON public.legal_acceptance FOR SELECT TO authenticated
   USING (client_id = (SELECT auth.uid()));
 
@@ -72,6 +73,9 @@ REVOKE ALL ON FUNCTION public.save_signup_details(text, text, date, text, text),
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.save_signup_details(text, text, date, text, text), public.accept_terms(text, text)
   TO authenticated;
+
+-- A trigger's function, for nobody to call. Live already has it this way; the file that made it did not say so.
+REVOKE ALL ON FUNCTION public.handle_user_contact_change() FROM PUBLIC, anon, authenticated, service_role;
 
 SELECT admin.migration_applied('20261224020000_signup_after_code');
 
