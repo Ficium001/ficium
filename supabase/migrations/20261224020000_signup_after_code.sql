@@ -74,7 +74,8 @@ REVOKE ALL ON FUNCTION public.save_signup_details(text, text, date, text, text),
 GRANT EXECUTE ON FUNCTION public.save_signup_details(text, text, date, text, text), public.accept_terms(text, text)
   TO authenticated;
 
--- A trigger's function, for nobody to call. Live already has it this way; the file that made it did not say so.
+-- A trigger's function, for nobody to call. The file that made it left the default rights, which differ between live
+-- and a database built from the files.
 REVOKE ALL ON FUNCTION public.handle_user_contact_change() FROM PUBLIC, anon, authenticated, service_role;
 
 SELECT admin.migration_applied('20261224020000_signup_after_code');
