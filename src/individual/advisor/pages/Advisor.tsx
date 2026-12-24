@@ -81,7 +81,8 @@ function AdvisorOn() {
           {thinking && <ThinkingBubble />}
           <div ref={bottomRef} />
 
-          <div className="sticky bottom-[84px] pt-2 pb-1 bg-paper">
+          {/* The strip below fills the gap down to the menu, so replies do not show through it. */}
+          <div className="sticky z-10 bottom-[80px] pt-2 pb-1 bg-paper after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-paper">
             <Composer
               value={input}
               onChange={setInput}
