@@ -1,7 +1,7 @@
 /**
  * @component ChatBubble / ThinkingBubble
  * @description Message rendering for the advisor stream. The opening message
- *   carries quick chips; AI replies render as plain bubbles. Fixie's avatar is
+ *   carries quick chips; AI replies are drawn by FormattedReply. Fixie's avatar is
  *   the shared dark mark.
  * @owner Ficium Engineering
  */
@@ -9,6 +9,7 @@
 import { User, MessageCircle } from 'lucide-react'
 import { AssistantMark } from '@/shared/ui'
 import { ASSISTANT } from '../config/assistant'
+import { FormattedReply } from './FormattedReply'
 import type { ChatMessage } from '../types'
 
 export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: (chip: string) => void }) {
@@ -31,9 +32,7 @@ export function ChatBubble({ message, onChip }: { message: ChatMessage; onChip: 
       <AssistantMark size={38} className="mt-0.5 rounded-[11px]!" />
       <div className="flex-1 min-w-0">
         <div className="bg-white border border-line rounded-[6px_18px_18px_18px] px-[22px] py-[19px] shadow-card">
-          {message.text && (
-            <p className="text-[15.5px] text-[var(--color-fg-2)] leading-[1.62] whitespace-pre-line">{message.text}</p>
-          )}
+          {message.text && <FormattedReply text={message.text} />}
 
           {/* On a phone the composer carries the same chips. */}
           {message.chips && message.chips.length > 0 && (
