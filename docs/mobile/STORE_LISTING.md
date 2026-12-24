@@ -71,7 +71,7 @@ problem.
 > • Your identity stays private until you choose
 > • A secure vault for your documents
 > • A money tracker for your accounts, loans and investments
-> • Fia, an assistant that explains offers in plain language
+> • Fixie, an assistant that explains offers in plain language
 >
 > SECURITY
 > • Face ID or fingerprint lock
@@ -124,7 +124,7 @@ where noted), encrypted in transit **yes**.
 | Income, employment, loans, accounts, holdings | Financial info → Other financial info | Financial Info → Other Financial Info | |
 | Risk and affordability scores | Financial info → Credit score | Financial Info → Credit Info | Computed by Ficium |
 | Vault documents | Files and docs | User Content → Other User Content | |
-| Messages with institutions, Fia chats | Messages → Other in-app messages | User Content → Other User Content | |
+| Messages with institutions, Fixie chats | Messages → Other in-app messages | User Content → Other User Content | |
 | User ID | Personal info → User IDs | Identifiers → User ID | |
 | Sign-in records, IP address, audit trail | App activity → Other actions | Usage Data → Product Interaction | Security |
 | Errors the app hits (message with emails, tokens, ids and long numbers removed; bundle position; screen route pattern) | App info and performance → Crash logs | Diagnostics → Crash Data | Reported by a signed-in app; kept 35 days; shown to staff as totals per version |

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { bidCost, byEffectiveCost } from "./bidCost";
-import { normalizeBenefit } from "@/individual/requests/api/requests";
+import { bidCost } from "./bidCost";
+import { conditionsText, normalizeBenefit } from "@/individual/requests/api/requests";
 import type { Bid, BidBenefit } from "@/individual/requests/api/requests";
 
 const bid = (rate: number, benefits: BidBenefit[] = [], over: Partial<Bid> = {}): Bid => ({
@@ -43,12 +43,6 @@ describe("bidCost", () => {
     expect(c.monthly).toBeCloseTo(1_000_000 / 240, 6);
     expect(c.costOfCredit).toBeCloseTo(0, 6);
   });
-
-  it("ranks by effective rate, not headline rate", () => {
-    const a = bid(0.074);
-    const c = bid(0.075, [b({ value_amount: 0.0025, value_unit: "rate_pa" })]);
-    expect([a, c].sort(byEffectiveCost)[0]).toBe(c);
-  });
 });
 
 describe("normalizeBenefit", () => {
@@ -67,5 +61,34 @@ describe("normalizeBenefit", () => {
     const n = normalizeBenefit({ title: "t", ...raw });
     expect(n.value_amount).toBeNull();
     expect(n.value_unit).toBeNull();
+  });
+});
+
+describe("fees and APR", () => {
+  // The Reserve Bank of India's worked example: 20,000 over 24 months at 15 %, 400 in fees, APR 17.07 %.
+  const rbi = (over: Partial<Bid> = {}) => bid(0.15, [], { amountOffered: 20_000, termMonths: 24, terms: { quote: {
+    pricing: "instalment_loan", fees: [{ label: "Fees", when: "upfront", amount: 400 }], upfront_fees: 400, monthly_fees: 0, apr: 0.1707 } }, ...over });
+
+  it("shows the bank side's APR and counts the fee in the cost", () => {
+    const c = bidCost(rbi());
+    expect(c.apr).toBe(0.1707);
+    expect(c.costOfCredit!).toBeCloseTo(c.monthly! * 24 - 20_000 + 400, 6);
+  });
+
+  it("works the same APR out itself once a guaranteed benefit changes it", () => {
+    const tiny = bidCost(rbi({ benefits: [b({ value_amount: 0.0001, value_unit: "amount" })] }));
+    expect(tiny.apr!).toBeCloseTo(0.1707, 3);
+    expect(bidCost(rbi({ benefits: [b({ value_amount: 0.01, value_unit: "rate_pa" })] })).apr!).toBeLessThan(0.162);
+  });
+
+  it("has no cost and no APR where the bank pays you", () => {
+    const deposit = bid(0.05, [], { terms: { quote: { pricing: "pays_customer", fees: [], upfront_fees: 0, monthly_fees: 0 } } });
+    expect(bidCost(deposit)).toMatchObject({ costOfCredit: null, apr: null });
+  });
+});
+
+describe("conditions", () => {
+  it("reads conditions from every channel", () => {
+    expect([{ notes: "a" }, { text: "b" }, "c", {}, null].map(conditionsText)).toEqual(["a", "b", "c", null, null]);
   });
 });

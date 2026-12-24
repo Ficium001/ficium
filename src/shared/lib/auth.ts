@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { createEphemeralClient, supabase } from "./supabase";
 import { audit } from "./audit";
 import { PRIVACY, TERMS } from "../../features/legal/content";
 import { MAURITIUS, toE164 } from "../config/countries";
@@ -25,14 +25,14 @@ export type SignInResult =
 /* ============================================================
    INDIVIDUAL SIGN UP — by mobile number
    ------------------------------------------------------------
-   1. startPhoneSignup: texts (or WhatsApps) a code to the number and,
-      for a new number, creates the account with the details from the
-      ID scan (applied only when the account is created).
+   1. sendSignupCode: texts (or WhatsApps) a code. No personal details go
+      with it: the number is not proved yet.
    2. verifyPhoneCode: proves the number; signs in.
-   3. finishSignup: sets the password and the optional email.
+   3. saveSignupDetails: the person who proved the number says who they are.
+   4. finishSignup: records the agreement to the terms, then sets the
+      password and the optional email.
    A number whose account is already finished comes back "existing":
-   the caller signs out and sends the person to sign in instead, so
-   a code alone never opens a finished account.
+   the caller signs out and sends the person to sign in instead.
    Needs Supabase Auth's Phone provider (Twilio) switched on.
    ============================================================ */
 
@@ -60,53 +60,53 @@ function codeError(err: { message?: string; status?: number }): string {
   return err.message || "Couldn't send the code. Please try again.";
 }
 
-export async function startPhoneSignup(phone: string, channel: CodeChannel, d: SignupDetails): Promise<{ ok: true } | Fail> {
-  const fullName = [d.firstName, d.lastName].filter(Boolean).join(" ").trim();
+function wrongCode(err: { message?: string }): string | null {
+  return /expired|invalid|token/i.test(err.message || "") ? "That code is wrong or has expired. Check it, or send a new one." : null;
+}
+
+export async function sendSignupCode(phone: string, channel: CodeChannel): Promise<{ ok: true } | Fail> {
   const { error } = await withNetworkRetry(() =>
-    supabase.auth.signInWithOtp({
-      phone,
-      options: {
-        channel,
-        shouldCreateUser: true,
-        data: {
-          full_name: fullName,
-          first_name: d.firstName,
-          last_name: d.lastName,
-          phone,
-          role: "client",
-          user_type: "individual",
-          country: d.country,
-          date_of_birth: d.dateOfBirth || "",
-          gender: d.gender || "",
-          kyc_scan_token: d.kycScanToken || "",
-          kyc_document_number: d.kycDocumentNumber || "",
-          kyc_document_type: d.kycDocumentType || "",
-          terms_version: TERMS.version,
-          privacy_version: PRIVACY.version,
-          terms_accepted_at: new Date().toISOString(),
-        },
-      },
-    })
+    supabase.auth.signInWithOtp({ phone, options: { channel, shouldCreateUser: true } })
   );
   return error ? { ok: false, message: codeError(error) } : { ok: true };
 }
 
-export async function resendPhoneCode(phone: string, channel: CodeChannel): Promise<{ ok: true } | Fail> {
-  const { error } = await withNetworkRetry(() =>
-    supabase.auth.signInWithOtp({ phone, options: { channel, shouldCreateUser: false } })
+type SignupUser = { phone?: string; email_confirmed_at?: string; user_metadata?: Record<string, unknown> };
+
+/** Proved a mobile number but has not agreed to the terms and set a password yet. Accounts made by email are finished. */
+export function signupUnfinished(user: SignupUser): boolean {
+  return !!user.phone && !user.email_confirmed_at && user.user_metadata?.signup_completed !== true;
+}
+
+const DETAILS_ERROR: Record<string, string> = {
+  under_age: "You must be 18 or older to use Ficium.",
+  invalid: "Check your name and date of birth, then try again.",
+  locked: "Your details are already being checked. Sign in to continue.",
+};
+
+/** Signed in by the code. Replaces anything an earlier, unfinished sign-up left behind. */
+export async function saveSignupDetails(d: SignupDetails): Promise<{ ok: true } | Fail> {
+  const { data, error } = await supabase.rpc("save_signup_details", {
+    p_first_name: d.firstName, p_last_name: d.lastName, p_date_of_birth: d.dateOfBirth ?? null,
+    p_gender: d.gender ?? null, p_country: d.country,
+  });
+  const saved = data as { ok: boolean; error?: string } | null;
+  if (error || !saved?.ok) return { ok: false, message: DETAILS_ERROR[saved?.error ?? ""] ?? "We couldn't save your details. Please try again." };
+  // For the ID check later (api/_kyc/signupId.ts). Empty values clear an earlier person's scan.
+  const { error: failed } = await withNetworkRetry(() =>
+    supabase.auth.updateUser({
+      data: {
+        role: "client", user_type: "individual", signup_details_saved: true,
+        kyc_scan_token: d.kycScanToken || "", kyc_document_number: d.kycDocumentNumber || "", kyc_document_type: d.kycDocumentType || "",
+      },
+    })
   );
-  return error ? { ok: false, message: codeError(error) } : { ok: true };
+  return failed ? { ok: false, message: "We couldn't save your details. Please try again." } : { ok: true };
 }
 
 export async function verifyPhoneCode(phone: string, code: string): Promise<{ ok: true; existing: boolean } | Fail> {
   const { data, error } = await withNetworkRetry(() => supabase.auth.verifyOtp({ phone, token: code, type: "sms" }));
-  if (error) {
-    const msg = (error.message || "").toLowerCase();
-    if (msg.includes("expired") || msg.includes("invalid") || msg.includes("token")) {
-      return { ok: false, message: "That code is wrong or has expired. Check it, or send a new one." };
-    }
-    return { ok: false, message: codeError(error) };
-  }
+  if (error) return { ok: false, message: wrongCode(error) ?? codeError(error) };
   if (!data.user || !data.session) return { ok: false, message: "Verification did not sign you in. Please try again." };
   if (data.user.user_metadata?.signup_completed === true) {
     // A finished account: the code proved the number, not the password.
@@ -117,6 +117,9 @@ export async function verifyPhoneCode(phone: string, code: string): Promise<{ ok
 }
 
 export async function finishSignup(password: string, email?: string): Promise<{ ok: true } | Fail> {
+  // They pressed "Create account" under the terms: recorded first, with the server's time.
+  const { error: notRecorded } = await supabase.rpc("accept_terms", { p_terms_version: TERMS.version, p_privacy_version: PRIVACY.version });
+  if (notRecorded) return { ok: false, message: "We couldn't create your account just now. Please try again." };
   const { error } = await withNetworkRetry(() =>
     supabase.auth.updateUser({
       password,
@@ -132,6 +135,56 @@ export async function finishSignup(password: string, email?: string): Promise<{ 
   }
   await audit.login();
   return { ok: true };
+}
+
+/* ============================================================
+   FORGOTTEN PASSWORD — by mobile number
+   ------------------------------------------------------------
+   The code is checked on a separate, in-memory client: this device is
+   signed in only with the new password, never by the code alone.
+   ============================================================ */
+
+/** Same answer whether or not the number has an account, so nobody can test numbers. */
+export async function sendResetCode(phone: string): Promise<{ ok: true } | Fail> {
+  const { error } = await withNetworkRetry(() =>
+    supabase.auth.signInWithOtp({ phone, options: { channel: "sms", shouldCreateUser: false } })
+  );
+  if (!error || error.code === "otp_disabled" || /signups not allowed/i.test(error.message)) return { ok: true };
+  return { ok: false, message: codeError(error) };
+}
+
+export type PasswordReset = {
+  submit: (code: string, password: string) => Promise<{ ok: true } | (Fail & { codeUsed?: boolean })>;
+  /** Drops the session the code gave. Call when leaving the page. */
+  dispose: () => void;
+};
+
+export function startPasswordReset(phone: string): PasswordReset {
+  const client = createEphemeralClient();
+  let proved = false;
+  const drop = async (scope: "global" | "local") => { proved = false; await client.auth.signOut({ scope }).catch(() => undefined); };
+  return {
+    async submit(code, password) {
+      if (!proved) {   // a code works once: a refused password must not need a new one
+        const { data, error } = await withNetworkRetry(() => client.auth.verifyOtp({ phone, token: code, type: "sms" }));
+        if (error) return { ok: false, message: wrongCode(error) ?? codeError(error) };
+        if (!data.user || !data.session) return { ok: false, message: "Something went wrong. Please ask for a new code." };
+        if (signupUnfinished(data.user)) {
+          await drop("local");
+          return { ok: false, codeUsed: true, message: "This number hasn't finished signing up. Create your account to continue." };
+        }
+        proved = true;
+      }
+      const { error } = await withNetworkRetry(() => client.auth.updateUser({ password }));
+      if (error) return { ok: false, codeUsed: true, message: /password/i.test(error.message) ? error.message : "We couldn't change your password. Please try again." };
+      await drop("global");   // signs every other device out too
+      const signedIn = await signIn(phone, password);
+      if (!signedIn.ok) return { ok: false, codeUsed: true, message: "Your password was changed. Please sign in with it." };
+      await audit.passwordResetCompleted();
+      return { ok: true };
+    },
+    dispose() { if (proved) void drop("local"); },
+  };
 }
 
 /* ============================================================

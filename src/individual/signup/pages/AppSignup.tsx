@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { AlertCircle, ArrowLeft, ArrowRight, Bell, Check, Eye, EyeOff, Mail, MessageCircle, MessageSquare, Smartphone, User } from "lucide-react";
 import {
-  finishSignup, resendPhoneCode, startPhoneSignup, verifyPhoneCode,
+  finishSignup, saveSignupDetails, sendSignupCode, signupUnfinished, verifyPhoneCode,
   type CodeChannel, type SignupDetails,
 } from "@/shared/lib/auth";
 import { scanIdDocument } from "@/shared/lib/kycScan";
@@ -19,8 +19,8 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 //   1. Your ID        scan (NIC / passport) → "Is this you?" (where you live,
 //                     name, date of birth and age). Typing is the fallback.
 //   2. Mobile number  + how to get the code (SMS / WhatsApp, as enabled)
-//   3. Code           proves the number and creates the account
-//   4. Password       + optional email → Home
+//   3. Code           proves the number; only then are the details saved
+//   4. Password       + optional email, agreement to the terms → Home
 //
 // The mobile number is the sign-in ID. A number that already has a finished
 // account goes to "Welcome back" (sign in), never straight in.
@@ -56,7 +56,9 @@ export default function AppSignup() {
   // (This page isn't behind "logged-out only": the code signs the person in
   // before step 4.)
   const { user, isLoading } = useAuth();
-  const finished = user?.user_metadata?.signup_completed === true || !!user?.email_confirmed_at;   // older email accounts count as finished
+  const finished = !!user && !signupUnfinished(user);
+  const detailsSaved = user?.user_metadata?.signup_details_saved === true;
+  const [saveError, setSaveError] = useState<string | null>(null);
   const midSignup = step === "secure" || step === "registered" || step === "code";
 
   const go = (s: Step) => setParams({ step: s });              // pushes: back button works
@@ -64,16 +66,22 @@ export default function AppSignup() {
   const identityOk = !!(identity.firstName.trim() && identity.lastName.trim() && identity.dateOfBirth);
 
   if (!isLoading && user && finished && step !== "registered") return <Navigate to="/dashboard" replace />;
-  if (!isLoading && user && !finished && !midSignup) return <Navigate to="?step=secure" replace />;
+  if (!isLoading && user && !finished && detailsSaved && !midSignup) return <Navigate to="?step=secure" replace />;
   // A reload or deep link into a later step without the earlier data starts over.
   if ((step === "mobile" || step === "code") && !identityOk) return <Navigate to="?step=scan" replace />;
   if (step === "code" && !phone) return <Navigate to="?step=mobile" replace />;
-  if (step === "secure" && !isLoading && !user) return <Navigate to="?step=scan" replace />;
+  if (step === "secure" && !isLoading && (!user || !detailsSaved)) return <Navigate to="?step=scan" replace />;
 
-  const details: SignupDetails = {
-    firstName: identity.firstName.trim(), lastName: identity.lastName.trim(),
-    dateOfBirth: identity.dateOfBirth, gender: identity.sex, country: country.code,
-    kycScanToken: scan.token, kycDocumentNumber: scan.number, kycDocumentType: scan.type,
+  // Only once the number is proved. If it fails, "Is this you?" shows why and tries again without a new code.
+  const save = async (id: Identity) => {
+    setSaveError(null);
+    const details: SignupDetails = {
+      firstName: id.firstName.trim(), lastName: id.lastName.trim(),
+      dateOfBirth: id.dateOfBirth, gender: id.sex, country: country.code,
+      kycScanToken: scan.token, kycDocumentNumber: scan.number, kycDocumentType: scan.type,
+    };
+    const r = await saveSignupDetails(details);
+    if (r.ok) replace("secure"); else { setSaveError(r.message); replace("details"); }
   };
 
   const readScan = async (file: File) => {
@@ -105,18 +113,18 @@ export default function AppSignup() {
   return (
     <Frame step={step} onBack={() => navigate(-1)}>
       {step === "details" && (
-        <DetailsStep country={country} doc={doc} scan={scan} initial={identity}
+        <DetailsStep country={country} doc={doc} scan={scan} initial={identity} error={saveError}
           onRescan={() => go("scan")} onElsewhere={() => go("elsewhere")}
-          onDone={(id) => { setIdentity(id); go("mobile"); }} />
+          onDone={async (id) => { setIdentity(id); if (user && !finished) await save(id); else go("mobile"); }} />
       )}
       {step === "mobile" && (
-        <MobileStep country={country} phone={phone} channel={channel} details={details}
+        <MobileStep country={country} phone={phone} channel={channel}
           onSent={(p, c) => { setPhone(p); setChannel(c); go("code"); }} />
       )}
       {step === "code" && (
-        <CodeStep country={country} phone={phone} channel={channel} details={details}
+        <CodeStep country={country} phone={phone} channel={channel}
           onChannel={setChannel}
-          onVerified={(existing) => replace(existing ? "registered" : "secure")}
+          onVerified={async (existing) => { if (existing) replace("registered"); else await save(identity); }}
           onWrongNumber={() => go("mobile")} />
       )}
       {step === "secure" && <SecureStep country={country} phone={phone || (user?.phone ? `+${user.phone}` : "")} onDone={() => navigate("/dashboard", { replace: true })} />}
@@ -184,12 +192,13 @@ function Flag({ country }: { country: Country }) {
 
 // ── 1b. Is this you? ───────────────────────────────────────────────────────────
 
-function DetailsStep({ country, doc, scan, initial, onRescan, onElsewhere, onDone }: {
-  country: Country; doc: IdDocument; scan: ScanCarry; initial: Identity;
-  onRescan: () => void; onElsewhere: () => void; onDone: (id: Identity) => void;
+function DetailsStep({ country, doc, scan, initial, error, onRescan, onElsewhere, onDone }: {
+  country: Country; doc: IdDocument; scan: ScanCarry; initial: Identity; error: string | null;
+  onRescan: () => void; onElsewhere: () => void; onDone: (id: Identity) => Promise<void>;
 }) {
   const [id, setId] = useState<Identity>(initial);
   const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const age = ageFrom(id.dateOfBirth);
   const scanned = !!scan.number || !!scan.preview;
@@ -202,7 +211,11 @@ function DetailsStep({ country, doc, scan, initial, onRescan, onElsewhere, onDon
   const valid = !err.firstName && !err.lastName && !err.dateOfBirth;
 
   return (
-    <form className="flex-1 flex flex-col" noValidate onSubmit={(e) => { e.preventDefault(); setTried(true); if (valid) onDone(id); }}>
+    <form className="flex-1 flex flex-col" noValidate onSubmit={async (e) => {
+      e.preventDefault(); setTried(true);
+      if (!valid || busy) return;
+      setBusy(true); await onDone(id); setBusy(false);
+    }}>
       <Heading title={scanned ? "Is this you?" : "Your details"}
         sub={scanned ? "Read from your card. Fix anything we got wrong." : `As they appear on your ${doc.label}.`} />
       <div className="flex flex-col gap-3.5">
@@ -252,9 +265,10 @@ function DetailsStep({ country, doc, scan, initial, onRescan, onElsewhere, onDon
             ? <p role="alert" className="text-[13px] text-danger-strong mt-1.5 m-0">{err.dateOfBirth}</p>
             : id.dobUnsure && scanned && <p className="flex items-center gap-1.5 text-[13px] text-warning-strong mt-1.5 m-0"><AlertCircle size={15} /> Hard to read on the card. Please check it.</p>}
         </div>
+        {error && <p role="alert" className="text-[13px] text-danger-strong bg-danger-soft border border-danger-line rounded-xl px-3.5 py-3 m-0">{error}</p>}
       </div>
       <Actions>
-        <Button type="submit" size="lg" fullWidth rightIcon={<ArrowRight size={18} />}>{scanned ? "Yes, that’s me" : "Continue"}</Button>
+        <Button type="submit" size="lg" fullWidth loading={busy} rightIcon={!busy && <ArrowRight size={18} />}>{scanned ? "Yes, that’s me" : "Continue"}</Button>
       </Actions>
     </form>
   );
@@ -283,8 +297,8 @@ function ChannelChips({ country, value, onChange }: { country: Country; value: C
   );
 }
 
-function MobileStep({ country, phone, channel: channel0, details, onSent }: {
-  country: Country; phone: string; channel: CodeChannel; details: SignupDetails;
+function MobileStep({ country, phone, channel: channel0, onSent }: {
+  country: Country; phone: string; channel: CodeChannel;
   onSent: (phone: string, channel: CodeChannel) => void;
 }) {
   const [value, setValue] = useState(country.mobile.group(localDigits(country, phone)));
@@ -299,7 +313,7 @@ function MobileStep({ country, phone, channel: channel0, details, onSent }: {
       e.preventDefault(); setTried(true);
       if (!e164 || busy) return;
       setBusy(true); setError(null);
-      const r = await startPhoneSignup(e164, channel, details);
+      const r = await sendSignupCode(e164, channel);
       setBusy(false);
       if (r.ok) onSent(e164, channel); else setError(r.message);
     }}>
@@ -331,9 +345,9 @@ function MobileStep({ country, phone, channel: channel0, details, onSent }: {
 
 const RESEND_AFTER_S = 45;
 
-function CodeStep({ country, phone, channel, details, onChannel, onVerified, onWrongNumber }: {
-  country: Country; phone: string; channel: CodeChannel; details: SignupDetails;
-  onChannel: (c: CodeChannel) => void; onVerified: (existing: boolean) => void; onWrongNumber: () => void;
+function CodeStep({ country, phone, channel, onChannel, onVerified, onWrongNumber }: {
+  country: Country; phone: string; channel: CodeChannel;
+  onChannel: (c: CodeChannel) => void; onVerified: (existing: boolean) => Promise<void>; onWrongNumber: () => void;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -355,14 +369,13 @@ function CodeStep({ country, phone, channel, details, onChannel, onVerified, onW
     tried.current = value;
     setBusy(true); setError(null); setInfo(null);
     const r = await verifyPhoneCode(phone, value);
+    if (r.ok) await onVerified(r.existing); else setError(r.message);
     setBusy(false);
-    if (r.ok) onVerified(r.existing); else setError(r.message);
   };
 
   const send = async (c: CodeChannel) => {
     setError(null); setInfo(null);
-    const first = await startPhoneSignup(phone, c, details);
-    const r = first.ok ? first : await resendPhoneCode(phone, c);
+    const r = await sendSignupCode(phone, c);
     if (r.ok) { onChannel(c); setInfo(c === "whatsapp" ? "Code sent by WhatsApp." : "New code sent."); setWait(RESEND_AFTER_S); tried.current = null; }
     else setError(r.message);
   };

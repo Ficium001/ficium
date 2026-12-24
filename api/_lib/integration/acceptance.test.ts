@@ -12,7 +12,8 @@ const RESPONSE = {
   bid_id: "00000000-0000-4000-8000-000000000010", request_id: "00000000-0000-4000-8000-000000000001",
   pipeline_id: "ede0eaef-e443-492f-ab8b-81763af5c379",
   institution: { institution_id: "f192050a-dfdd-4da7-874e-c3db88f11e41", name: "MCB", contact_email: "mcbadmin@mcb.mu",
-                 contact_phone: "+23058610490", legal_name: "MCB", contact_person: "MCB Admin", logo_url: null },
+                 contact_phone: "+23058610490", legal_name: "MCB", contact_person: "MCB Admin", logo_url: null,
+                 contact_within_business_days: 3 as unknown },
   deal: { amount: 3000000, rate: 0.08, term_months: 240, rate_type: "fixed" },
 };
 
@@ -64,7 +65,7 @@ describe("acceptViaContract", () => {
     expect(out.reveal).toEqual({
       institution_id: RESPONSE.institution.institution_id, institution_name: "MCB", legal_name: "MCB",
       contact_person: "MCB Admin", contact_email: "mcbadmin@mcb.mu", contact_phone: "+23058610490", logo_url: null,
-      pipeline_id: RESPONSE.pipeline_id, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
+      contact_within_business_days: 3, pipeline_id: RESPONSE.pipeline_id, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
     });
     expect(toLegacyReveal(RESPONSE)).toEqual(out.reveal);
   });
@@ -102,5 +103,13 @@ describe("acceptViaContract", () => {
       const { d } = deps({ prepare: vi.fn(async () => { throw new Error(m); }) });
       expect((await run(d)).status).toBe(code);
       expect(d.fetchFn).not.toHaveBeenCalled();
+    });
+});
+
+describe("the bank's contact time", () => {
+  it.each([[3, 3], [1, 1], [30, 30], [undefined, null], [null, null], [0, null], [31, null], ["2", null], [2.5, null]])(
+    "%s is shown as %s", (sent, shown) => {
+      const r = { ...RESPONSE, institution: { ...RESPONSE.institution, contact_within_business_days: sent } };
+      expect(toLegacyReveal(r).contact_within_business_days).toBe(shown);
     });
 });

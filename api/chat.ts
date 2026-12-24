@@ -12,7 +12,8 @@ import { IntelligenceService } from "./_lib/intelligence-service.js";
 import { Response }           from "./_lib/response.js";
 import { bearerToken, requireUser, sendAuthError } from "./_lib/auth.js";
 import { consumeAiQuota, quotaRefusal } from "./_lib/ai-quota.js";
-import { appSettings, fiaModel } from "./_lib/appSettings.js";
+import { ASSISTANT_NAME } from "../src/shared/lib/assistantName.js";
+import { appSettings, assistantModel } from "./_lib/appSettings.js";
 
 type AiParams = { model: string; maxTokens: number };
 import { handleCors }                 from "./_lib/cors.js";
@@ -69,6 +70,14 @@ function fmtProfile(p: Record<string, unknown>): string {
   ].join("\n");
 }
 
+// Same rule as the offers screens (src/individual/requests/bids/lib/bidFacts.ts): facts, never a pick.
+const NO_RECOMMENDATION = `
+=== OFFERS: THE CLIENT CHOOSES ===
+Never recommend an offer or a bank, and never call one the best, even when asked directly. When the \
+client asks which offer to take, set out the facts side by side (rate, monthly payment, total interest, \
+term, conditions, and what is missing, such as fees), ask what matters most to them, and leave the \
+decision with them.`;
+
 // ── Route 1: AI Coach ─────────────────────────────────────────
 async function handleChat(body: ChatBody, apiKey: string, accessToken: string, res: any, ai: AiParams): Promise<void> {
   if (!body?.messages?.length) {
@@ -87,11 +96,11 @@ async function handleChat(body: ChatBody, apiKey: string, accessToken: string, r
 
   // Build system prompt
   const parts: string[] = [`\
-You are Fia, the Ficium AI — an intelligent personal financial coach for clients in Mauritius \
+You are ${ASSISTANT_NAME}, the Ficium AI — an intelligent personal financial coach for clients in Mauritius \
 using the Ficium reverse-banking marketplace, where banks compete with bids for each \
 client's financial request. You help users understand their finances, plan goals, compare \
 products, and improve their eligibility. Be specific — use their real numbers. \
-Keep responses under 200 words unless asked for detail. Tone: warm, direct, practical.`];
+Keep responses under 200 words unless asked for detail. Tone: warm, direct, practical.`, NO_RECOMMENDATION];
 
   try {
     const mkt = await IntelligenceService.getSummary();
@@ -170,7 +179,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // Switched off in the app admin site: no AI call, no metering.
   const settings = await appSettings();
-  if (!settings["app.fia_enabled"]) return Response.error(res, "Fia is switched off for now.", 403, "FIA_DISABLED");
+  if (!settings["app.fia_enabled"]) return Response.error(res, `${ASSISTANT_NAME} is switched off for now.`, 403, "ASSISTANT_DISABLED");
 
   // Count before calling Claude; refuse when today's cap is reached or the counter is down.
   const quota = await consumeAiQuota(authed.id, "chat", fetch, settings["app.ai_chat_daily_limit"]);
@@ -178,7 +187,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   const action = (req.query?.action as string) ?? "";
   // Model and reply length: app settings app.fia_model / app.fia_max_tokens.
-  const ai: AiParams = { model: fiaModel(settings["app.fia_model"]), maxTokens: settings["app.fia_max_tokens"] };
+  const ai: AiParams = { model: assistantModel(settings["app.fia_model"]), maxTokens: settings["app.fia_max_tokens"] };
 
   try {
     if (action === "journey-calculate") {

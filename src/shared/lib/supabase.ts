@@ -42,6 +42,13 @@ export const supabase: AnyClient = createClient(url, key, {
   },
 });
 
+/** A sign-in that is never stored and never touches the app's own session (forgotten password). */
+export function createEphemeralClient(): AnyClient {
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "ficium-ephemeral" },
+  });
+}
+
 /**
  * Locally-cached equivalent of `supabase.auth.getUser()`.
  *

@@ -7,7 +7,7 @@ does the same with the Python wheel (`vendor/ficium_contract-*.whl`).
 
 | File | Built from |
 |---|---|
-| `ficium-contract-1.11.0.tgz` | `Ficium001/ficium-integration` 1.11.0 (`8e8edae`, branch `feat/named-or-anonymous-bids`; tag on merge), `npm ci && npm pack` |
+| `ficium-contract-1.13.0.tgz` | `Ficium001/ficium-integration` 1.13.0 (`e16090c`, branch `feat/client-name-on-request`; tag on merge), `npm ci && npm pack` |
 
 To upgrade: in ficium-integration, check out the new tag, run `npm ci && npm pack`,
 copy the `.tgz` here, point `@ficium/contract` in `package.json` at it

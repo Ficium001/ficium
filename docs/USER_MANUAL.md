@@ -399,7 +399,7 @@ The Requests page shows all the financial requests you have posted on Ficium, an
 **Summary stats at the top:**
 - Open Requests — how many are currently live
 - Banks Interested — total bids across all your requests
-- Best Rate — the lowest interest rate offered to you so far
+- Requests with offers — how many of your open requests have at least one bid
 - Pending Docs — if a bank asks for additional documents
 
 **Request cards:**
@@ -432,7 +432,7 @@ Click a request → See bid details
       ↓
 Compare rate, term, conditions from each bank
       ↓
-Accept the best offer → Bank is notified
+Accept the offer you choose → Bank is notified
       ↓
 Bank processes the application on their side
 ```

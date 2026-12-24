@@ -39,4 +39,11 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261218250000_request_drafts",
   "20261218260000_product_catalog",
   "20261219140000_phone_signup",
+  "20261222120000_offers_after_bidding",
+  "20261222160000_chat_alerts_and_threads",
+  "20261222190000_client_information",
+  "20261223110000_ci_login_reads_less",
+  "20261223200000_identity_lock",
+  "20261223210000_verified_to_post",
+  "20261224020000_signup_after_code",
 ];

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BellOff, ShieldCheck, ShieldAlert, FileText, Sparkles,
-  TrendingDown, TrendingUp, Clock, CheckCheck, Zap, Trash2,
+  TrendingDown, TrendingUp, Clock, CheckCheck, Zap, Trash2, MessageSquare,
 } from "lucide-react";
 import { useNotifications, useMarkAllRead, useMarkOneRead, useClearAll } from "../hooks/useAlerts";
 import { timeAgo } from "../api/notifications";
@@ -30,6 +30,7 @@ const KIND_CONFIG: Record<NotificationKind, {
   bid_received:     { icon: TrendingUp,   bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Bid",     actionRequired: true  },
   bid_accepted:     { icon: Sparkles,     bg: "bg-success-soft", fg: "text-success-strong", dot: "bg-success-bright", label: "Bid",     actionRequired: true  },
   bid_expired:      { icon: TrendingDown, bg: "bg-ink/6", fg: "text-muted",       dot: "bg-ink/25",      label: "Bid",     actionRequired: false },
+  chat_message:     { icon: MessageSquare, bg: "bg-ficium/10", fg: "text-ficium",      dot: "bg-ficium",      label: "Message", actionRequired: false },
   system:           { icon: Sparkles,     bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "System",  actionRequired: false },
 };
 

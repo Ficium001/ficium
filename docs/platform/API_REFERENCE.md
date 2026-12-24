@@ -316,7 +316,7 @@ Module-gated routes carry a `require_module(...)` dependency and return **403** 
 | Function | Purpose |
 |---|---|
 | `/api/accept-bid` | Accept a bid — proxies `/public/requests/{id}/accept-bid` |
-| `/api/chat` | Fia advisor streaming chat (SSE) |
+| `/api/chat` | Fixie advisor streaming chat (SSE) |
 | `/api/institution-apply` (+ `/verify`) | Public institution application and its email confirmation, forwarded to the portal API's `/access-requests` (needs `PORTAL_API_URL`) |
 | `/api/intelligence` | Market intelligence for the Markets module |
 | `/api/internal` | Internal cron and maintenance handlers |

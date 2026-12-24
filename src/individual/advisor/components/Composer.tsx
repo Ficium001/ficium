@@ -1,16 +1,15 @@
 /**
  * @component Composer
  * @description The advisor input: mobile quick-chips, the message field with
- *   send, the free-tier meter, and the upgrade wall once the monthly quota
- *   is spent.
+ *   send, how many messages are left this month, and when they start again.
  * @owner Ficium Engineering
  */
 
 import { useRef } from 'react'
 import { Send } from 'lucide-react'
-import { FiaMark } from '@/shared/ui'
+import { AssistantMark } from '@/shared/ui'
 import { ASSISTANT } from '../config/assistant'
-import { QUICK_CHIPS } from '../config/briefing'
+import { QUICK_CHIPS } from '../config/prompts'
 import { useAppSettings } from '@/shared/settings/appSettings'
 
 export function Composer({
@@ -28,20 +27,17 @@ export function Composer({
   const freeLimit = useAppSettings()['app.fia_free_messages']
 
   if (exhausted) {
+    const now = new Date()
+    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
     return (
       <div className="bg-white border border-line rounded-card p-6 text-center shadow-card">
-        <FiaMark size={48} glow className="mx-auto mb-4" />
+        <AssistantMark size={48} glow className="mx-auto mb-4" />
         <div className="font-display font-bold tracking-display text-[18px] text-ink mb-1">
-          {freeLimit} free messages used
+          {freeLimit === 1 ? '1 message' : `${freeLimit} messages`} used this month
         </div>
-        <p className="text-[13px] text-muted mb-5 max-w-[300px] mx-auto leading-relaxed">
-          Upgrade to Ficium Premium for unlimited {ASSISTANT.name} coaching, deeper analysis across your
-          whole financial life, and priority insights.
+        <p className="text-[13px] text-muted max-w-[300px] mx-auto leading-relaxed">
+          You can ask {ASSISTANT.name} again from {nextMonth}.
         </p>
-        <button className="w-full text-white font-semibold py-3.5 rounded-2xl text-[14px] shadow-ficium transition-transform hover:-translate-y-px bg-brand">
-          Upgrade — MUR 199/month
-        </button>
-        <p className="text-[11px] text-muted mt-2">Resets on the 1st of each month</p>
       </div>
     )
   }
@@ -82,7 +78,7 @@ export function Composer({
       <div className="flex items-center justify-between mt-2 px-1">
         <p className="text-[11px] text-muted">{ASSISTANT.name} · Not financial advice</p>
         <p className={`text-[11px] font-semibold ${remaining === 1 ? 'text-warn' : 'text-muted'}`}>
-          {remaining} free message{remaining !== 1 ? 's' : ''} left this month
+          {remaining} message{remaining !== 1 ? 's' : ''} left this month
         </p>
       </div>
     </>

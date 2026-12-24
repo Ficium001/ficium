@@ -3,11 +3,13 @@ import { ShieldAlert, BookOpen } from "lucide-react";
 
 interface OnboardingBannersProps {
   kycVerified: boolean;
+  /** The ID was sent and we are checking it: nothing for the client to do. */
+  kycInReview?: boolean;
   hasDossier:  boolean;
 }
 
 // Solid-color banners — fully readable on both dark and light backgrounds.
-export function OnboardingBanners({ kycVerified, hasDossier }: OnboardingBannersProps) {
+export function OnboardingBanners({ kycVerified, kycInReview = false, hasDossier }: OnboardingBannersProps) {
   return (
     <>
       {!kycVerified && (
@@ -18,15 +20,15 @@ export function OnboardingBanners({ kycVerified, hasDossier }: OnboardingBanners
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-[14px] sm:text-[15px] font-bold text-white leading-tight">
-              Finish verifying your identity
+              {kycInReview ? "We're checking your ID" : "Finish verifying your identity"}
             </div>
             <div className="text-[12px] text-white/80 mt-0.5">
-              Banks can't bid until KYC is complete.
+              You can post a request once you're verified.
             </div>
           </div>
-          <Link to="/onboarding/kyc"
+          <Link to={kycInReview ? "/onboarding/kyc-pending" : "/onboarding/kyc"}
                 className="text-[13px] font-bold text-white no-underline shrink-0 bg-white/20 px-3 py-1.5 rounded-pill hover:bg-white/30 transition-colors">
-            Resume →
+            {kycInReview ? "Status →" : "Resume →"}
           </Link>
         </div>
       )}

@@ -2,6 +2,7 @@ import { supabase , getCachedUser } from "@/shared/lib/supabase";
 import { audit } from "@/shared/lib/audit";
 import { formatProductType } from "@/shared/lib/format";
 import { apiUrl, confirmSensitiveAction } from "@/shared/platform";
+import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
 export { formatProductType } from "@/shared/lib/format";
 
 /* ---------- Types ---------- */
@@ -51,6 +52,10 @@ export type CreateRequestInput = {
   productAnswers?: Record<string, string>;
   /** Contract 1.11.0: share my identity with banks that bid with their name. Default no. */
   namedBidderConsent?: boolean;
+  /** Items named by the choice above. */
+  namedBidderFields?: string[];
+  /** Items I agreed every provider sees from posting. */
+  shareOnPosting?: string[];
 };
 
 export type CreateRequestResult =
@@ -70,6 +75,8 @@ export type RequestDetail = {
   createdAt: string;
   allocations: AllocationLine[] | null; // present only for mixed_portfolio requests
   namedBidderConsent: boolean;
+  /** Identifying items every provider sees on this request. */
+  sharedOnPosting: string[];
 };
 
 export type BidBenefit = {
@@ -100,7 +107,6 @@ export type Bid = {
   rateType: "fixed" | "variable";
   amountOffered: number;
   termMonths: number;
-  terms: string | null;
   conditions: Record<string, unknown> | null;
   status: "submitted" | "accepted" | "rejected" | "expired" | "withdrawn";
   submittedAt: string;
@@ -114,6 +120,29 @@ export type Bid = {
   institutionDisclosure: "named" | "anonymous";
   /** Your details were sent to this bank because it bid with its name and you agreed. */
   identityShared: boolean;
+  /** Last moment you can accept (worked out by the bank side). null on old bids. */
+  acceptBy: string | null;
+  /** Fees, reference rate and the figures worked out from them. Empty on old bids. */
+  terms: BidTerms;
+  /** The bank's conditions in words. */
+  conditionsText: string | null;
+};
+
+type BidTerms = {
+  reference?: { label: string; margin_pct: number };
+  late_charges?: string;
+  quote?: {
+    pricing: "instalment_loan" | "revolving" | "pays_customer";
+    fees: { label: string; when: "upfront" | "monthly"; amount: number }[];
+    upfront_fees: number;
+    monthly_fees: number;
+    /** Yearly cost with every fee counted, decimal fraction. Loans only. */
+    apr?: number;
+    apr_method?: "nominal" | "effective";
+    /** What this country calls that figure, and how it explains it. Set by Ficium staff. */
+    apr_label?: string;
+    apr_note?: string;
+  };
 };
 
 export type Phase2Reveal = {
@@ -124,10 +153,12 @@ export type Phase2Reveal = {
   contact_email:    string | null;
   contact_phone:    string | null;
   logo_url:         string | null;
+  /** Business days this bank promised to be in touch within; null: it promised no time. */
+  contact_within_business_days?: number | null;
 };
 
 export type AcceptBidResult =
-  | { ok: true;  reveal: Phase2Reveal }
+  | { ok: true;  /** null: accepted, but the bank's details couldn't be read. */ reveal: Phase2Reveal | null }
   | { ok: false; error: string; notConfirmed?: true };
 
 
@@ -140,7 +171,8 @@ export type RequestSummary = {
   status:      RequestStatus;
   createdAt:   string;
   bidCount:    number;
-  bestRate:    number | null;
+  /** Rates offered so far, e.g. "6.50% – 7.00%". */
+  rateRange:   string | null;
 };
 
 /* ---------- Get my requests (list) ---------- */
@@ -162,8 +194,7 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token ?? "";
 
-  const bidMap = new Map<string, { count: number; bestRate: number | null }>();
-  for (const id of ids) bidMap.set(id, { count: 0, bestRate: null });
+  const bidMap = new Map<string, Bid[]>();
 
   try {
     const r = await fetch(apiUrl("/api/request-bids-bulk"), {
@@ -172,19 +203,9 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
       body: JSON.stringify({ requestIds: ids }),
     });
     if (r.ok) {
-      const json = await r.json() as { ok: boolean; data?: Record<string, Array<{ rate: number }>> };
+      const json = await r.json() as { ok: boolean; data?: Record<string, Array<Record<string, unknown>>> };
       const bulkData = json?.ok ? json.data : null;
-      if (bulkData) {
-        for (const [rid, bids] of Object.entries(bulkData)) {
-          const entry = bidMap.get(rid);
-          if (!entry) continue;
-          entry.count = bids.length;
-          for (const bid of bids) {
-            const rate = Number(bid.rate);
-            if (entry.bestRate === null || rate < entry.bestRate) entry.bestRate = rate;
-          }
-        }
-      }
+      for (const [rid, bids] of Object.entries(bulkData ?? {})) bidMap.set(rid, bids.map(mapApiBid));
     }
   } catch { /* bids unavailable — requests still render */ }
 
@@ -194,8 +215,8 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
     amount:      r.amount,
     status:      r.status,
     createdAt:   r.created_at,
-    bidCount:    bidMap.get(r.id)?.count    ?? 0,
-    bestRate:    bidMap.get(r.id)?.bestRate ?? null,
+    bidCount:    bidMap.get(r.id)?.length ?? 0,
+    rateRange:   rateRange(bidMap.get(r.id) ?? [], bidKind(r.product_type)),
   }));
 }
 
@@ -210,7 +231,7 @@ function generateAnonymizedBrief(input: CreateRequestInput): string {
     `Mauritius client seeking ${product} of ${amount}.`,
     `Preferred term: ${input.preferredTermMonths} months.`,
   ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% APR.`);
+  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
   if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
   if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
   return parts.join(" ");
@@ -235,6 +256,9 @@ export async function createRequest(input: CreateRequestInput): Promise<CreateRe
       anonymized_brief:      anonymizedBrief,
       product_answers:       input.productAnswers ?? {},
       named_bidder_consent:  input.namedBidderConsent === true,
+      // The database keeps only the items Ficium allows, and notes the time.
+      ...(input.namedBidderConsent && { named_bidder_fields: input.namedBidderFields }),
+      ...(input.shareOnPosting?.length && { shared_on_posting: input.shareOnPosting }),
       status:                "open",
     })
     .select("id")
@@ -263,6 +287,10 @@ export type CreateMultiProductRequestInput = {
   allocationMode: AllocationMode;
   allocations: AllocationLine[]; // must have >= 2 lines
   namedBidderConsent?: boolean;
+  /** Items named by the choice above. */
+  namedBidderFields?: string[];
+  /** Items I agreed every provider sees from posting. */
+  shareOnPosting?: string[];
 };
 
 function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInput): string {
@@ -284,7 +312,7 @@ function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInp
       : "Client has specified the exact split above.",
     `Preferred term: ${input.preferredTermMonths} months.`,
   ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% APR.`);
+  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
   if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
   if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
   return parts.join(" ");
@@ -316,7 +344,11 @@ export async function createMultiProductRequest(
   });
 
   if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
-  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true);
+  // If this fails the request stays anonymous.
+  if (input.shareOnPosting?.length) {
+    await supabase.rpc("share_details_on_request", { p_request_id: data as string, p_fields: input.shareOnPosting });
+  }
+  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true, input.namedBidderFields);
   await audit.requestCreated(data as string, input.totalAmount, "mixed_portfolio");
   return { ok: true, requestId: data as string };
 }
@@ -329,9 +361,11 @@ export async function createMultiProductRequest(
  * Open requests only. Stopping does not recall details already sent to a bank.
  */
 export async function setNamedBidderConsent(
-  requestId: string, consent: boolean,
+  requestId: string, consent: boolean, fields?: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc("set_named_bidder_consent", { p_request_id: requestId, p_consent: consent });
+  const { data, error } = await supabase.rpc("set_named_bidder_consent", {
+    p_request_id: requestId, p_consent: consent, ...(consent && fields && { p_fields: fields }),
+  });
   const res = data as { ok: boolean; error?: string } | null;
   if (error || !res?.ok) {
     return { ok: false, error: res?.error === "request_not_open"
@@ -359,6 +393,28 @@ export async function cancelRequest(requestId: string): Promise<{ ok: true } | {
   const res = data as { ok: boolean; error?: string } | null;
   if (res?.ok) return { ok: true };
   return { ok: false, error: CANCEL_ERRORS[res?.error ?? ""] ?? "Couldn't cancel this request. Try again shortly." };
+}
+
+/* ---------- Relist ---------- */
+
+/**
+ * Ask the banks again. An expired or declined request reopens for 14 days; a declined deal becomes a
+ * new request. Returns the request that is now open.
+ */
+export async function relistRequest(
+  requestId: string,
+): Promise<{ ok: true; requestId: string } | { ok: false; error: string }> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const res = await fetch(apiUrl("/api/request-actions"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` },
+    // The endpoint reads a POST's action from the body, not from the URL.
+    body: JSON.stringify({ action: "relist", requestId }),
+  });
+  const body = await res.json().catch(() => null) as { error?: unknown; data?: { request_id?: unknown } } | null;
+  const openId = body?.data?.request_id;
+  if (res.ok && typeof openId === "string") return { ok: true, requestId: openId };
+  return { ok: false, error: typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again." };
 }
 
 
@@ -391,12 +447,13 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     createdAt:           data.created_at,
     allocations,
     namedBidderConsent:  data.named_bidder_consent === true,
+    sharedOnPosting:     data.shared_on_posting ?? [],
   };
 }
 
 const UNIT_MAX = { rate_pa: 0.1, fee_fraction: 1, amount: Infinity } as const;
 
-/** Benefits now set the ranking, so trust only well-formed numbers (contract 1.3.0
+/** Benefits change the figures shown, so trust only well-formed numbers (contract 1.3.0
  *  limits). Anything else falls back to wording only. */
 export function normalizeBenefit(raw: Record<string, unknown>): BidBenefit {
   const unit = raw.value_unit as string | null | undefined;
@@ -413,7 +470,19 @@ export function normalizeBenefit(raw: Record<string, unknown>): BidBenefit {
   };
 }
 
-function mapApiBid(b: Record<string, unknown>): Bid {
+/** {"notes"} from the portal, {"text"} from Autobid and the API, a plain string from old API bids. */
+export function conditionsText(v: unknown): string | null {
+  const t = typeof v === "string" ? v : (v as { notes?: unknown; text?: unknown } | null)?.notes ?? (v as { text?: unknown } | null)?.text;
+  return typeof t === "string" && t.trim() ? t.trim() : null;
+}
+
+/** Why a bank offers less than was asked, in its own words. */
+export function counterReason(v: Bid["conditions"]): string | null {
+  const t = v?.counter_reason;
+  return typeof t === "string" && t.trim() ? t.trim() : null;
+}
+
+export function mapApiBid(b: Record<string, unknown>): Bid {
   return {
     id:              b.id as string,
     requestId:       b.request_id as string,
@@ -426,7 +495,9 @@ function mapApiBid(b: Record<string, unknown>): Bid {
     amountOffered:   b.amount_offered as number,
     termMonths:      b.term_months as number,
     conditions:      b.conditions as Record<string, unknown> | null,
-    terms:           null,
+    acceptBy:        (b.expires_at as string | null) ?? null,
+    terms:           (b.fee_structure as BidTerms | null) ?? {},
+    conditionsText:  conditionsText(b.conditions),
     status:          "submitted" as const,
     submittedAt:     b.submitted_at as string,
     createdAt:       b.submitted_at as string,
@@ -528,9 +599,10 @@ export async function acceptBid(
       return { ok: false, error: body.error ?? `HTTP ${res.status}` };
     }
 
-    const reveal = await res.json() as Phase2Reveal;
+    // From here the bank has the acceptance: an unreadable answer must never be shown as a failure.
+    const body = await res.json().catch(() => null) as { data?: Phase2Reveal } | null;
     await audit.bidAccepted(bidId, requestId);
-    return { ok: true, reveal };
+    return { ok: true, reveal: body?.data?.institution_name ? body.data : null };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

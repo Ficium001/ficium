@@ -6,35 +6,12 @@
 
 import type { ElementType } from 'react'
 
-/** Accent tones map to the design-token palette in MoveCard / AskRail. */
+/** Accent tones map to the design-token palette in AskRail. */
 export type Tone = 'blue' | 'violet' | 'warn' | 'good'
 
 type MessageRole = 'ai' | 'user'
 
-/**
- * A proactive "move" Fia surfaces in the briefing — a recommendation
- * spanning any financial domain (borrowing, savings, FX, wealth, cover…).
- */
-export interface Move {
-  id:        string
-  /** Domain label, e.g. "Home finance", "FX & transfers". */
-  domain:    string
-  title:     string
-  /** Headline figure, e.g. "5.4%", "−1.1pts". */
-  stat:      string
-  /** Optional small unit rendered after the stat, e.g. "pts". */
-  statUnit?: string
-  /** One-line reason this is worth doing now. */
-  rationale: string
-  /** CTA label, e.g. "See offers". */
-  cta:       string
-  /** Route the CTA links to. */
-  to:        string
-  tone:      Tone
-  icon:      ElementType
-}
-
-/** An entry in Fia's "remit" outline shown in the rail. */
+/** An entry in Fixie's "remit" outline shown in the rail. */
 export interface RemitItem {
   label: string
   icon:  ElementType
@@ -51,8 +28,5 @@ export interface ChatMessage {
   id:       string
   role:     MessageRole
   text?:    string
-  /** When true, this AI message renders the briefing moves + chips. */
-  briefing?: boolean
-  moves?:   Move[]
   chips?:   string[]
 }

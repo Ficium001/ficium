@@ -30,8 +30,8 @@ const FINANCING = [
 
 /* ── Save & Earn / Invest card definitions ─────────────────── */
 const SAVE_AND_EARN = [
-  { id: "deposit", Icon: IconBank,     label: "Fixed Deposit",   desc: "Earn guaranteed returns up to",         rate: "6.25%", rateSub: "p.a.", route: "/requests/new?type=deposit", bg: "var(--color-success-tint)", iconBg: "var(--color-success-line)", color: "var(--color-success-strong)" },
-  { id: "savings", Icon: IconSeedling, label: "Savings Account", desc: "High interest savings account up to",   rate: "4.00%", rateSub: "p.a.", route: "/requests/new?type=savings", bg: "var(--color-success-tint)", iconBg: "var(--color-success-line)", color: "var(--color-success-strong)" },
+  { id: "deposit", Icon: IconBank,     label: "Fixed Deposit",   desc: "Earn guaranteed returns",      route: "/requests/new?type=deposit", bg: "var(--color-success-tint)", iconBg: "var(--color-success-line)", color: "var(--color-success-strong)" },
+  { id: "savings", Icon: IconSeedling, label: "Savings Account", desc: "High interest savings account", route: "/requests/new?type=savings", bg: "var(--color-success-tint)", iconBg: "var(--color-success-line)", color: "var(--color-success-strong)" },
 ] as const;
 
 const INVEST = [
@@ -79,15 +79,13 @@ function FinancingTile({
   );
 }
 
-/* ── Colored product card: icon + title + desc + rate + Explore → ── */
+/* ── Colored product card: icon + title + desc + Explore →. No rates: only a bank's offer has one. ── */
 function ProductCard({
-  Icon, label, desc, rate, rateSub, route, bg, iconBg, color, onClick,
+  Icon, label, desc, route, bg, iconBg, color, onClick,
 }: {
   Icon: React.ComponentType<IC>;
   label: string;
   desc: string;
-  rate?: string;
-  rateSub?: string;
   route: string;
   bg: string;
   iconBg?: string;
@@ -113,13 +111,6 @@ function ProductCard({
       </div>
       <div className="text-[11px] leading-snug mb-2 flex-1" style={{ color, opacity: 0.75 }}>
         {desc}
-        {rate && (
-          <>
-            {" "}
-            <span className="text-[15px] font-extrabold font-display">{rate}</span>{" "}
-            {rateSub && <span className="text-[10px] font-semibold">{rateSub}</span>}
-          </>
-        )}
       </div>
       <span className="text-[11px] font-bold" style={{ color }}>
         Explore →
@@ -171,8 +162,8 @@ export function WhatAreYouPlanningSection() {
               Save &amp; Earn
             </p>
             <div className="grid grid-cols-2 gap-3">
-              {SAVE_AND_EARN.map(({ id, Icon, label, desc, rate, rateSub, route, bg, iconBg, color }) => (
-                <ProductCard key={id} Icon={Icon} label={label} desc={desc} rate={rate} rateSub={rateSub} route={route} bg={bg} iconBg={iconBg} color={color} onClick={navigate} />
+              {SAVE_AND_EARN.map(({ id, Icon, label, desc, route, bg, iconBg, color }) => (
+                <ProductCard key={id} Icon={Icon} label={label} desc={desc} route={route} bg={bg} iconBg={iconBg} color={color} onClick={navigate} />
               ))}
             </div>
           </div>

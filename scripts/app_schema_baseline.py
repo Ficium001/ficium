@@ -43,6 +43,7 @@ import psycopg2
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_DIR = ROOT / "supabase" / "baseline"
 MIGRATIONS_DIR = ROOT / "supabase" / "migrations"
+REFERENCE = ROOT / "supabase" / "reference" / "reference.sql"
 LEDGER_START = "20261116120000"  # keep in step with scripts/check-migrations.mjs
 
 # Ficium-owned schemas on the App DB. Supabase-managed schemas are left to Supabase; what we put
@@ -87,6 +88,7 @@ select concat_ws(E'\n\n',
 from e, r
 """
 
+# Buckets and cron jobs through admin.check_*: the CI login sees no rows in the tables themselves.
 POST_SQL = r"""
 with
 b as (
@@ -94,7 +96,7 @@ b as (
     'INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES (%%L, %%L, %%L, %%s, %%s) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;',
     id, name, public, coalesce(file_size_limit::text, 'NULL'),
     coalesce(quote_literal(allowed_mime_types::text) || '::text[]', 'NULL')), E'\n' order by id) s
-  from storage.buckets),
+  from admin.check_bucket),
 p as (
   select string_agg(format('CREATE POLICY %%I ON %%I.%%I AS %%s FOR %%s TO %%s%%s%%s;',
     policyname, schemaname, tablename, permissive, cmd,
@@ -115,7 +117,7 @@ t as (
 j as (
   select string_agg(format('SELECT cron.schedule(%%L, %%L, %%L);', jobname, schedule, command),
                     E'\n' order by jobname) s
-  from cron.job),
+  from admin.check_cron_job),
 pub as (
   select string_agg(format('ALTER PUBLICATION supabase_realtime ADD TABLE %%I.%%I;', schemaname, tablename),
                     E'\n' order by schemaname, tablename) s
@@ -476,16 +478,26 @@ def build(dsn: str, upto: str, project_ref: str) -> None:
         if through < v <= upto:
             run_script(dsn, (MIGRATIONS_DIR / f"{v}.sql").read_text())
             print(f"applied {v}")
+    if upto == versions[-1]:
+        load_reference(dsn)
+
+
+def load_reference(dsn: str) -> None:
+    """The rows a new database needs. Only once every migration is in: the file fits the latest tables."""
+    run_script(dsn, REFERENCE.read_text())
+    print("standard lists loaded")
 
 
 def apply_after(dsn: str, after: str) -> None:
-    """Apply, in order, every ledger migration newer than `after` (merged, not yet on live)."""
+    """Apply, in order, every ledger migration newer than `after` (merged, not yet on live).
+    For a database that `build` started, never live."""
     pending = [v for v in ledger_files() if v > after]
     for v in pending:
         run_script(dsn, (MIGRATIONS_DIR / f"{v}.sql").read_text())
         print(f"applied {v}")
     if not pending:
         print("nothing merged that live has not run")
+    load_reference(dsn)
 
 
 def covers(live: Path, built: Path) -> int:

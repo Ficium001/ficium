@@ -15,6 +15,8 @@ interface AcceptedPayload {
   rate_type:        string;
   amount_offered:   number;
   term_months:      number | null;
+  /** Business days the bank promised, or null: no time is promised. */
+  contact_days:     number | null;
 }
 
 function fmtMUR(n: number): string {
@@ -26,6 +28,7 @@ function fmtMUR(n: number): string {
 export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<void> {
   const db      = getServiceDb();
   const termStr = p.term_months ? ` over ${p.term_months} months` : "";
+  const contact = p.contact_days ? ` Expect contact within ${p.contact_days} business day${p.contact_days === 1 ? "" : "s"}.` : "";
   // rate comes as decimal (0.02) from portal-api — convert to percentage for display
   const rateDisplay = (p.rate * 100).toFixed(2);
 
@@ -44,7 +47,7 @@ export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<
       user_id:  p.client_id,
       kind:     "bid_accepted",
       title:    `Offer accepted — ${p.institution_name} will be in touch`,
-      body:     `You accepted ${fmtMUR(p.amount_offered)} at ${rateDisplay}% p.a.${termStr}. Expect contact within 2 business days.`,
+      body:     `You accepted ${fmtMUR(p.amount_offered)} at ${rateDisplay}% p.a.${termStr}.${contact}`,
       link:     `/requests/${p.request_id}`,
       metadata: { bid_id: p.bid_id, request_id: p.request_id },
     });

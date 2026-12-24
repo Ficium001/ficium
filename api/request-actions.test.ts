@@ -54,6 +54,14 @@ describe("relist", () => {
     await handler({ method: "POST", query: {}, body: { action: "relist", requestId: "req-1" }, headers: {} }, r);
     expect(r.statusCode).toBe(status);
   });
+
+  it("tells a client who is no longer verified what to do", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "Verify your identity before you post a request.", hint: "kyc_required" } });
+    const r = res();
+    await handler({ method: "POST", query: {}, body: { action: "relist", requestId: "req-1" }, headers: {} }, r);
+    expect(r.statusCode).toBe(403);
+    expect(JSON.stringify(r.body)).toContain("Verify your identity");
+  });
 });
 
 describe("chat-send", () => {
@@ -79,9 +87,40 @@ describe("chat-send", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("says when the bank can no longer answer", async () => {
+    const r = await post({ ...ids, templateCode: "q.insurance" }, { data: null, error: { message: "CHAT_NO_OFFER" } });
+    expect(r.statusCode).toBe(409);
+    expect(JSON.stringify(r.body)).toContain("offer has ended");
+  });
+
   it("maps the database rules (closed thread, free text too early) to 409", async () => {
     const r = await post({ ...ids, body: "hello" }, { data: null, error: { message: "This conversation is closed" } });
     expect(r.statusCode).toBe(409);
+  });
+});
+
+describe("chat-threads", () => {
+  const get = async (data: unknown, query: Record<string, string> = { requestId: "req-1" }) => {
+    rpc.mockResolvedValue({ data, error: null });
+    const r = res();
+    await handler({ method: "GET", query: { action: "chat-threads", ...query }, headers: {} }, r);
+    return r;
+  };
+
+  it("returns the caller's conversations and only the questions that fit the product", async () => {
+    const threads = [{ institution_id: "i1", name: "Harbour Bank", state: "open" }];
+    const r = await get({ product_type: "savings_plan", identity_shared: false, threads });
+    expect(rpc).toHaveBeenCalledWith("integration_chat_threads_for", { p_client_id: "client-1", p_request_id: "req-1" });
+    expect(r.body.data.threads).toEqual(threads);
+    const codes = r.body.data.questions.map((q: { code: string }) => q.code);
+    expect(codes).toContain("q.docs_required");
+    expect(codes).not.toContain("q.insurance");
+    expect((await get({ product_type: "mortgage", threads })).body.data.questions).toHaveLength(8);
+  });
+
+  it("is 404 for someone else's request, 400 without one", async () => {
+    expect((await get(null)).statusCode).toBe(404);
+    expect((await get(null, {})).statusCode).toBe(400);
   });
 });
 
