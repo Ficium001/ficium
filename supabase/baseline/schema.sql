@@ -1,5 +1,5 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261202190000_internal_actions_url. Regenerate with the schema-baseline workflow on a
+-- Through 20261223210000_verified_to_post. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 --
@@ -41,6 +41,12 @@ CREATE SCHEMA finance;
 --
 
 CREATE SCHEMA integration;
+
+--
+-- Name: private; Type: SCHEMA; Schema: -; Owner: -
+--
+
+CREATE SCHEMA private;
 
 --
 -- Name: public; Type: SCHEMA; Schema: -; Owner: -
@@ -455,7 +461,9 @@ CREATE TYPE public.vault_doc_type AS ENUM (
     'audited_accounts',
     'insurance_policy',
     'other',
-    'marriage_certificate'
+    'marriage_certificate',
+    'proof_of_address',
+    'residence_permit'
 );
 
 --
@@ -481,6 +489,23 @@ CREATE TYPE public.webhook_event_status_type AS ENUM (
     'failed',
     'retrying'
 );
+
+--
+-- Name: _catalog_limits_rebuild(); Type: FUNCTION; Schema: admin; Owner: -
+--
+
+CREATE FUNCTION admin._catalog_limits_rebuild() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  DELETE FROM admin.product_limits;
+  INSERT INTO admin.product_limits (code, product_type, active, min_amount, max_amount, min_term, max_term)
+  SELECT p->>'code', (p->>'productType')::public.product_type, (p->>'active')::boolean,
+         (p->>'minAmount')::numeric, (p->>'maxAmount')::numeric, (p->>'minTerm')::integer, (p->>'maxTerm')::integer
+    FROM admin.product_catalog c, jsonb_array_elements(c.doc->'products') p
+   WHERE c.id = 'global';
+END $$;
 
 --
 -- Name: _offer_actor(text); Type: FUNCTION; Schema: admin; Owner: -
@@ -560,6 +585,25 @@ BEGIN
 END $_$;
 
 --
+-- Name: _sync_catalog(jsonb); Type: FUNCTION; Schema: admin; Owner: -
+--
+
+CREATE FUNCTION admin._sync_catalog(p jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE d jsonb := p->'doc';
+BEGIN
+  IF d IS NULL OR jsonb_typeof(d) <> 'object' OR (d->>'version') IS DISTINCT FROM '1'
+     OR jsonb_typeof(d->'products') <> 'array' OR jsonb_typeof(d->'quiz') <> 'object'
+     OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d->'products') x WHERE (x->>'active')::boolean) THEN
+    RAISE EXCEPTION 'invalid product catalogue' USING ERRCODE = '22023';
+  END IF;
+  UPDATE admin.product_catalog SET doc = d, version = (p->>'version')::bigint, updated_at = now() WHERE id = 'global';
+  PERFORM admin._catalog_limits_rebuild();   -- a bad type or limit fails here and rolls back
+END $$;
+
+--
 -- Name: _sync_client_access(jsonb); Type: FUNCTION; Schema: admin; Owner: -
 --
 
@@ -612,9 +656,38 @@ CREATE FUNCTION admin._sync_config(p jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+DECLARE s admin.platform_config; v jsonb := p->'value'; n numeric;
 BEGIN
-  UPDATE admin.platform_config SET value = p->'value', updated_at = now() WHERE key = p->>'key';
+  SELECT * INTO s FROM admin.platform_config WHERE key = p->>'key' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'unknown platform setting %', p->>'key' USING ERRCODE = '22023'; END IF;
+  CASE s.value_type
+    WHEN 'boolean' THEN
+      IF jsonb_typeof(v) <> 'boolean' THEN RAISE EXCEPTION 'setting % must be true or false', s.key USING ERRCODE = '22023'; END IF;
+    WHEN 'integer' THEN
+      IF jsonb_typeof(v) <> 'number' THEN RAISE EXCEPTION 'setting % must be a number', s.key USING ERRCODE = '22023'; END IF;
+      n := v::text::numeric;
+      IF n % 1 <> 0 OR (s.min_value IS NOT NULL AND n < s.min_value) OR (s.max_value IS NOT NULL AND n > s.max_value) THEN
+        RAISE EXCEPTION 'setting % out of range', s.key USING ERRCODE = '22023';
+      END IF;
+    WHEN 'string_list' THEN
+      IF jsonb_typeof(v) <> 'array' OR jsonb_array_length(v) = 0 OR jsonb_array_length(v) > 300
+         OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) e WHERE jsonb_typeof(e) <> 'string' OR length(e #>> '{}') NOT BETWEEN 1 AND 80) THEN
+        RAISE EXCEPTION 'setting % must be a list of 1-300 short names', s.key USING ERRCODE = '22023';
+      END IF;
+    ELSE
+      IF jsonb_typeof(v) <> 'string' OR length(v #>> '{}') > 500 THEN RAISE EXCEPTION 'setting % must be text', s.key USING ERRCODE = '22023'; END IF;
+  END CASE;
+  IF s.choices IS NOT NULL AND NOT (s.choices @> jsonb_build_array(v)) THEN
+    RAISE EXCEPTION 'setting % must be one of its allowed values', s.key USING ERRCODE = '22023';
+  END IF;
+  UPDATE admin.platform_config SET value = v, updated_at = now() WHERE key = s.key;
+
+  -- Upload limits are the storage buckets' own limits.
+  IF s.key = 'kyc.upload_max_mb' THEN
+    UPDATE storage.buckets SET file_size_limit = (v::text::bigint) * 1024 * 1024 WHERE id = 'kyc-documents';
+  ELSIF s.key = 'app.vault_upload_max_mb' THEN
+    UPDATE storage.buckets SET file_size_limit = (v::text::bigint) * 1024 * 1024 WHERE id = 'documents';
+  END IF;
 END $$;
 
 --
@@ -627,7 +700,8 @@ CREATE FUNCTION admin._sync_kyc(p_event_id uuid, p jsonb) RETURNS void
     AS $$
 DECLARE k text; v jsonb; sets text[] := '{}';
   allowed constant text[] := ARRAY['ai_analysis','face_match','duplicate_face','ocr_name_match','proof_of_address',
-                                   'velocity_check','document_reuse','liveness_check','mrz_validation','permit_check'];
+                                   'velocity_check','document_reuse','liveness_check','mrz_validation','permit_check',
+                                   'req_proof_of_address','req_address_line1','req_city','req_postal_code','req_permit'];
 BEGIN
   IF jsonb_typeof(p->'checks') <> 'object' THEN RAISE EXCEPTION 'kyc payload has no checks' USING ERRCODE = '22023'; END IF;
   FOR k, v IN SELECT * FROM jsonb_each(p->'checks') LOOP
@@ -715,6 +789,33 @@ CREATE FUNCTION admin._sync_offer_upsert(p jsonb) RETURNS void
 $$;
 
 --
+-- Name: check_request_catalog(); Type: FUNCTION; Schema: admin; Owner: -
+--
+
+CREATE FUNCTION admin.check_request_catalog() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE lo numeric; hi numeric; tlo integer; thi integer; n integer;
+BEGIN
+  SELECT count(*) INTO n FROM admin.product_limits WHERE product_type = NEW.product_type;
+  IF n = 0 THEN RETURN NEW; END IF;   -- not a catalogue product (e.g. a basket)
+  SELECT min(min_amount), max(max_amount), min(min_term), max(max_term) INTO lo, hi, tlo, thi
+    FROM admin.product_limits WHERE product_type = NEW.product_type AND active;
+  IF lo IS NULL THEN
+    RAISE EXCEPTION 'This product is not offered right now.' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.amount IS NULL OR NEW.amount < lo OR NEW.amount > hi THEN
+    RAISE EXCEPTION 'The amount must be between MUR % and MUR %.',
+      to_char(lo, 'FM999,999,999,990'), to_char(hi, 'FM999,999,999,990') USING ERRCODE = '22023';
+  END IF;
+  IF NEW.preferred_term_months IS NOT NULL AND (NEW.preferred_term_months < tlo OR NEW.preferred_term_months > thi) THEN
+    RAISE EXCEPTION 'The term must be between % and % months.', tlo, thi USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END $$;
+
+--
 -- Name: guard_kyc_settings(); Type: FUNCTION; Schema: admin; Owner: -
 --
 
@@ -776,7 +877,9 @@ BEGIN
     OR (p_topic = 'app.release_policy_changed' AND p_aggregate_type = 'app_release'
           AND p_aggregate_id = p_payload->>'platform' AND (p_payload->>'version')::bigint = p_version)
     OR (p_topic = 'api.channel_policy_changed' AND p_aggregate_type = 'api_channel'
-          AND p_aggregate_id = p_payload->>'channel' AND (p_payload->>'version')::bigint = p_version)) THEN
+          AND p_aggregate_id = p_payload->>'channel' AND (p_payload->>'version')::bigint = p_version)
+    OR (p_topic = 'catalog.published' AND p_aggregate_type = 'catalog' AND p_aggregate_id = 'global'
+          AND (p_payload->>'version')::bigint = p_version)) THEN
     RAISE EXCEPTION 'unknown topic or inconsistent event %', p_topic USING ERRCODE = '22023';
   END IF;
 
@@ -799,6 +902,7 @@ BEGIN
       WHEN 'client.access_changed'  THEN PERFORM admin._sync_client_access(p_payload);
       WHEN 'app.release_policy_changed' THEN PERFORM admin._sync_app_release(p_payload);
       WHEN 'api.channel_policy_changed' THEN PERFORM admin._sync_api_channel(p_payload);
+      WHEN 'catalog.published'      THEN PERFORM admin._sync_catalog(p_payload);
     END CASE;
     UPDATE admin.sync_state SET applied_version = p_version, last_event_id = p_event_id, applied_at = now()
      WHERE aggregate_type = p_aggregate_type AND aggregate_id = p_aggregate_id;
@@ -862,49 +966,6 @@ BEGIN
   ) RETURNING id INTO v_audit_id;
   RETURN v_audit_id;
 END; $$;
-
---
--- Name: consume_message(uuid, integer); Type: FUNCTION; Schema: fico; Owner: -
---
-
-CREATE FUNCTION fico.consume_message(p_user_id uuid, p_free_quota integer DEFAULT 3) RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'fico', 'pg_temp'
-    AS $$
-declare
-  v_period date := date_trunc('month', now())::date;
-  v_used   integer;
-begin
-  insert into fico.message_meter (user_id, period, messages_used)
-  values (p_user_id, v_period, 1)
-  on conflict (user_id, period)
-  do update set messages_used = fico.message_meter.messages_used + 1
-    where fico.message_meter.messages_used < p_free_quota
-  returning messages_used into v_used;
-
-  if v_used is null then
-    return -1;
-  end if;
-
-  return p_free_quota - v_used;
-end;
-$$;
-
---
--- Name: messages_remaining(uuid, integer); Type: FUNCTION; Schema: fico; Owner: -
---
-
-CREATE FUNCTION fico.messages_remaining(p_user_id uuid, p_free_quota integer DEFAULT 3) RETURNS integer
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'fico', 'pg_temp'
-    AS $$
-  select p_free_quota - coalesce(
-    (select messages_used from fico.message_meter
-      where user_id = p_user_id
-        and period = date_trunc('month', now())::date),
-    0
-  );
-$$;
 
 --
 -- Name: convert_amount(numeric, text, text); Type: FUNCTION; Schema: finance; Owner: -
@@ -1186,6 +1247,7 @@ DECLARE
   t text := p_env ->> 'type';
   outcome text;
   prev_status text;
+  prev jsonb;
   v_client uuid;
   v_bank text;
 BEGIN
@@ -1197,7 +1259,7 @@ BEGIN
     RETURN outcome;
   END IF;
   IF t IN ('bid.placed','bid.updated') THEN
-    SELECT s.status INTO prev_status FROM integration.bid_shadow s WHERE s.bid_id = (d ->> 'bid_id')::uuid;
+    SELECT s.status, s.payload INTO prev_status, prev FROM integration.bid_shadow s WHERE s.bid_id = (d ->> 'bid_id')::uuid;
     INSERT INTO integration.bid_shadow AS s (bid_id, request_id, status, payload, last_event_id, last_sequence)
     VALUES ((d ->> 'bid_id')::uuid, (d ->> 'request_id')::uuid, d ->> 'status', d, p_env ->> 'id', (p_env ->> 'sequence')::bigint)
     ON CONFLICT (bid_id) DO UPDATE SET request_id = EXCLUDED.request_id, status = EXCLUDED.status, payload = EXCLUDED.payload,
@@ -1214,6 +1276,30 @@ BEGIN
                 '/requests/' || (d ->> 'request_id'),
                 jsonb_build_object('request_id', d ->> 'request_id', 'bid_id', d ->> 'bid_id'));
       END IF;
+    ELSIF t = 'bid.updated' AND prev_status IN ('submitted', 'under_review')
+          AND ((d ->> 'rate') IS DISTINCT FROM (prev ->> 'rate')
+            OR (d ->> 'amount_offered') IS DISTINCT FROM (prev ->> 'amount_offered')
+            OR (d -> 'fee_structure') IS DISTINCT FROM (prev -> 'fee_structure')) THEN
+      SELECT q.client_id INTO v_client FROM public.requests q WHERE q.id = (d ->> 'request_id')::uuid;
+      IF v_client IS NOT NULL THEN
+        v_bank := nullif(btrim(d ->> 'institution_name'), '');
+        INSERT INTO public.notifications (user_id, kind, title, body, link, metadata)
+        VALUES (v_client, 'bid_received',
+                coalesce(v_bank, 'A provider') || ' improved its offer',
+                'The new terms replace the old ones. Compare them with your other offers.',
+                '/requests/' || (d ->> 'request_id'),
+                jsonb_build_object('request_id', d ->> 'request_id', 'bid_id', d ->> 'bid_id'));
+      END IF;
+    END IF;
+
+    -- Contract 1.11.0: only an explicitly named, live bid; never blocks the bid itself.
+    IF d ->> 'institution_disclosure' = 'named' AND d ->> 'status' IN ('submitted', 'under_review') THEN
+      BEGIN
+        PERFORM integration.disclose_to_named_bidder((d ->> 'request_id')::uuid, (d ->> 'institution_id')::uuid, (d ->> 'bid_id')::uuid);
+      EXCEPTION WHEN OTHERS THEN
+        INSERT INTO integration.emit_error (request_id, stage, error)
+        VALUES ((d ->> 'request_id')::uuid, 'identity_disclosed', left(SQLERRM, 500));
+      END;
     END IF;
   ELSE
     UPDATE integration.bid_shadow SET status = d ->> 'reason', last_event_id = p_env ->> 'id',
@@ -1234,7 +1320,7 @@ CREATE FUNCTION integration.apply_chat_message_event(p_env jsonb, p_refuse text 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'integration', 'public'
     AS $$
-DECLARE d jsonb := p_env -> 'data'; outcome text; v_reason text := p_refuse;
+DECLARE d jsonb := p_env -> 'data'; outcome text; v_reason text := p_refuse; v_new uuid; v_bank text;
 BEGIN
   IF p_env ->> 'type' <> 'chat.message' OR p_env ->> 'source' <> 'institution'
      OR d ->> 'sender_side' <> 'institution' THEN
@@ -1254,7 +1340,8 @@ BEGIN
       VALUES ((d ->> 'message_id')::uuid, (d ->> 'request_id')::uuid, (d ->> 'institution_id')::uuid, 'institution',
               NULL, d ->> 'body', CASE WHEN d ->> 'template_code' IS NULL THEN 'free' ELSE 'structured' END,
               d ->> 'template_code', coalesce(d -> 'params', '{}'::jsonb), (d ->> 'sent_at')::timestamptz)
-      ON CONFLICT (id) DO NOTHING;
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id INTO v_new;
     EXCEPTION WHEN raise_exception OR check_violation THEN
       v_reason := left(SQLERRM, 300);
     END;
@@ -1264,6 +1351,25 @@ BEGIN
     VALUES (p_env ->> 'id', (d ->> 'message_id')::uuid, (d ->> 'request_id')::uuid, (d ->> 'institution_id')::uuid, v_reason)
     ON CONFLICT (event_id) DO NOTHING;
     RETURN 'refused';
+  END IF;
+
+  IF v_new IS NOT NULL THEN  -- a message delivered twice alerts once
+    SELECT nullif(btrim(s.payload ->> 'institution_name'), '') INTO v_bank
+      FROM integration.bid_shadow s
+     WHERE s.request_id = (d ->> 'request_id')::uuid AND s.payload ->> 'institution_id' = d ->> 'institution_id'
+     ORDER BY s.updated_at DESC LIMIT 1;
+    v_bank := coalesce(v_bank, 'a provider');
+    INSERT INTO public.notifications AS n (user_id, kind, title, body, link, metadata)
+    SELECT r.client_id, 'chat_message', 'New message from ' || v_bank,
+           'About your request for MUR ' || to_char(r.amount, 'FM999,999,999,999,990') || '.',
+           '/requests/' || r.id || '?tab=chat&bank=' || (d ->> 'institution_id'),
+           jsonb_build_object('request_id', r.id, 'institution_id', d ->> 'institution_id', 'count', 1)
+      FROM public.requests r WHERE r.id = (d ->> 'request_id')::uuid
+    ON CONFLICT (user_id, (metadata ->> 'request_id'), (metadata ->> 'institution_id'))
+      WHERE kind = 'chat_message' AND read_at IS NULL
+    DO UPDATE SET title      = ((n.metadata ->> 'count')::int + 1) || ' new messages from ' || v_bank,
+                  metadata   = n.metadata || jsonb_build_object('count', (n.metadata ->> 'count')::int + 1),
+                  created_at = now();
   END IF;
   RETURN outcome;
 END $$;
@@ -1452,6 +1558,30 @@ BEGIN
 END $$;
 
 --
+-- Name: borrower_identity(uuid); Type: FUNCTION; Schema: integration; Owner: -
+--
+
+CREATE FUNCTION integration.borrower_identity(p_client uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $_$
+DECLARE ident jsonb;
+BEGIN
+  SELECT jsonb_strip_nulls(jsonb_build_object(
+           'full_name', nullif(btrim(c.full_name), ''), 'email', nullif(btrim(c.email), ''), 'phone', nullif(btrim(c.phone), ''),
+           'address', nullif(concat_ws(', ', nullif(btrim(c.address_line_1), ''), nullif(btrim(c.city), ''), nullif(btrim(c.postal_code), '')), ''),
+           'date_of_birth', c.date_of_birth, 'document_number', k.document_number))
+    INTO ident
+    FROM public.clients c
+    LEFT JOIN LATERAL (SELECT ks.document_number FROM public.kyc_submissions ks
+                        WHERE ks.client_id = c.id AND ks.status = 'approved' ORDER BY ks.submitted_at DESC LIMIT 1) k ON true
+   WHERE c.id = p_client;
+  IF ident IS NULL OR NOT (ident ? 'full_name') THEN RETURN NULL; END IF;
+  IF ident ? 'email' AND NOT (ident ->> 'email' ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') THEN ident := ident - 'email'; END IF;
+  RETURN ident;
+END $_$;
+
+--
 -- Name: build_request_published(uuid); Type: FUNCTION; Schema: integration; Owner: -
 --
 
@@ -1469,7 +1599,12 @@ BEGIN
     'term_months', row_ -> 'preferred_term_months', 'max_rate', row_ -> 'max_rate',
     'decision_deadline', row_ -> 'decision_deadline', 'allocation_mode', row_ -> 'allocation_mode',
     'allocations', coalesce(row_ -> 'allocations', '[]'::jsonb),
-    'phase1', integration.phase1_from_row(row_), 'created_at', row_ -> 'created_at'));
+    'phase1', integration.phase1_from_row(row_),
+    'named_bidder_consent', (SELECT r.named_bidder_consent FROM public.requests r WHERE r.id = p_request_id),
+    'client_details', (SELECT (SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(integration.borrower_identity(r.client_id)) e
+                                   WHERE e.key = ANY (r.shared_on_posting))
+                          FROM public.requests r WHERE r.id = p_request_id AND r.shared_on_posting IS NOT NULL),
+    'created_at', row_ -> 'created_at'));
 END $$;
 
 --
@@ -1515,6 +1650,20 @@ BEGIN
 END $$;
 
 --
+-- Name: client_fields(text); Type: FUNCTION; Schema: integration; Owner: -
+--
+
+CREATE FUNCTION integration.client_fields(p_stage text) RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(array_agg(split_part(c.key, '.', 2) ORDER BY c.key), '{}')
+    FROM admin.platform_config c
+   WHERE c.key LIKE 'client\_info.%'
+     AND (c.value #>> '{}' = 'posted' OR (p_stage = 'bid' AND c.value #>> '{}' = 'bid'));
+$$;
+
+--
 -- Name: complete_acceptance(text, text, uuid); Type: FUNCTION; Schema: integration; Owner: -
 --
 
@@ -1545,6 +1694,41 @@ BEGIN
   INSERT INTO public.bid_acceptances (bid_id, request_id, client_id, institution_id, accepted_at)
   VALUES (r.bid_id, r.request_id, r.client_id, p_institution, now())
   ON CONFLICT (request_id) DO NOTHING;
+END $$;
+
+--
+-- Name: disclose_to_named_bidder(uuid, uuid, uuid); Type: FUNCTION; Schema: integration; Owner: -
+--
+
+CREATE FUNCTION integration.disclose_to_named_bidder(p_request uuid, p_institution uuid, p_bid uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'integration', 'public'
+    AS $$
+DECLARE v_client uuid; ident jsonb; ref text; fields text[]; env jsonb;
+BEGIN
+  SELECT r.client_id INTO v_client FROM public.requests r
+   WHERE r.id = p_request AND r.named_bidder_consent AND r.status::text = 'open';
+  IF v_client IS NULL THEN RETURN 'no_consent'; END IF;
+  IF EXISTS (SELECT 1 FROM integration.identity_disclosure x WHERE x.request_id = p_request AND x.institution_id = p_institution) THEN
+    RETURN 'already';
+  END IF;
+  ident := integration.borrower_identity(v_client);
+  IF ident IS NULL THEN RETURN 'no_identity'; END IF;
+  SELECT jsonb_object_agg(e.key, e.value) INTO ident FROM jsonb_each(ident) e, public.requests r
+   WHERE r.id = p_request AND e.key = ANY (integration.client_fields('bid'))
+     AND (r.named_bidder_fields IS NULL OR e.key = ANY (r.named_bidder_fields));
+  IF ident IS NULL THEN RETURN 'nothing_to_share'; END IF;
+  ref := 'disclose_' || replace(gen_random_uuid()::text, '-', '');
+  SELECT array_agg(k ORDER BY k) INTO fields FROM jsonb_object_keys(ident) k;
+  env := integration.enqueue('request.identity_disclosed', p_request::text, jsonb_build_object(
+           'request_id', p_request, 'anon_borrower_id', integration.anon_borrower_id(v_client),
+           'institution_id', p_institution, 'bid_id', p_bid, 'consent_ref', ref,
+           'disclosed_identity', ident,
+           'disclosed_at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')), 'borrower');
+  INSERT INTO integration.identity_disclosure
+    (request_id, institution_id, bid_id, client_id, consent_ref, fields_disclosed, disclosed_identity, event_id)
+  VALUES (p_request, p_institution, p_bid, v_client, ref, fields, ident, env ->> 'id');
+  RETURN 'disclosed';
 END $$;
 
 --
@@ -1927,9 +2111,11 @@ BEGIN
       IF NEW.status::text <> 'deal_declined' AND OLD.status::text <> 'deal_declined' THEN
         PERFORM integration.publish_status(NEW.id, NEW.status::text);
       END IF;
-    ELSIF (NEW.amount, NEW.preferred_term_months, NEW.purpose, NEW.product_answers, NEW.max_rate, NEW.decision_deadline, NEW.allocation_mode, NEW.product_type)
+    ELSIF (NEW.amount, NEW.preferred_term_months, NEW.purpose, NEW.product_answers, NEW.max_rate, NEW.decision_deadline,
+           NEW.allocation_mode, NEW.product_type, NEW.named_bidder_consent, NEW.shared_on_posting)
           IS DISTINCT FROM
-          (OLD.amount, OLD.preferred_term_months, OLD.purpose, OLD.product_answers, OLD.max_rate, OLD.decision_deadline, OLD.allocation_mode, OLD.product_type) THEN
+          (OLD.amount, OLD.preferred_term_months, OLD.purpose, OLD.product_answers, OLD.max_rate, OLD.decision_deadline,
+           OLD.allocation_mode, OLD.product_type, OLD.named_bidder_consent, OLD.shared_on_posting) THEN
       PERFORM integration.publish_request(NEW.id);
     END IF;
   EXCEPTION WHEN OTHERS THEN
@@ -1962,6 +2148,71 @@ BEGIN
     body    := '{}'::jsonb,
     timeout_milliseconds := 30000);
 END $$;
+
+--
+-- Name: current_client_email(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.current_client_email() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select email from public.clients where id = auth.uid();
+$$;
+
+--
+-- Name: is_couple_member(uuid, uuid); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.is_couple_member(p_couple_id uuid, p_client_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.couple_link
+    where id = p_couple_id and (client_a_id = p_client_id or client_b_id = p_client_id)
+  );
+$$;
+
+--
+-- Name: is_ficium_admin(); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.is_ficium_admin() RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce((auth.jwt()->'app_metadata'->>'role') = 'ficium_admin', false);
+$$;
+
+--
+-- Name: is_request_participant(uuid, uuid); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.is_request_participant(p_request_id uuid, p_client_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (select 1 from public.request_participant where request_id = p_request_id and client_id = p_client_id);
+$$;
+
+--
+-- Name: request_chat_is_open(uuid, uuid); Type: FUNCTION; Schema: private; Owner: -
+--
+
+CREATE FUNCTION private.request_chat_is_open(p_request_id uuid, p_institution_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM public.bid_acceptances ba WHERE ba.request_id = p_request_id)
+      OR public.request_chat_is_winner(p_request_id, p_institution_id);
+$$;
+
+--
+-- Name: FUNCTION request_chat_is_open(p_request_id uuid, p_institution_id uuid); Type: COMMENT; Schema: private; Owner: -
+--
+
+COMMENT ON FUNCTION private.request_chat_is_open(p_request_id uuid, p_institution_id uuid) IS 'Whether new messages may be written on this thread. Losing threads become read-only at acceptance rather than being deleted, so the record survives for dispute/audit.';
 
 --
 -- Name: _app_client_seen_forget(); Type: FUNCTION; Schema: public; Owner: -
@@ -2420,6 +2671,34 @@ BEGIN
 END $$;
 
 --
+-- Name: app_settings(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.app_settings() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(jsonb_object_agg(key, value), '{}')
+  FROM admin.platform_config
+  WHERE key LIKE 'client\_info.%' OR key IN ('app.fia_enabled', 'app.fia_free_messages', 'security.app_idle_lock_minutes',
+                'security.app_background_grace_seconds', 'security.password_min_length', 'kyc.countries',
+                'kyc.upload_max_mb', 'app.vault_upload_max_mb')
+$$;
+
+--
+-- Name: app_settings_server(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.app_settings_server() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(jsonb_object_agg(key, value), '{}')
+  FROM admin.platform_config
+  WHERE key LIKE 'app.%' OR key LIKE 'security.%' OR key LIKE 'kyc.%' OR key LIKE 'compliance.%'
+$$;
+
+--
 -- Name: audit_logs_append_only(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2531,6 +2810,7 @@ BEGIN
     RAISE EXCEPTION 'retention must be at least 7 years (FIAMLA)';
   END IF;
 
+  -- One closure per client; serialise concurrent calls for the same client.
   PERFORM pg_advisory_xact_lock(hashtextextended('close_account:' || p_client_id::text, 0));
 
   SELECT * INTO v_existing FROM public.account_closures WHERE client_id = p_client_id;
@@ -2538,19 +2818,19 @@ BEGIN
     RETURN jsonb_build_object('status', 'already_closed', 'retain_until', v_existing.retain_until);
   END IF;
 
+  -- An acceptance mid-flight must finish first; closing under it would leave the
+  -- bank with a half-made deal.
   IF EXISTS (SELECT 1 FROM public.requests
              WHERE client_id = p_client_id AND status::text = 'awaiting_consent') THEN
     RETURN jsonb_build_object('status', 'acceptance_in_progress');
   END IF;
 
+  -- Close requests still out for offers. The integration trigger tells the banks.
   UPDATE public.requests SET status = 'closed'
    WHERE client_id = p_client_id AND status::text IN ('open', 'PENDING');
   GET DIAGNOSTICS v_closed = ROW_COUNT;
 
-  DELETE FROM fico.message           WHERE user_id = p_client_id;
-  DELETE FROM fico.conversation      WHERE user_id = p_client_id;
-  DELETE FROM fico.message_meter     WHERE user_id = p_client_id;
-  DELETE FROM fico.profile           WHERE user_id = p_client_id;
+  -- Personal data that is not a regulated record.
   DELETE FROM public.advisor_messages   WHERE user_id = p_client_id;
   DELETE FROM finance.holdings          WHERE user_id = p_client_id;
   DELETE FROM finance.accounts          WHERE user_id = p_client_id;
@@ -2558,6 +2838,7 @@ BEGIN
   DELETE FROM public.market_preferences WHERE user_id = p_client_id;
   DELETE FROM public.notifications      WHERE user_id = p_client_id;
   DELETE FROM public.activity_events    WHERE client_id = p_client_id;
+  DELETE FROM public.request_draft      WHERE client_id = p_client_id;
 
   v_until := (now() + make_interval(years => p_retain_years))::date;
 
@@ -2870,17 +3151,6 @@ begin
 end $$;
 
 --
--- Name: current_client_email(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.current_client_email() RETURNS text
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select email from public.clients where id = auth.uid();
-$$;
-
---
 -- Name: decline_request_invitation(bytea); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2928,12 +3198,17 @@ CREATE FUNCTION public.expire_overdue_requests() RETURNS integer
 declare
   n integer;
 begin
-  update public.requests
+  update public.requests r
      set status = 'expired',
          updated_at = now()
-   where status = 'open'
-     and decision_deadline is not null
-     and decision_deadline < now();
+   where r.status = 'open'
+     and r.decision_deadline is not null
+     and r.decision_deadline < now()
+     and not exists (
+       select 1 from integration.bid_shadow b
+        where b.request_id = r.id
+          and b.status in ('submitted', 'under_review')
+          and coalesce((b.payload ->> 'expires_at')::timestamptz, r.decision_deadline + interval '7 days') > now());
   get diagnostics n = row_count;
   return n;
 end;
@@ -3202,6 +3477,26 @@ begin
 end $$;
 
 --
+-- Name: guard_client_identity(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_client_identity() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- current_user is the caller's API role; the ID check and sign-in run as their owner and pass.
+  IF current_user IN ('authenticated', 'anon')
+     AND OLD.kyc_status IN ('verified', 'pending_review', 'under_review')
+     AND (NEW.first_name, NEW.middle_name, NEW.last_name, NEW.full_name)
+         IS DISTINCT FROM (OLD.first_name, OLD.middle_name, OLD.last_name, OLD.full_name) THEN
+    RAISE EXCEPTION 'identity_locked' USING ERRCODE = '42501',
+      HINT = 'The name was checked against an ID. reopen_identity() starts a change.';
+  END IF;
+  RETURN NEW;
+END $$;
+
+--
 -- Name: guard_client_kyc_status(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3219,6 +3514,75 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.kyc_status IS DISTINCT FROM OLD.kyc_status THEN
       RAISE EXCEPTION 'kyc_status is set by verification only' USING ERRCODE = '42501';
     END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+--
+-- Name: guard_client_sharing(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_client_sharing() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.shared_on_posting IS NOT NULL THEN
+    NEW.shared_on_posting := OLD.shared_on_posting;
+    NEW.details_shared_at := OLD.details_shared_at;
+  ELSE
+    -- Shown to the client, allowed by the admins, and something this client really has.
+    NEW.shared_on_posting := CASE WHEN NEW.shared_on_posting IS NOT NULL AND NEW.status::text = 'open' THEN
+      (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(integration.borrower_identity(NEW.client_id)) k
+        WHERE k = ANY (NEW.shared_on_posting) AND k = ANY (integration.client_fields('posted'))) END;
+    NEW.details_shared_at := CASE WHEN NEW.shared_on_posting IS NOT NULL THEN now() END;
+  END IF;
+  IF NOT NEW.named_bidder_consent THEN
+    NEW.named_bidder_fields := NULL;
+  ELSIF TG_OP = 'INSERT' OR NOT OLD.named_bidder_consent THEN
+    NEW.named_bidder_fields := ARRAY(SELECT f FROM unnest(integration.client_fields('bid')) f
+                                      WHERE NEW.named_bidder_fields IS NULL OR f = ANY (NEW.named_bidder_fields));
+  ELSE
+    NEW.named_bidder_fields := OLD.named_bidder_fields;
+  END IF;
+  RETURN NEW;
+END $$;
+
+--
+-- Name: guard_locked_vault_document(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_locked_vault_document() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' AND current_user NOT IN ('postgres', 'supabase_admin') THEN
+    IF TG_OP = 'DELETE' AND OLD.locked THEN
+      RAISE EXCEPTION 'KYC documents in the vault are read-only' USING ERRCODE = '42501';
+    ELSIF TG_OP = 'UPDATE' AND (OLD.locked OR NEW.locked) THEN
+      RAISE EXCEPTION 'KYC documents in the vault are read-only' USING ERRCODE = '42501';
+    ELSIF TG_OP = 'INSERT' AND (NEW.locked OR NEW.source <> 'upload') THEN
+      RAISE EXCEPTION 'only verification can file KYC documents' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN coalesce(NEW, OLD);
+END $$;
+
+--
+-- Name: guard_request_verified(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_request_verified() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE v_kyc public.kyc_status;
+BEGIN
+  -- The lock makes this and reopen_identity() take turns: a request is never posted on an identity being changed.
+  SELECT kyc_status INTO v_kyc FROM public.clients WHERE id = NEW.client_id FOR SHARE;
+  IF v_kyc IS DISTINCT FROM 'verified' THEN
+    RAISE EXCEPTION 'Verify your identity before you post a request.' USING ERRCODE = '42501', HINT = 'kyc_required';
   END IF;
   RETURN NEW;
 END $$;
@@ -3302,14 +3666,14 @@ BEGIN
   INSERT INTO public.clients (
     id, email, full_name, first_name, last_name,
     phone, title, user_type, company_name, company_registration,
-    date_of_birth, gender
+    date_of_birth, gender, country
   ) VALUES (
     new.id,
-    new.email,
+    NULLIF(new.email, ''),
     coalesce(new.raw_user_meta_data->>'full_name', ''),
     new.raw_user_meta_data->>'first_name',
     new.raw_user_meta_data->>'last_name',
-    new.raw_user_meta_data->>'phone',
+    coalesce('+' || NULLIF(to_jsonb(new)->>'phone', ''), NULLIF(new.raw_user_meta_data->>'phone', '')),
     NULLIF(lower(new.raw_user_meta_data->>'title'), '')::public.title_type,
     coalesce(new.raw_user_meta_data->>'user_type', 'individual'),
     new.raw_user_meta_data->>'company_name',
@@ -3317,7 +3681,8 @@ BEGIN
     CASE WHEN new.raw_user_meta_data->>'date_of_birth' ~ '^\d{4}-\d{2}-\d{2}$'
          THEN (new.raw_user_meta_data->>'date_of_birth')::date
          ELSE NULL END,
-    NULLIF(new.raw_user_meta_data->>'gender', '')
+    NULLIF(new.raw_user_meta_data->>'gender', ''),
+    NULLIF(new.raw_user_meta_data->>'country', '')
   ) ON CONFLICT (id) DO NOTHING;
 
   RETURN new;
@@ -3344,6 +3709,23 @@ begin
   );
   return new;
 end;
+$$;
+
+--
+-- Name: handle_user_contact_change(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.handle_user_contact_change() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  UPDATE public.clients c
+     SET email = CASE WHEN to_jsonb(new)->>'email_confirmed_at' IS NOT NULL THEN NULLIF(new.email, '') ELSE c.email END,
+         phone = coalesce('+' || NULLIF(to_jsonb(new)->>'phone', ''), c.phone)
+   WHERE c.id = new.id;
+  RETURN new;
+END;
 $$;
 
 --
@@ -3484,6 +3866,10 @@ CREATE FUNCTION public.integration_bids_for(p_client_id uuid, p_request_ids uuid
              'institution_id',   s.payload -> 'institution_id',
              'institution_name', s.payload -> 'institution_name',
              'institution_logo', s.payload -> 'institution_logo_url',
+             'institution_disclosure', coalesce(s.payload -> 'institution_disclosure', '"named"'::jsonb),
+             'identity_shared',  EXISTS (SELECT 1 FROM integration.identity_disclosure x
+                                          WHERE x.request_id = s.request_id
+                                            AND x.institution_id = (s.payload ->> 'institution_id')::uuid),
              'rate',             s.payload -> 'rate',
              'rate_type',        s.payload -> 'rate_type',
              'rate_valid_days',  s.payload -> 'rate_valid_days',
@@ -3504,6 +3890,64 @@ CREATE FUNCTION public.integration_bids_for(p_client_id uuid, p_request_ids uuid
   ) b ON true
   WHERE q.client_id = p_client_id AND q.id = ANY(p_request_ids);
 $$;
+
+--
+-- Name: integration_chat_threads_for(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.integration_chat_threads_for(p_client_id uuid, p_request_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public', 'integration'
+    AS $$
+  SELECT jsonb_build_object(
+    'product_type', q.product_type,
+    'shared_on_posting', to_jsonb(coalesce(q.shared_on_posting, '{}')),
+    'identity_shared', EXISTS (SELECT 1 FROM public.bid_acceptances a WHERE a.request_id = q.id)
+                    OR EXISTS (SELECT 1 FROM integration.identity_disclosure x WHERE x.request_id = q.id),
+    'threads', coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'institution_id', t.id, 'name', t.name, 'anonymous', t.anonymous, 'rate', t.rate,
+               'knows_client', t.won OR t.disclosed,
+               'knows', to_jsonb(ARRAY(
+                 SELECT f FROM unnest(ARRAY['full_name','phone','email','address','date_of_birth','document_number']) f
+                  WHERE t.won OR f = ANY (q.shared_on_posting)
+                     OR EXISTS (SELECT 1 FROM integration.identity_disclosure x
+                                 WHERE x.request_id = q.id AND x.institution_id = t.id AND f = ANY (x.fields_disclosed)))),
+               'state', CASE WHEN t.won THEN 'won' WHEN t.live AND NOT t.taken THEN 'open' ELSE 'closed' END,
+               'closed_reason', CASE WHEN t.won THEN NULL WHEN t.taken THEN 'other_accepted'
+                                     WHEN NOT t.live THEN 'offer_ended' END,
+               'unread', t.unread)
+             ORDER BY t.won DESC, (t.live AND NOT t.taken) DESC, t.rate, t.name, t.id)
+        FROM (
+          SELECT b.id, o.rate, coalesce(o.live, false) AS live, coalesce(o.anonymous, false) AS anonymous,
+                 coalesce(o.name, 'Provider') AS name,
+                 EXISTS (SELECT 1 FROM public.bid_acceptances a WHERE a.request_id = q.id AND a.institution_id = b.id) AS won,
+                 EXISTS (SELECT 1 FROM public.bid_acceptances a WHERE a.request_id = q.id AND a.institution_id <> b.id) AS taken,
+                 EXISTS (SELECT 1 FROM integration.identity_disclosure x WHERE x.request_id = q.id AND x.institution_id = b.id) AS disclosed,
+                 coalesce((SELECT (n.metadata ->> 'count')::int FROM public.notifications n
+                            WHERE n.user_id = q.client_id AND n.kind = 'chat_message' AND n.read_at IS NULL
+                              AND n.metadata ->> 'request_id' = q.id::text AND n.metadata ->> 'institution_id' = b.id::text), 0) AS unread
+            FROM (SELECT (s.payload ->> 'institution_id')::uuid AS id FROM integration.bid_shadow s
+                   WHERE s.request_id = q.id AND s.status IN ('submitted', 'under_review')
+                  UNION SELECT a.institution_id FROM public.bid_acceptances a WHERE a.request_id = q.id
+                  UNION SELECT m.institution_id FROM public.request_messages m WHERE m.request_id = q.id) b
+            LEFT JOIN LATERAL (
+              SELECT s.status IN ('submitted', 'under_review') AS live, (s.payload ->> 'rate')::numeric AS rate,
+                     nullif(btrim(s.payload ->> 'institution_name'), '') AS name,
+                     coalesce(s.payload ->> 'institution_disclosure', 'named') = 'anonymous' AS anonymous
+                FROM integration.bid_shadow s
+               WHERE s.request_id = q.id AND s.payload ->> 'institution_id' = b.id::text
+               ORDER BY s.status IN ('submitted', 'under_review') DESC, s.updated_at DESC LIMIT 1) o ON true
+           WHERE b.id IS NOT NULL) t), '[]'::jsonb))
+    FROM public.requests q
+   WHERE q.id = p_request_id AND q.client_id = p_client_id;
+$$;
+
+--
+-- Name: FUNCTION integration_chat_threads_for(p_client_id uuid, p_request_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.integration_chat_threads_for(p_client_id uuid, p_request_id uuid) IS 'A client''s conversations on one request (service_role only). NULL when the request is not theirs.';
 
 --
 -- Name: integration_claim_batch(integer, integer); Type: FUNCTION; Schema: public; Owner: -
@@ -3723,6 +4167,24 @@ CREATE FUNCTION public.integration_record_inbox(p_event_id text, p_type text, p_
 $$;
 
 --
+-- Name: integration_reveal_bid_institution(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.integration_reveal_bid_institution(p_bid_id uuid, p_name text, p_logo text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'integration', 'public'
+    AS $$
+  UPDATE integration.bid_shadow s
+     SET payload = s.payload || jsonb_build_object('institution_name', left(btrim(p_name), 200),
+                                                    'institution_logo_url', p_logo),
+         updated_at = now()
+   WHERE s.bid_id = p_bid_id
+     AND s.payload ->> 'institution_disclosure' = 'anonymous'
+     AND nullif(btrim(p_name), '') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM public.requests r WHERE r.accepted_bid_id = p_bid_id);
+$$;
+
+--
 -- Name: integration_send_borrower_message(uuid, uuid, uuid, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3736,6 +4198,13 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'CHAT_NOT_YOURS'; END IF;
   IF p_body IS NULL OR char_length(btrim(p_body)) = 0 OR char_length(p_body) > 2000 THEN
     RAISE EXCEPTION 'CHAT_BODY_INVALID';
+  END IF;
+  -- Once an offer is accepted, the rules trigger on request_messages decides (that bank only).
+  IF NOT EXISTS (SELECT 1 FROM public.bid_acceptances a WHERE a.request_id = p_request_id)
+     AND NOT EXISTS (SELECT 1 FROM integration.bid_shadow s
+                      WHERE s.request_id = p_request_id AND s.payload ->> 'institution_id' = p_institution_id::text
+                        AND s.status IN ('submitted', 'under_review')) THEN
+    RAISE EXCEPTION 'CHAT_NO_OFFER';
   END IF;
   INSERT INTO public.request_messages (request_id, institution_id, sender_type, sender_id, body, kind, template_code, params)
   VALUES (p_request_id, p_institution_id, 'client', p_client_id, p_body,
@@ -3784,31 +4253,6 @@ BEGIN
 END $$;
 
 --
--- Name: is_couple_member(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.is_couple_member(p_couple_id uuid, p_client_id uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select exists (
-    select 1 from public.couple_link
-    where id = p_couple_id and (client_a_id = p_client_id or client_b_id = p_client_id)
-  );
-$$;
-
---
--- Name: is_ficium_admin(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.is_ficium_admin() RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  select coalesce((auth.jwt()->'app_metadata'->>'role') = 'ficium_admin', false);
-$$;
-
---
 -- Name: is_institution_member(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3820,14 +4264,20 @@ CREATE FUNCTION public.is_institution_member(p_institution_id uuid) RETURNS bool
 $$;
 
 --
--- Name: is_request_participant(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: kyc_form_requirements(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.is_request_participant(p_request_id uuid, p_client_id uuid) RETURNS boolean
+CREATE FUNCTION public.kyc_form_requirements() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
+    SET search_path TO ''
     AS $$
-  select exists (select 1 from public.request_participant where request_id = p_request_id and client_id = p_client_id);
+  SELECT jsonb_build_object(
+    'proof_of_address', s.req_proof_of_address,
+    'address_line1',    s.req_address_line1,
+    'city',             s.req_city,
+    'postal_code',      s.req_postal_code,
+    'permit',           s.req_permit)
+  FROM public.kyc_settings s WHERE s.id = 1
 $$;
 
 --
@@ -3883,6 +4333,33 @@ BEGIN
 END $$;
 
 --
+-- Name: kyc_scan_take(text, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.kyc_scan_take(p_ip_hash text, p_client uuid, p_limit integer) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE used integer;
+BEGIN
+  IF p_ip_hash IS NULL OR length(p_ip_hash) < 16 OR p_limit < 1 THEN
+    RAISE EXCEPTION 'bad scan key' USING ERRCODE = '22023';
+  END IF;
+  -- One key at a time, so parallel requests can't both slip under the limit.
+  PERFORM pg_advisory_xact_lock(hashtext('kyc_scan:' || coalesce(p_client::text, p_ip_hash)));
+  IF p_client IS NOT NULL THEN
+    SELECT count(*) INTO used FROM public.kyc_scan_attempts
+     WHERE client_id = p_client AND created_at >= now() - interval '1 hour';
+  ELSE
+    SELECT count(*) INTO used FROM public.kyc_scan_attempts
+     WHERE ip_hash = p_ip_hash AND client_id IS NULL AND created_at >= now() - interval '1 hour';
+  END IF;
+  IF used >= p_limit THEN RETURN false; END IF;
+  INSERT INTO public.kyc_scan_attempts (ip_hash, client_id) VALUES (p_ip_hash, p_client);
+  RETURN true;
+END $$;
+
+--
 -- Name: kyc_server_context(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3897,6 +4374,85 @@ CREATE FUNCTION public.kyc_server_context(p_client uuid, p_document_number text)
     'document_reused', CASE WHEN coalesce(p_document_number, '') = '' THEN false ELSE EXISTS (
         SELECT 1 FROM public.kyc_submissions s
          WHERE s.document_number = p_document_number AND s.client_id <> p_client) END)
+$$;
+
+--
+-- Name: kyc_vault_file(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.kyc_vault_file(p_client uuid, p_submission uuid, p_docs jsonb) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE sub public.kyc_submissions; d jsonb; n integer := 0; prefix text;
+BEGIN
+  SELECT * INTO sub FROM public.kyc_submissions WHERE id = p_submission AND client_id = p_client;
+  IF NOT FOUND THEN RAISE EXCEPTION 'unknown KYC submission' USING ERRCODE = 'P0002'; END IF;
+  IF sub.status = 'rejected' THEN RETURN 0; END IF;
+  IF jsonb_typeof(p_docs) <> 'array' THEN RAISE EXCEPTION 'docs must be an array' USING ERRCODE = '22023'; END IF;
+  prefix := p_client::text || '/kyc/' || p_submission::text || '/';
+
+  UPDATE public.client_vault_document SET deleted_at = now()
+   WHERE client_id = p_client AND source = 'kyc' AND deleted_at IS NULL
+     AND kyc_submission_id IS DISTINCT FROM p_submission;
+
+  FOR d IN SELECT * FROM jsonb_array_elements(p_docs) LOOP
+    IF left(d->>'storage_path', length(prefix)) <> prefix OR (d->>'storage_path') LIKE '%..%' THEN
+      RAISE EXCEPTION 'KYC copy outside the submission folder' USING ERRCODE = '22023';
+    END IF;
+    IF (d->>'doc_type') NOT IN ('nic', 'passport', 'driving_licence', 'other', 'proof_of_address', 'residence_permit') THEN
+      RAISE EXCEPTION 'unexpected KYC document type %', d->>'doc_type' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO public.client_vault_document (
+      client_id, doc_type, storage_path, file_name, file_size_bytes, mime_type,
+      extract_status, attested_at, retain_until, source, locked, kyc_submission_id)
+    VALUES (
+      p_client, (d->>'doc_type')::public.vault_doc_type, d->>'storage_path',
+      left(coalesce(d->>'file_name', 'document'), 200), (d->>'file_size_bytes')::integer,
+      d->>'mime_type',
+      CASE sub.status WHEN 'verified' THEN 'attested' ELSE 'manual_review' END::public.vault_extract_status,
+      CASE sub.status WHEN 'verified' THEN now() END,
+      (now() + interval '7 years')::date,            -- AML record keeping
+      'kyc', true, p_submission)
+    ON CONFLICT (kyc_submission_id, doc_type) WHERE kyc_submission_id IS NOT NULL DO NOTHING;
+    IF FOUND THEN n := n + 1; END IF;
+  END LOOP;
+  RETURN n;
+END $$;
+
+--
+-- Name: kyc_vault_follow_decision(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.kyc_vault_follow_decision() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.status = 'verified' THEN
+    UPDATE public.client_vault_document
+       SET extract_status = 'attested', attested_at = coalesce(attested_at, now())
+     WHERE kyc_submission_id = NEW.id AND deleted_at IS NULL;
+  ELSIF NEW.status = 'rejected' THEN
+    UPDATE public.client_vault_document SET deleted_at = now()
+     WHERE kyc_submission_id = NEW.id AND deleted_at IS NULL;
+  END IF;
+  RETURN NEW;
+END $$;
+
+--
+-- Name: kyc_vault_pending(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.kyc_vault_pending(p_client uuid) RETURNS TABLE(submission_id uuid, document_type text, id_document_path text, proof_of_address_path text, permit_path text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT s.id, s.document_type, s.id_document_path, s.proof_of_address_path, s.permit_path
+  FROM (SELECT * FROM public.kyc_submissions WHERE client_id = p_client
+        ORDER BY submitted_at DESC LIMIT 1) s
+  WHERE s.status IN ('verified', 'pending_review')
+    AND NOT EXISTS (SELECT 1 FROM public.client_vault_document v WHERE v.kyc_submission_id = s.id)
 $$;
 
 --
@@ -4014,6 +4570,17 @@ begin
 end; $$;
 
 --
+-- Name: product_catalog(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.product_catalog() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT doc FROM admin.product_catalog WHERE id = 'global'
+$$;
+
+--
 -- Name: reject_request(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4097,6 +4664,32 @@ BEGIN
   UPDATE public.requests SET decision_deadline = v_deadline, updated_at = now() WHERE id = r.id;
   UPDATE public.requests SET status = 'open', updated_at = now() WHERE id = r.id;
   RETURN jsonb_build_object('request_id', r.id, 'status', 'open', 'decision_deadline', v_deadline);
+END $$;
+
+--
+-- Name: reopen_identity(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reopen_identity() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_kyc public.kyc_status;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'not_signed_in'); END IF;
+  -- The row lock also holds back a request being posted at the same moment (its foreign key needs this row).
+  SELECT kyc_status INTO v_kyc FROM public.clients WHERE id = v_uid FOR UPDATE;
+  IF v_kyc IS DISTINCT FROM 'verified' THEN RETURN jsonb_build_object('ok', false, 'error', 'not_verified'); END IF;
+  IF EXISTS (SELECT 1 FROM public.requests r
+              WHERE r.status IN ('open', 'awaiting_consent')
+                AND (r.client_id = v_uid OR EXISTS (SELECT 1 FROM public.request_participant p
+                                                     WHERE p.request_id = r.id AND p.client_id = v_uid))) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'request_live');
+  END IF;
+  UPDATE public.clients SET kyc_status = 'pending' WHERE id = v_uid;   -- recorded by the existing audit trigger
+  RETURN jsonb_build_object('ok', true);
 END $$;
 
 --
@@ -4217,24 +4810,6 @@ BEGIN
 END $_$;
 
 --
--- Name: request_chat_is_open(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  SELECT NOT EXISTS (SELECT 1 FROM public.bid_acceptances ba WHERE ba.request_id = p_request_id)
-      OR public.request_chat_is_winner(p_request_id, p_institution_id);
-$$;
-
---
--- Name: FUNCTION request_chat_is_open(p_request_id uuid, p_institution_id uuid); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) IS 'Whether new messages may be written on this thread. Losing threads become read-only at acceptance rather than being deleted, so the record survives for dispute/audit.';
-
---
 -- Name: request_chat_is_winner(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4246,6 +4821,16 @@ CREATE FUNCTION public.request_chat_is_winner(p_request_id uuid, p_institution_i
     SELECT 1 FROM public.bid_acceptances ba
      WHERE ba.request_id = p_request_id AND ba.institution_id = p_institution_id);
 $$;
+
+--
+-- Name: request_draft_touch(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.request_draft_touch() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
 
 --
 -- Name: request_messages_enforce(); Type: FUNCTION; Schema: public; Owner: -
@@ -4261,7 +4846,7 @@ BEGIN
   IF NEW.institution_id IS NULL THEN
     RAISE EXCEPTION 'request_messages.institution_id is required — chat is scoped per lender';
   END IF;
-  IF NOT public.request_chat_is_open(NEW.request_id, NEW.institution_id) THEN
+  IF NOT private.request_chat_is_open(NEW.request_id, NEW.institution_id) THEN
     RAISE EXCEPTION 'This conversation is closed: another lender''s offer was accepted';
   END IF;
   IF NEW.kind = 'free' THEN
@@ -4331,6 +4916,36 @@ END;
 $$;
 
 --
+-- Name: set_named_bidder_consent(uuid, boolean, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_named_bidder_consent(p_request_id uuid, p_consent boolean, p_fields text[] DEFAULT NULL::text[]) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE v_uid uuid := auth.uid(); n int;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'not_signed_in'); END IF;
+  UPDATE public.requests SET named_bidder_consent = coalesce(p_consent, false), named_bidder_fields = p_fields, updated_at = now()
+   WHERE id = p_request_id AND client_id = v_uid AND status::text = 'open'
+     AND named_bidder_consent IS DISTINCT FROM coalesce(p_consent, false);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n = 0 AND NOT EXISTS (SELECT 1 FROM public.requests WHERE id = p_request_id AND client_id = v_uid
+                            AND status::text = 'open') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'request_not_open');
+  END IF;
+  -- Agreeing after named offers already arrived: those banks get it now (the trigger has already
+  -- queued request.published with the consent, so the bank side sees consent first).
+  IF n = 1 AND p_consent THEN
+    PERFORM integration.disclose_to_named_bidder(s.request_id, (s.payload ->> 'institution_id')::uuid, s.bid_id)
+       FROM integration.bid_shadow s
+      WHERE s.request_id = p_request_id AND s.status IN ('submitted', 'under_review')
+        AND s.payload ->> 'institution_disclosure' = 'named';
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'named_bidder_consent', coalesce(p_consent, false));
+END $$;
+
+--
 -- Name: set_reporting_currency(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4375,6 +4990,19 @@ CREATE FUNCTION public.set_vault_updated_at() RETURNS trigger
 BEGIN NEW.updated_at = now(); RETURN NEW; END; $$;
 
 --
+-- Name: share_details_on_request(uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.share_details_on_request(p_request_id uuid, p_fields text[]) RETURNS text[]
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  UPDATE public.requests SET shared_on_posting = p_fields
+   WHERE id = p_request_id AND client_id = auth.uid() AND status::text = 'open'
+  RETURNING shared_on_posting;
+$$;
+
+--
 -- Name: submit_couple_relationship_document(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4392,7 +5020,7 @@ declare
   v_reject text := null;
   v_id uuid;
 begin
-  if not public.is_couple_member(p_couple_link_id, p_uploader_client_id) then
+  if not private.is_couple_member(p_couple_link_id, p_uploader_client_id) then
     raise exception 'not_authorized';
   end if;
 
@@ -5132,6 +5760,260 @@ COMMENT ON COLUMN admin.audit_events.actor_id IS 'Dormant legacy table (admin au
 COMMENT ON COLUMN admin.audit_events.resource_id IS 'Dormant legacy table (admin audit lives in the Neon admin DB). Opaque.';
 
 --
+-- Name: check_bucket; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_bucket AS
+ SELECT id,
+    name,
+    public,
+    file_size_limit,
+    allowed_mime_types
+   FROM storage.buckets;
+
+--
+-- Name: VIEW check_bucket; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_bucket IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: check_cron_job; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_cron_job AS
+ SELECT jobname,
+    schedule,
+    command
+   FROM cron.job;
+
+--
+-- Name: VIEW check_cron_job; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_cron_job IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: check_cron_run; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_cron_run AS
+ SELECT j.jobname,
+    j.active,
+    d.status,
+    d.start_time,
+    d.return_message
+   FROM (cron.job_run_details d
+     JOIN cron.job j ON ((j.jobid = d.jobid)));
+
+--
+-- Name: VIEW check_cron_run; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_cron_run IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: deal_progress; Type: TABLE; Schema: integration; Owner: -
+--
+
+CREATE TABLE integration.deal_progress (
+    pipeline_id uuid NOT NULL,
+    request_id uuid NOT NULL,
+    bid_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    payload jsonb NOT NULL,
+    last_event_id text NOT NULL,
+    last_sequence bigint NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: COLUMN deal_progress.pipeline_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.pipeline_id IS 'Deal id on the Portal DB. Opaque: other database.';
+
+--
+-- Name: COLUMN deal_progress.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.request_id IS 'Contract id of the request. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_progress.bid_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.bid_id IS 'Contract id of the bid. Opaque: integration boundary.';
+
+--
+-- Name: COLUMN deal_progress.client_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.deal_progress.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
+
+--
+-- Name: check_deal_progress; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_deal_progress AS
+ SELECT request_id
+   FROM integration.deal_progress;
+
+--
+-- Name: VIEW check_deal_progress; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_deal_progress IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: emit_error; Type: TABLE; Schema: integration; Owner: -
+--
+
+CREATE TABLE integration.emit_error (
+    id bigint NOT NULL,
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    request_id uuid,
+    stage text,
+    error text
+);
+
+--
+-- Name: COLUMN emit_error.request_id; Type: COMMENT; Schema: integration; Owner: -
+--
+
+COMMENT ON COLUMN integration.emit_error.request_id IS 'Request whose event failed to emit. Opaque: error log outlives the request.';
+
+--
+-- Name: check_emit_error; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_emit_error AS
+ SELECT at
+   FROM integration.emit_error;
+
+--
+-- Name: VIEW check_emit_error; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_emit_error IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: outbox; Type: TABLE; Schema: integration; Owner: -
+--
+
+CREATE TABLE integration.outbox (
+    id text NOT NULL,
+    type text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    aggregate_id text NOT NULL,
+    sequence bigint NOT NULL,
+    envelope jsonb NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
+    lease_until timestamp with time zone,
+    last_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    delivered_at timestamp with time zone,
+    CONSTRAINT outbox_id_check CHECK ((id ~ '^evt_[0-9A-Za-z]{10,40}$'::text)),
+    CONSTRAINT outbox_sequence_check CHECK ((sequence >= 1)),
+    CONSTRAINT outbox_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'delivered'::text, 'dead'::text])))
+);
+
+--
+-- Name: check_outbox; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_outbox AS
+ SELECT created_at,
+    delivered_at,
+    attempts,
+    last_error
+   FROM integration.outbox;
+
+--
+-- Name: VIEW check_outbox; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_outbox IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
+-- Name: requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    client_id uuid NOT NULL,
+    product_type public.product_type NOT NULL,
+    amount numeric(14,2) NOT NULL,
+    purpose text,
+    preferred_term_months integer,
+    max_rate numeric(5,2),
+    decision_deadline timestamp with time zone,
+    status public.request_status DEFAULT 'open'::public.request_status NOT NULL,
+    anonymized_brief text,
+    accepted_bid_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    allocation_mode text,
+    product_answers jsonb DEFAULT '{}'::jsonb NOT NULL,
+    relisted_from uuid,
+    named_bidder_consent boolean DEFAULT false NOT NULL,
+    shared_on_posting text[],
+    details_shared_at timestamp with time zone,
+    named_bidder_fields text[],
+    CONSTRAINT requests_allocation_mode_check CHECK ((allocation_mode = ANY (ARRAY['client_specified'::text, 'institution_decides'::text])))
+);
+
+ALTER TABLE ONLY public.requests FORCE ROW LEVEL SECURITY;
+
+--
+-- Name: COLUMN requests.accepted_bid_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.accepted_bid_id IS 'Bid id on the Portal DB (the accepted bid). Opaque: other database.';
+
+--
+-- Name: COLUMN requests.product_answers; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.product_answers IS 'Raw key/value answers from the product-specific intake question flow (NewRequest.tsx PRODUCT_QUESTIONS), excluding __amount/__term internal keys. Product-shape varies by product_type; consumers should treat keys as optional.';
+
+--
+-- Name: COLUMN requests.shared_on_posting; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.shared_on_posting IS 'Identifying items the client agreed every provider sees. NULL: anonymous.';
+
+--
+-- Name: COLUMN requests.details_shared_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.details_shared_at IS 'When the client agreed to shared_on_posting (server time).';
+
+--
+-- Name: COLUMN requests.named_bidder_fields; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.requests.named_bidder_fields IS 'Items covered by named_bidder_consent. NULL with consent: given before this column existed, every allowed item.';
+
+--
+-- Name: check_request; Type: VIEW; Schema: admin; Owner: -
+--
+
+CREATE VIEW admin.check_request AS
+ SELECT id,
+    (status)::text AS status,
+    accepted_bid_id
+   FROM public.requests;
+
+--
+-- Name: VIEW check_request; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON VIEW admin.check_request IS 'For the read-only CI checks. Runs with its owner''s rights: add no personal detail, grant to no one else.';
+
+--
 -- Name: kyc_settings_change; Type: TABLE; Schema: admin; Owner: -
 --
 
@@ -5173,7 +6055,13 @@ CREATE TABLE admin.platform_config (
     description text,
     updated_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    value_type text DEFAULT 'string'::text NOT NULL,
+    min_value numeric,
+    max_value numeric,
+    choices jsonb,
+    CONSTRAINT platform_config_choices_check CHECK (((choices IS NULL) OR ((jsonb_typeof(choices) = 'array'::text) AND (jsonb_array_length(choices) > 0)))),
+    CONSTRAINT platform_config_value_type_check CHECK ((value_type = ANY (ARRAY['boolean'::text, 'integer'::text, 'string'::text, 'string_list'::text])))
 );
 
 --
@@ -5181,6 +6069,49 @@ CREATE TABLE admin.platform_config (
 --
 
 COMMENT ON TABLE admin.platform_config IS 'Global platform configuration. One row per setting key. Admin-only.';
+
+--
+-- Name: product_catalog; Type: TABLE; Schema: admin; Owner: -
+--
+
+CREATE TABLE admin.product_catalog (
+    id text NOT NULL,
+    doc jsonb NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT product_catalog_doc_check CHECK (((jsonb_typeof(doc) = 'object'::text) AND ((doc ->> 'version'::text) = '1'::text) AND (jsonb_typeof((doc -> 'products'::text)) = 'array'::text) AND (jsonb_typeof((doc -> 'quiz'::text)) = 'object'::text))),
+    CONSTRAINT product_catalog_id_check CHECK ((id = 'global'::text))
+);
+
+--
+-- Name: TABLE product_catalog; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON TABLE admin.product_catalog IS 'The product catalogue the app shows. Written only by admin-sync (catalog.published).';
+
+--
+-- Name: product_limits; Type: TABLE; Schema: admin; Owner: -
+--
+
+CREATE TABLE admin.product_limits (
+    code text NOT NULL,
+    product_type public.product_type NOT NULL,
+    active boolean NOT NULL,
+    min_amount numeric NOT NULL,
+    max_amount numeric NOT NULL,
+    min_term integer NOT NULL,
+    max_term integer NOT NULL,
+    CONSTRAINT product_limits_check CHECK ((max_amount >= min_amount)),
+    CONSTRAINT product_limits_check1 CHECK ((max_term >= min_term)),
+    CONSTRAINT product_limits_min_amount_check CHECK ((min_amount >= (0)::numeric)),
+    CONSTRAINT product_limits_min_term_check CHECK ((min_term >= 1))
+);
+
+--
+-- Name: TABLE product_limits; Type: COMMENT; Schema: admin; Owner: -
+--
+
+COMMENT ON TABLE admin.product_limits IS 'Limits per catalogue product, rebuilt from admin.product_catalog; checked on every new request.';
 
 --
 -- Name: schema_migration; Type: TABLE; Schema: admin; Owner: -
@@ -5234,62 +6165,6 @@ ALTER TABLE ONLY admin.sync_state FORCE ROW LEVEL SECURITY;
 --
 
 COMMENT ON COLUMN admin.sync_state.last_event_id IS 'Last admin DB outbox event applied here. Opaque: other database.';
-
---
--- Name: conversation; Type: TABLE; Schema: fico; Owner: -
---
-
-CREATE TABLE fico.conversation (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    started_at timestamp with time zone DEFAULT now() NOT NULL,
-    ended_at timestamp with time zone,
-    summarized boolean DEFAULT false NOT NULL
-);
-
-ALTER TABLE ONLY fico.conversation FORCE ROW LEVEL SECURITY;
-
---
--- Name: message; Type: TABLE; Schema: fico; Owner: -
---
-
-CREATE TABLE fico.message (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    conversation_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    role text NOT NULL,
-    content text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT message_role_check CHECK ((role = ANY (ARRAY['user'::text, 'fico'::text])))
-);
-
-ALTER TABLE ONLY fico.message FORCE ROW LEVEL SECURITY;
-
---
--- Name: message_meter; Type: TABLE; Schema: fico; Owner: -
---
-
-CREATE TABLE fico.message_meter (
-    user_id uuid NOT NULL,
-    period date NOT NULL,
-    messages_used integer DEFAULT 0 NOT NULL
-);
-
-ALTER TABLE ONLY fico.message_meter FORCE ROW LEVEL SECURITY;
-
---
--- Name: profile; Type: TABLE; Schema: fico; Owner: -
---
-
-CREATE TABLE fico.profile (
-    user_id uuid NOT NULL,
-    rolling_summary text DEFAULT ''::text NOT NULL,
-    tone_notes text DEFAULT ''::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE ONLY fico.profile FORCE ROW LEVEL SECURITY;
 
 --
 -- Name: holding_prices; Type: TABLE; Schema: finance; Owner: -
@@ -5436,45 +6311,6 @@ COMMENT ON COLUMN integration.deal_documents.bid_id IS 'Contract id of the bid. 
 COMMENT ON COLUMN integration.deal_documents.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
 
 --
--- Name: deal_progress; Type: TABLE; Schema: integration; Owner: -
---
-
-CREATE TABLE integration.deal_progress (
-    pipeline_id uuid NOT NULL,
-    request_id uuid NOT NULL,
-    bid_id uuid NOT NULL,
-    client_id uuid NOT NULL,
-    payload jsonb NOT NULL,
-    last_event_id text NOT NULL,
-    last_sequence bigint NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
---
--- Name: COLUMN deal_progress.pipeline_id; Type: COMMENT; Schema: integration; Owner: -
---
-
-COMMENT ON COLUMN integration.deal_progress.pipeline_id IS 'Deal id on the Portal DB. Opaque: other database.';
-
---
--- Name: COLUMN deal_progress.request_id; Type: COMMENT; Schema: integration; Owner: -
---
-
-COMMENT ON COLUMN integration.deal_progress.request_id IS 'Contract id of the request. Opaque: integration boundary.';
-
---
--- Name: COLUMN deal_progress.bid_id; Type: COMMENT; Schema: integration; Owner: -
---
-
-COMMENT ON COLUMN integration.deal_progress.bid_id IS 'Contract id of the bid. Opaque: integration boundary.';
-
---
--- Name: COLUMN deal_progress.client_id; Type: COMMENT; Schema: integration; Owner: -
---
-
-COMMENT ON COLUMN integration.deal_progress.client_id IS 'Client as named in the contract. Opaque: integration boundary.';
-
---
 -- Name: document_submission; Type: TABLE; Schema: integration; Owner: -
 --
 
@@ -5523,24 +6359,6 @@ COMMENT ON COLUMN integration.document_submission.client_id IS 'Client as named 
 COMMENT ON COLUMN integration.document_submission.upload_id IS 'Upload id as carried in the contract. Opaque: integration boundary.';
 
 --
--- Name: emit_error; Type: TABLE; Schema: integration; Owner: -
---
-
-CREATE TABLE integration.emit_error (
-    id bigint NOT NULL,
-    at timestamp with time zone DEFAULT now() NOT NULL,
-    request_id uuid,
-    stage text,
-    error text
-);
-
---
--- Name: COLUMN emit_error.request_id; Type: COMMENT; Schema: integration; Owner: -
---
-
-COMMENT ON COLUMN integration.emit_error.request_id IS 'Request whose event failed to emit. Opaque: error log outlives the request.';
-
---
 -- Name: emit_error_id_seq; Type: SEQUENCE; Schema: integration; Owner: -
 --
 
@@ -5556,6 +6374,22 @@ CREATE SEQUENCE integration.emit_error_id_seq
 --
 
 ALTER SEQUENCE integration.emit_error_id_seq OWNED BY integration.emit_error.id;
+
+--
+-- Name: identity_disclosure; Type: TABLE; Schema: integration; Owner: -
+--
+
+CREATE TABLE integration.identity_disclosure (
+    request_id uuid NOT NULL,
+    institution_id uuid NOT NULL,
+    bid_id uuid NOT NULL,
+    client_id uuid NOT NULL,
+    consent_ref text NOT NULL,
+    fields_disclosed text[] NOT NULL,
+    disclosed_identity jsonb NOT NULL,
+    event_id text NOT NULL,
+    disclosed_at timestamp with time zone DEFAULT now() NOT NULL
+);
 
 --
 -- Name: identity_release; Type: TABLE; Schema: integration; Owner: -
@@ -5642,29 +6476,6 @@ CREATE TABLE integration.market_snapshot (
     last_event_id text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT market_snapshot_id_check CHECK ((id = 1))
-);
-
---
--- Name: outbox; Type: TABLE; Schema: integration; Owner: -
---
-
-CREATE TABLE integration.outbox (
-    id text NOT NULL,
-    type text NOT NULL,
-    version integer DEFAULT 1 NOT NULL,
-    aggregate_id text NOT NULL,
-    sequence bigint NOT NULL,
-    envelope jsonb NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
-    lease_until timestamp with time zone,
-    last_error text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    delivered_at timestamp with time zone,
-    CONSTRAINT outbox_id_check CHECK ((id ~ '^evt_[0-9A-Za-z]{10,40}$'::text)),
-    CONSTRAINT outbox_sequence_check CHECK ((sequence >= 1)),
-    CONSTRAINT outbox_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'sending'::text, 'delivered'::text, 'dead'::text])))
 );
 
 --
@@ -5803,20 +6614,6 @@ CREATE TABLE public.app_error_report (
 --
 
 COMMENT ON TABLE public.app_error_report IS 'JavaScript errors reported by the phone apps, scrubbed. Written by report_app_error; no direct access. Kept 35 days.';
-
---
--- Name: app_features; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.app_features (
-    key text NOT NULL,
-    label text NOT NULL,
-    description text DEFAULT ''::text NOT NULL,
-    active boolean DEFAULT false NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE ONLY public.app_features FORCE ROW LEVEL SECURITY;
 
 --
 -- Name: app_release_policy; Type: TABLE; Schema: public; Owner: -
@@ -6077,7 +6874,7 @@ ALTER TABLE ONLY public.client_loan_details FORCE ROW LEVEL SECURITY;
 
 CREATE TABLE public.clients (
     id uuid NOT NULL,
-    email text NOT NULL,
+    email text,
     full_name text DEFAULT ''::text NOT NULL,
     first_name text,
     middle_name text,
@@ -6247,7 +7044,12 @@ CREATE TABLE public.client_vault_document (
     retain_until date,
     deleted_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    source text DEFAULT 'upload'::text NOT NULL,
+    locked boolean DEFAULT false NOT NULL,
+    kyc_submission_id uuid,
+    CONSTRAINT client_vault_document_source_check CHECK ((source = ANY (ARRAY['upload'::text, 'kyc'::text]))),
+    CONSTRAINT vault_kyc_copies_locked CHECK (((source <> 'kyc'::text) OR (locked AND (kyc_submission_id IS NOT NULL))))
 );
 
 ALTER TABLE ONLY public.client_vault_document FORCE ROW LEVEL SECURITY;
@@ -6394,6 +7196,11 @@ CREATE TABLE public.kyc_settings (
     mrz_validation boolean DEFAULT true NOT NULL,
     permit_check boolean DEFAULT true NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    req_proof_of_address boolean DEFAULT false NOT NULL,
+    req_address_line1 boolean DEFAULT true NOT NULL,
+    req_city boolean DEFAULT true NOT NULL,
+    req_postal_code boolean DEFAULT false NOT NULL,
+    req_permit boolean DEFAULT true NOT NULL,
     CONSTRAINT one_row CHECK ((id = 1))
 );
 
@@ -6626,6 +7433,24 @@ CREATE TABLE public.request_decisions (
 COMMENT ON COLUMN public.request_decisions.institution_id IS 'Bank id on the Portal DB. Opaque: other database.';
 
 --
+-- Name: request_draft; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.request_draft (
+    client_id uuid NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT request_draft_payload_check CHECK (((jsonb_typeof(payload) = 'object'::text) AND (pg_column_size(payload) <= 32768)))
+);
+
+--
+-- Name: TABLE request_draft; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.request_draft IS 'A borrower''s unfinished request application; purged 30 days after the last change.';
+
+--
 -- Name: request_invitation; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6740,44 +7565,6 @@ CREATE TABLE public.request_participant (
 ALTER TABLE ONLY public.request_participant FORCE ROW LEVEL SECURITY;
 
 --
--- Name: requests; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.requests (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    client_id uuid NOT NULL,
-    product_type public.product_type NOT NULL,
-    amount numeric(14,2) NOT NULL,
-    purpose text,
-    preferred_term_months integer,
-    max_rate numeric(5,2),
-    decision_deadline timestamp with time zone,
-    status public.request_status DEFAULT 'open'::public.request_status NOT NULL,
-    anonymized_brief text,
-    accepted_bid_id uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    allocation_mode text,
-    product_answers jsonb DEFAULT '{}'::jsonb NOT NULL,
-    relisted_from uuid,
-    CONSTRAINT requests_allocation_mode_check CHECK ((allocation_mode = ANY (ARRAY['client_specified'::text, 'institution_decides'::text])))
-);
-
-ALTER TABLE ONLY public.requests FORCE ROW LEVEL SECURITY;
-
---
--- Name: COLUMN requests.accepted_bid_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.requests.accepted_bid_id IS 'Bid id on the Portal DB (the accepted bid). Opaque: other database.';
-
---
--- Name: COLUMN requests.product_answers; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.requests.product_answers IS 'Raw key/value answers from the product-specific intake question flow (NewRequest.tsx PRODUCT_QUESTIONS), excluding __amount/__term internal keys. Product-shape varies by product_type; consumers should treat keys as optional.';
-
---
 -- Name: v_request_patterns; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -6871,6 +7658,20 @@ ALTER TABLE ONLY admin.platform_config
     ADD CONSTRAINT platform_config_pkey PRIMARY KEY (id);
 
 --
+-- Name: product_catalog product_catalog_pkey; Type: CONSTRAINT; Schema: admin; Owner: -
+--
+
+ALTER TABLE ONLY admin.product_catalog
+    ADD CONSTRAINT product_catalog_pkey PRIMARY KEY (id);
+
+--
+-- Name: product_limits product_limits_pkey; Type: CONSTRAINT; Schema: admin; Owner: -
+--
+
+ALTER TABLE ONLY admin.product_limits
+    ADD CONSTRAINT product_limits_pkey PRIMARY KEY (code);
+
+--
 -- Name: schema_migration schema_migration_pkey; Type: CONSTRAINT; Schema: admin; Owner: -
 --
 
@@ -6890,34 +7691,6 @@ ALTER TABLE ONLY admin.sync_log
 
 ALTER TABLE ONLY admin.sync_state
     ADD CONSTRAINT sync_state_pkey PRIMARY KEY (aggregate_type, aggregate_id);
-
---
--- Name: conversation conversation_pkey; Type: CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.conversation
-    ADD CONSTRAINT conversation_pkey PRIMARY KEY (id);
-
---
--- Name: message_meter message_meter_pkey; Type: CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.message_meter
-    ADD CONSTRAINT message_meter_pkey PRIMARY KEY (user_id, period);
-
---
--- Name: message message_pkey; Type: CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.message
-    ADD CONSTRAINT message_pkey PRIMARY KEY (id);
-
---
--- Name: profile profile_pkey; Type: CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.profile
-    ADD CONSTRAINT profile_pkey PRIMARY KEY (user_id);
 
 --
 -- Name: accounts accounts_pkey; Type: CONSTRAINT; Schema: finance; Owner: -
@@ -6995,6 +7768,20 @@ ALTER TABLE ONLY integration.document_submission
 
 ALTER TABLE ONLY integration.emit_error
     ADD CONSTRAINT emit_error_pkey PRIMARY KEY (id);
+
+--
+-- Name: identity_disclosure identity_disclosure_consent_ref_key; Type: CONSTRAINT; Schema: integration; Owner: -
+--
+
+ALTER TABLE ONLY integration.identity_disclosure
+    ADD CONSTRAINT identity_disclosure_consent_ref_key UNIQUE (consent_ref);
+
+--
+-- Name: identity_disclosure identity_disclosure_pkey; Type: CONSTRAINT; Schema: integration; Owner: -
+--
+
+ALTER TABLE ONLY integration.identity_disclosure
+    ADD CONSTRAINT identity_disclosure_pkey PRIMARY KEY (request_id, institution_id);
 
 --
 -- Name: identity_release identity_release_pkey; Type: CONSTRAINT; Schema: integration; Owner: -
@@ -7079,13 +7866,6 @@ ALTER TABLE ONLY public.app_client_seen
 
 ALTER TABLE ONLY public.app_error_report
     ADD CONSTRAINT app_error_report_pkey PRIMARY KEY (day, client_id, platform, fingerprint);
-
---
--- Name: app_features app_features_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.app_features
-    ADD CONSTRAINT app_features_pkey PRIMARY KEY (key);
 
 --
 -- Name: app_release_policy app_release_policy_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -7382,6 +8162,13 @@ ALTER TABLE ONLY public.request_decisions
     ADD CONSTRAINT request_decisions_pkey PRIMARY KEY (id);
 
 --
+-- Name: request_draft request_draft_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.request_draft
+    ADD CONSTRAINT request_draft_pkey PRIMARY KEY (client_id);
+
+--
 -- Name: request_invitation request_invitation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7498,24 +8285,6 @@ CREATE INDEX platform_config_updated_by_fk_idx ON admin.platform_config USING bt
 CREATE INDEX sync_log_aggregate_idx ON admin.sync_log USING btree (aggregate_type, aggregate_id, aggregate_version DESC);
 
 --
--- Name: conversation_user_idx; Type: INDEX; Schema: fico; Owner: -
---
-
-CREATE INDEX conversation_user_idx ON fico.conversation USING btree (user_id, started_at DESC);
-
---
--- Name: message_conversation_idx; Type: INDEX; Schema: fico; Owner: -
---
-
-CREATE INDEX message_conversation_idx ON fico.message USING btree (conversation_id, created_at);
-
---
--- Name: message_user_id_fk_idx; Type: INDEX; Schema: fico; Owner: -
---
-
-CREATE INDEX message_user_id_fk_idx ON fico.message USING btree (user_id);
-
---
 -- Name: idx_finance_accounts_user; Type: INDEX; Schema: finance; Owner: -
 --
 
@@ -7562,6 +8331,12 @@ CREATE INDEX document_submission_deal_idx ON integration.document_submission USI
 --
 
 CREATE INDEX document_submission_vault_document_id_fk_idx ON integration.document_submission USING btree (vault_document_id);
+
+--
+-- Name: identity_disclosure_client_idx; Type: INDEX; Schema: integration; Owner: -
+--
+
+CREATE INDEX identity_disclosure_client_idx ON integration.identity_disclosure USING btree (client_id, disclosed_at DESC);
 
 --
 -- Name: identity_release_client_idx; Type: INDEX; Schema: integration; Owner: -
@@ -7718,6 +8493,18 @@ CREATE INDEX idx_ba_request ON public.bid_acceptances USING btree (request_id);
 --
 
 CREATE INDEX idx_client_loan_details_client_outstanding ON public.client_loan_details USING btree (client_id, outstanding_amount DESC);
+
+--
+-- Name: idx_kyc_scan_attempts_client_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_kyc_scan_attempts_client_time ON public.kyc_scan_attempts USING btree (client_id, created_at) WHERE (client_id IS NOT NULL);
+
+--
+-- Name: idx_kyc_scan_attempts_ip_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_kyc_scan_attempts_ip_time ON public.kyc_scan_attempts USING btree (ip_hash, created_at);
 
 --
 -- Name: idx_market_data_ticker_id; Type: INDEX; Schema: public; Owner: -
@@ -7888,6 +8675,12 @@ CREATE INDEX kyc_scan_attempts_ip_created_idx ON public.kyc_scan_attempts USING 
 CREATE INDEX kyc_submissions_client_id_fk_idx ON public.kyc_submissions USING btree (client_id);
 
 --
+-- Name: notifications_chat_message_unread_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX notifications_chat_message_unread_key ON public.notifications USING btree (user_id, ((metadata ->> 'request_id'::text)), ((metadata ->> 'institution_id'::text))) WHERE ((kind = 'chat_message'::text) AND (read_at IS NULL));
+
+--
 -- Name: offer_listing_live_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -7966,6 +8759,12 @@ CREATE UNIQUE INDEX requests_relisted_from_uniq ON public.requests USING btree (
 CREATE INDEX snapshot_client_idx ON public.client_financial_snapshot USING btree (client_id);
 
 --
+-- Name: uq_vault_doc_kyc_copy; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_vault_doc_kyc_copy ON public.client_vault_document USING btree (kyc_submission_id, doc_type) WHERE (kyc_submission_id IS NOT NULL);
+
+--
 -- Name: sync_log sync_log_worm; Type: TRIGGER; Schema: admin; Owner: -
 --
 
@@ -8038,6 +8837,18 @@ CREATE TRIGGER audit_logs_append_only_row BEFORE DELETE OR UPDATE ON public.audi
 CREATE TRIGGER audit_logs_append_only_truncate BEFORE TRUNCATE ON public.audit_logs FOR EACH STATEMENT EXECUTE FUNCTION public.audit_logs_append_only();
 
 --
+-- Name: requests check_request_catalog; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER check_request_catalog BEFORE INSERT ON public.requests FOR EACH ROW EXECUTE FUNCTION admin.check_request_catalog();
+
+--
+-- Name: clients clients_guard_identity; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER clients_guard_identity BEFORE UPDATE ON public.clients FOR EACH ROW EXECUTE FUNCTION public.guard_client_identity();
+
+--
 -- Name: clients clients_guard_kyc_status; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8068,6 +8879,18 @@ CREATE TRIGGER dossier_propagate AFTER INSERT OR UPDATE ON public.client_dossier
 CREATE TRIGGER employment_propagate AFTER INSERT OR DELETE OR UPDATE ON public.employment_details FOR EACH ROW EXECUTE FUNCTION public.trg_user_inputs_propagate();
 
 --
+-- Name: requests guard_client_sharing; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER guard_client_sharing BEFORE INSERT OR UPDATE OF shared_on_posting, details_shared_at, named_bidder_consent, named_bidder_fields ON public.requests FOR EACH ROW EXECUTE FUNCTION public.guard_client_sharing();
+
+--
+-- Name: client_vault_document guard_locked_vault_document; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER guard_locked_vault_document BEFORE INSERT OR DELETE OR UPDATE ON public.client_vault_document FOR EACH ROW EXECUTE FUNCTION public.guard_locked_vault_document();
+
+--
 -- Name: request_allocations integration_allocation_events; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -8078,6 +8901,12 @@ CREATE TRIGGER integration_allocation_events AFTER INSERT OR DELETE OR UPDATE ON
 --
 
 CREATE TRIGGER integration_request_events AFTER INSERT OR UPDATE ON public.requests FOR EACH ROW EXECUTE FUNCTION integration.trg_requests_emit();
+
+--
+-- Name: kyc_submissions kyc_vault_follow_decision; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER kyc_vault_follow_decision AFTER UPDATE OF status ON public.kyc_submissions FOR EACH ROW WHEN ((old.status IS DISTINCT FROM new.status)) EXECUTE FUNCTION public.kyc_vault_follow_decision();
 
 --
 -- Name: client_loan_details loans_propagate; Type: TRIGGER; Schema: public; Owner: -
@@ -8110,10 +8939,28 @@ CREATE TRIGGER on_request_created AFTER INSERT ON public.requests FOR EACH ROW E
 CREATE TRIGGER on_request_created_audit AFTER INSERT ON public.requests FOR EACH ROW EXECUTE FUNCTION public.trg_audit_request_created();
 
 --
+-- Name: request_draft request_draft_touch; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER request_draft_touch BEFORE UPDATE ON public.request_draft FOR EACH ROW EXECUTE FUNCTION public.request_draft_touch();
+
+--
 -- Name: request_messages request_messages_enforce_trg; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER request_messages_enforce_trg BEFORE INSERT OR UPDATE ON public.request_messages FOR EACH ROW EXECUTE FUNCTION public.request_messages_enforce();
+
+--
+-- Name: requests requests_guard_verified_again; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER requests_guard_verified_again BEFORE UPDATE OF status ON public.requests FOR EACH ROW WHEN (((new.status = ANY (ARRAY['open'::public.request_status, 'awaiting_consent'::public.request_status])) AND (old.status <> ALL (ARRAY['open'::public.request_status, 'awaiting_consent'::public.request_status])))) EXECUTE FUNCTION public.guard_request_verified();
+
+--
+-- Name: requests requests_guard_verified_new; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER requests_guard_verified_new BEFORE INSERT ON public.requests FOR EACH ROW WHEN ((new.status = ANY (ARRAY['open'::public.request_status, 'awaiting_consent'::public.request_status]))) EXECUTE FUNCTION public.guard_request_verified();
 
 --
 -- Name: client_vault_document set_vault_doc_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -8167,7 +9014,7 @@ CREATE TRIGGER trg_requests_touch_updated_at BEFORE UPDATE ON public.requests FO
 -- Name: client_vault_document trg_vault_extract; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_vault_extract AFTER INSERT ON public.client_vault_document FOR EACH ROW EXECUTE FUNCTION vault_extract.on_document_upload();
+CREATE TRIGGER trg_vault_extract AFTER INSERT ON public.client_vault_document FOR EACH ROW WHEN ((new.source = 'upload'::text)) EXECUTE FUNCTION vault_extract.on_document_upload();
 
 --
 -- Name: admin_users admin_users_user_id_fkey; Type: FK CONSTRAINT; Schema: admin; Owner: -
@@ -8189,41 +9036,6 @@ ALTER TABLE ONLY admin.audit_events
 
 ALTER TABLE ONLY admin.platform_config
     ADD CONSTRAINT platform_config_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES auth.users(id);
-
---
--- Name: conversation conversation_user_id_fkey; Type: FK CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.conversation
-    ADD CONSTRAINT conversation_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
---
--- Name: message message_conversation_id_fkey; Type: FK CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.message
-    ADD CONSTRAINT message_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES fico.conversation(id) ON DELETE CASCADE;
-
---
--- Name: message_meter message_meter_user_id_fkey; Type: FK CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.message_meter
-    ADD CONSTRAINT message_meter_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
---
--- Name: message message_user_id_fkey; Type: FK CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.message
-    ADD CONSTRAINT message_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
-
---
--- Name: profile profile_user_id_fkey; Type: FK CONSTRAINT; Schema: fico; Owner: -
---
-
-ALTER TABLE ONLY fico.profile
-    ADD CONSTRAINT profile_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
 -- Name: accounts accounts_user_id_fkey; Type: FK CONSTRAINT; Schema: finance; Owner: -
@@ -8359,6 +9171,13 @@ ALTER TABLE ONLY public.client_vault_document
     ADD CONSTRAINT client_vault_document_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
 
 --
+-- Name: client_vault_document client_vault_document_kyc_submission_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_vault_document
+    ADD CONSTRAINT client_vault_document_kyc_submission_id_fkey FOREIGN KEY (kyc_submission_id) REFERENCES public.kyc_submissions(id);
+
+--
 -- Name: client_vault_property client_vault_property_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8485,6 +9304,13 @@ ALTER TABLE ONLY public.request_decisions
     ADD CONSTRAINT request_decisions_request_id_fkey FOREIGN KEY (request_id) REFERENCES public.requests(id) ON DELETE CASCADE;
 
 --
+-- Name: request_draft request_draft_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.request_draft
+    ADD CONSTRAINT request_draft_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.clients(id) ON DELETE CASCADE;
+
+--
 -- Name: request_invitation request_invitation_invited_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8588,6 +9414,12 @@ ALTER TABLE admin.api_channel_status ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin.api_traffic_hour ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: api_traffic_hour api_traffic_hour_ci; Type: POLICY; Schema: admin; Owner: -
+--
+
+CREATE POLICY api_traffic_hour_ci ON admin.api_traffic_hour FOR SELECT TO ci_readonly USING (true);
+
+--
 -- Name: audit_events; Type: ROW SECURITY; Schema: admin; Owner: -
 --
 
@@ -8618,10 +9450,28 @@ ALTER TABLE admin.kyc_settings_change ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin.platform_config ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: product_catalog; Type: ROW SECURITY; Schema: admin; Owner: -
+--
+
+ALTER TABLE admin.product_catalog ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: product_limits; Type: ROW SECURITY; Schema: admin; Owner: -
+--
+
+ALTER TABLE admin.product_limits ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: schema_migration; Type: ROW SECURITY; Schema: admin; Owner: -
 --
 
 ALTER TABLE admin.schema_migration ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: schema_migration schema_migration_ci; Type: POLICY; Schema: admin; Owner: -
+--
+
+CREATE POLICY schema_migration_ci ON admin.schema_migration FOR SELECT TO ci_readonly USING (true);
 
 --
 -- Name: sync_log; Type: ROW SECURITY; Schema: admin; Owner: -
@@ -8634,54 +9484,6 @@ ALTER TABLE admin.sync_log ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE admin.sync_state ENABLE ROW LEVEL SECURITY;
-
---
--- Name: conversation; Type: ROW SECURITY; Schema: fico; Owner: -
---
-
-ALTER TABLE fico.conversation ENABLE ROW LEVEL SECURITY;
-
---
--- Name: conversation conversation_owner; Type: POLICY; Schema: fico; Owner: -
---
-
-CREATE POLICY conversation_owner ON fico.conversation FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
-
---
--- Name: message; Type: ROW SECURITY; Schema: fico; Owner: -
---
-
-ALTER TABLE fico.message ENABLE ROW LEVEL SECURITY;
-
---
--- Name: message_meter; Type: ROW SECURITY; Schema: fico; Owner: -
---
-
-ALTER TABLE fico.message_meter ENABLE ROW LEVEL SECURITY;
-
---
--- Name: message message_owner; Type: POLICY; Schema: fico; Owner: -
---
-
-CREATE POLICY message_owner ON fico.message FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
-
---
--- Name: message_meter meter_owner_read; Type: POLICY; Schema: fico; Owner: -
---
-
-CREATE POLICY meter_owner_read ON fico.message_meter FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
-
---
--- Name: profile; Type: ROW SECURITY; Schema: fico; Owner: -
---
-
-ALTER TABLE fico.profile ENABLE ROW LEVEL SECURITY;
-
---
--- Name: profile profile_owner; Type: POLICY; Schema: fico; Owner: -
---
-
-CREATE POLICY profile_owner ON fico.profile FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
 --
 -- Name: accounts; Type: ROW SECURITY; Schema: finance; Owner: -
@@ -8784,6 +9586,12 @@ ALTER TABLE integration.document_submission ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE integration.emit_error ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: identity_disclosure; Type: ROW SECURITY; Schema: integration; Owner: -
+--
+
+ALTER TABLE integration.identity_disclosure ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: identity_release; Type: ROW SECURITY; Schema: integration; Owner: -
@@ -9021,13 +9829,13 @@ CREATE POLICY activity_update ON public.activity_events FOR UPDATE TO authentica
 -- Name: audit_logs admin_insert_audit_logs; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY admin_insert_audit_logs ON public.audit_logs FOR INSERT TO authenticated WITH CHECK (( SELECT public.is_ficium_admin() AS is_ficium_admin));
+CREATE POLICY admin_insert_audit_logs ON public.audit_logs FOR INSERT TO authenticated WITH CHECK (( SELECT private.is_ficium_admin() AS is_ficium_admin));
 
 --
 -- Name: audit_logs admin_read_audit_logs; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY admin_read_audit_logs ON public.audit_logs FOR SELECT TO authenticated USING (( SELECT public.is_ficium_admin() AS is_ficium_admin));
+CREATE POLICY admin_read_audit_logs ON public.audit_logs FOR SELECT TO authenticated USING (( SELECT private.is_ficium_admin() AS is_ficium_admin));
 
 --
 -- Name: advisor_messages; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9070,18 +9878,6 @@ ALTER TABLE public.app_client_seen ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.app_error_report ENABLE ROW LEVEL SECURITY;
-
---
--- Name: app_features; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.app_features ENABLE ROW LEVEL SECURITY;
-
---
--- Name: app_features app_features_read; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY app_features_read ON public.app_features FOR SELECT USING (true);
 
 --
 -- Name: app_release_policy; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9243,7 +10039,7 @@ ALTER TABLE public.couple_relationship_document ENABLE ROW LEVEL SECURITY;
 -- Name: couple_relationship_document couple_relationship_document_select; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY couple_relationship_document_select ON public.couple_relationship_document FOR SELECT TO authenticated USING (public.is_couple_member(couple_link_id, ( SELECT auth.uid() AS uid)));
+CREATE POLICY couple_relationship_document_select ON public.couple_relationship_document FOR SELECT TO authenticated USING (private.is_couple_member(couple_link_id, ( SELECT auth.uid() AS uid)));
 
 --
 -- Name: client_documents docs_delete; Type: POLICY; Schema: public; Owner: -
@@ -9297,13 +10093,13 @@ ALTER TABLE public.kyc_settings ENABLE ROW LEVEL SECURITY;
 -- Name: kyc_settings kyc_settings_admin_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY kyc_settings_admin_read ON public.kyc_settings FOR SELECT TO authenticated USING (public.is_ficium_admin());
+CREATE POLICY kyc_settings_admin_read ON public.kyc_settings FOR SELECT TO authenticated USING (private.is_ficium_admin());
 
 --
 -- Name: kyc_settings kyc_settings_admin_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY kyc_settings_admin_update ON public.kyc_settings FOR UPDATE TO authenticated USING (public.is_ficium_admin()) WITH CHECK (public.is_ficium_admin());
+CREATE POLICY kyc_settings_admin_update ON public.kyc_settings FOR UPDATE TO authenticated USING (private.is_ficium_admin()) WITH CHECK (private.is_ficium_admin());
 
 --
 -- Name: kyc_submissions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9456,6 +10252,18 @@ ALTER TABLE public.request_allocations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.request_decisions ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: request_draft; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.request_draft ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: request_draft request_draft_own; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY request_draft_own ON public.request_draft TO authenticated USING ((client_id = ( SELECT auth.uid() AS uid))) WITH CHECK ((client_id = ( SELECT auth.uid() AS uid)));
+
+--
 -- Name: request_invitation; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9465,7 +10273,7 @@ ALTER TABLE public.request_invitation ENABLE ROW LEVEL SECURITY;
 -- Name: request_invitation request_invitation_select; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY request_invitation_select ON public.request_invitation FOR SELECT TO authenticated USING (((inviter_client_id = ( SELECT auth.uid() AS uid)) OR (invited_client_id = ( SELECT auth.uid() AS uid)) OR public.is_request_participant(request_id, ( SELECT auth.uid() AS uid)) OR (lower(invited_email) = lower(COALESCE(public.current_client_email(), ''::text)))));
+CREATE POLICY request_invitation_select ON public.request_invitation FOR SELECT TO authenticated USING (((inviter_client_id = ( SELECT auth.uid() AS uid)) OR (invited_client_id = ( SELECT auth.uid() AS uid)) OR private.is_request_participant(request_id, ( SELECT auth.uid() AS uid)) OR (lower(invited_email) = lower(COALESCE(private.current_client_email(), ''::text)))));
 
 --
 -- Name: request_message_template; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9503,7 +10311,7 @@ ALTER TABLE public.request_participant ENABLE ROW LEVEL SECURITY;
 -- Name: request_participant request_participant_select; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY request_participant_select ON public.request_participant FOR SELECT TO authenticated USING (public.is_request_participant(request_id, ( SELECT auth.uid() AS uid)));
+CREATE POLICY request_participant_select ON public.request_participant FOR SELECT TO authenticated USING (private.is_request_participant(request_id, ( SELECT auth.uid() AS uid)));
 
 --
 -- Name: requests; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9542,10 +10350,16 @@ CREATE POLICY snapshot_select ON public.client_financial_snapshot FOR SELECT TO 
 CREATE POLICY snapshot_update ON public.client_financial_snapshot FOR UPDATE TO authenticated USING ((( SELECT auth.uid() AS uid) = client_id));
 
 --
--- Name: client_vault_document vault_doc_owner; Type: POLICY; Schema: public; Owner: -
+-- Name: client_vault_document vault_doc_owner_read; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY vault_doc_owner ON public.client_vault_document TO authenticated USING ((client_id = ( SELECT auth.uid() AS uid)));
+CREATE POLICY vault_doc_owner_read ON public.client_vault_document FOR SELECT TO authenticated USING ((client_id = ( SELECT auth.uid() AS uid)));
+
+--
+-- Name: client_vault_document vault_doc_owner_write; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY vault_doc_owner_write ON public.client_vault_document TO authenticated USING (((client_id = ( SELECT auth.uid() AS uid)) AND (NOT locked))) WITH CHECK (((client_id = ( SELECT auth.uid() AS uid)) AND (NOT locked) AND (source = 'upload'::text)));
 
 --
 -- Name: client_vault_document vault_doc_service; Type: POLICY; Schema: public; Owner: -
@@ -9588,6 +10402,7 @@ CREATE POLICY vault_prop_service ON public.client_vault_property TO service_role
 --
 
 GRANT USAGE ON SCHEMA admin TO service_role;
+GRANT USAGE ON SCHEMA admin TO ci_readonly;
 
 --
 -- Name: SCHEMA fico; Type: ACL; Schema: -; Owner: -
@@ -9595,6 +10410,7 @@ GRANT USAGE ON SCHEMA admin TO service_role;
 
 GRANT USAGE ON SCHEMA fico TO authenticated;
 GRANT USAGE ON SCHEMA fico TO service_role;
+GRANT USAGE ON SCHEMA fico TO ci_readonly;
 
 --
 -- Name: SCHEMA finance; Type: ACL; Schema: -; Owner: -
@@ -9602,6 +10418,20 @@ GRANT USAGE ON SCHEMA fico TO service_role;
 
 GRANT USAGE ON SCHEMA finance TO authenticated;
 GRANT USAGE ON SCHEMA finance TO anon;
+GRANT USAGE ON SCHEMA finance TO ci_readonly;
+
+--
+-- Name: SCHEMA integration; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA integration TO ci_readonly;
+
+--
+-- Name: SCHEMA private; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT USAGE ON SCHEMA private TO service_role;
 
 --
 -- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
@@ -9611,6 +10441,19 @@ GRANT USAGE ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO service_role;
+GRANT USAGE ON SCHEMA public TO ci_readonly;
+
+--
+-- Name: SCHEMA vault_extract; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA vault_extract TO ci_readonly;
+
+--
+-- Name: FUNCTION _catalog_limits_rebuild(); Type: ACL; Schema: admin; Owner: -
+--
+
+REVOKE ALL ON FUNCTION admin._catalog_limits_rebuild() FROM PUBLIC;
 
 --
 -- Name: FUNCTION _offer_actor(p_actor text); Type: ACL; Schema: admin; Owner: -
@@ -9629,6 +10472,12 @@ REVOKE ALL ON FUNCTION admin._sync_api_channel(p jsonb) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION admin._sync_app_release(p jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION _sync_catalog(p jsonb); Type: ACL; Schema: admin; Owner: -
+--
+
+REVOKE ALL ON FUNCTION admin._sync_catalog(p jsonb) FROM PUBLIC;
 
 --
 -- Name: FUNCTION _sync_client_access(p jsonb); Type: ACL; Schema: admin; Owner: -
@@ -9667,6 +10516,12 @@ REVOKE ALL ON FUNCTION admin._sync_log_worm() FROM PUBLIC;
 REVOKE ALL ON FUNCTION admin._sync_offer_upsert(p jsonb) FROM PUBLIC;
 
 --
+-- Name: FUNCTION check_request_catalog(); Type: ACL; Schema: admin; Owner: -
+--
+
+REVOKE ALL ON FUNCTION admin.check_request_catalog() FROM PUBLIC;
+
+--
 -- Name: FUNCTION guard_kyc_settings(); Type: ACL; Schema: admin; Owner: -
 --
 
@@ -9695,22 +10550,6 @@ REVOKE ALL ON FUNCTION admin.trigger_outbox_dispatch() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION admin.write_admin_audit(p_action_category text, p_event_label text, p_institution_id uuid, p_resource_type text, p_resource_id uuid, p_state_before jsonb, p_state_after jsonb, p_outcome text, p_outcome_note text, p_actor_ip inet) FROM PUBLIC;
-
---
--- Name: FUNCTION consume_message(p_user_id uuid, p_free_quota integer); Type: ACL; Schema: fico; Owner: -
---
-
-REVOKE ALL ON FUNCTION fico.consume_message(p_user_id uuid, p_free_quota integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION fico.consume_message(p_user_id uuid, p_free_quota integer) TO authenticated;
-GRANT ALL ON FUNCTION fico.consume_message(p_user_id uuid, p_free_quota integer) TO service_role;
-
---
--- Name: FUNCTION messages_remaining(p_user_id uuid, p_free_quota integer); Type: ACL; Schema: fico; Owner: -
---
-
-REVOKE ALL ON FUNCTION fico.messages_remaining(p_user_id uuid, p_free_quota integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION fico.messages_remaining(p_user_id uuid, p_free_quota integer) TO authenticated;
-GRANT ALL ON FUNCTION fico.messages_remaining(p_user_id uuid, p_free_quota integer) TO service_role;
 
 --
 -- Name: FUNCTION _pa_num(j jsonb); Type: ACL; Schema: integration; Owner: -
@@ -9791,6 +10630,12 @@ REVOKE ALL ON FUNCTION integration.apply_request_window_closed_event(p_env jsonb
 REVOKE ALL ON FUNCTION integration.backfill_request_events() FROM PUBLIC;
 
 --
+-- Name: FUNCTION borrower_identity(p_client uuid); Type: ACL; Schema: integration; Owner: -
+--
+
+REVOKE ALL ON FUNCTION integration.borrower_identity(p_client uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION build_request_published(p_request_id uuid); Type: ACL; Schema: integration; Owner: -
 --
 
@@ -9809,10 +10654,22 @@ REVOKE ALL ON FUNCTION integration.cf_access_headers() FROM PUBLIC;
 REVOKE ALL ON FUNCTION integration.claim_batch(p_limit integer, p_lease_seconds integer) FROM PUBLIC;
 
 --
+-- Name: FUNCTION client_fields(p_stage text); Type: ACL; Schema: integration; Owner: -
+--
+
+REVOKE ALL ON FUNCTION integration.client_fields(p_stage text) FROM PUBLIC;
+
+--
 -- Name: FUNCTION complete_acceptance(p_consent_ref text, p_outcome text, p_institution uuid); Type: ACL; Schema: integration; Owner: -
 --
 
 REVOKE ALL ON FUNCTION integration.complete_acceptance(p_consent_ref text, p_outcome text, p_institution uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION disclose_to_named_bidder(p_request uuid, p_institution uuid, p_bid uuid); Type: ACL; Schema: integration; Owner: -
+--
+
+REVOKE ALL ON FUNCTION integration.disclose_to_named_bidder(p_request uuid, p_institution uuid, p_bid uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION enqueue(p_type text, p_aggregate_id text, p_data jsonb, p_source text); Type: ACL; Schema: integration; Owner: -
@@ -9891,6 +10748,46 @@ REVOKE ALL ON FUNCTION integration.trg_requests_emit() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION integration.trigger_dispatch() FROM PUBLIC;
+
+--
+-- Name: FUNCTION current_client_email(); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private.current_client_email() FROM PUBLIC;
+GRANT ALL ON FUNCTION private.current_client_email() TO authenticated;
+GRANT ALL ON FUNCTION private.current_client_email() TO service_role;
+
+--
+-- Name: FUNCTION is_couple_member(p_couple_id uuid, p_client_id uuid); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private.is_couple_member(p_couple_id uuid, p_client_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION private.is_couple_member(p_couple_id uuid, p_client_id uuid) TO authenticated;
+GRANT ALL ON FUNCTION private.is_couple_member(p_couple_id uuid, p_client_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION is_ficium_admin(); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private.is_ficium_admin() FROM PUBLIC;
+GRANT ALL ON FUNCTION private.is_ficium_admin() TO authenticated;
+GRANT ALL ON FUNCTION private.is_ficium_admin() TO service_role;
+
+--
+-- Name: FUNCTION is_request_participant(p_request_id uuid, p_client_id uuid); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private.is_request_participant(p_request_id uuid, p_client_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION private.is_request_participant(p_request_id uuid, p_client_id uuid) TO authenticated;
+GRANT ALL ON FUNCTION private.is_request_participant(p_request_id uuid, p_client_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION request_chat_is_open(p_request_id uuid, p_institution_id uuid); Type: ACL; Schema: private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION private.request_chat_is_open(p_request_id uuid, p_institution_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION private.request_chat_is_open(p_request_id uuid, p_institution_id uuid) TO authenticated;
+GRANT ALL ON FUNCTION private.request_chat_is_open(p_request_id uuid, p_institution_id uuid) TO service_role;
 
 --
 -- Name: FUNCTION _app_client_seen_forget(); Type: ACL; Schema: public; Owner: -
@@ -10003,6 +10900,24 @@ GRANT ALL ON FUNCTION public.api_traffic_record(p_rows jsonb, p_status jsonb) TO
 GRANT ALL ON FUNCTION public.api_traffic_record(p_rows jsonb, p_status jsonb) TO service_role;
 
 --
+-- Name: FUNCTION app_settings(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.app_settings() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.app_settings() TO postgres;
+GRANT ALL ON FUNCTION public.app_settings() TO anon;
+GRANT ALL ON FUNCTION public.app_settings() TO authenticated;
+GRANT ALL ON FUNCTION public.app_settings() TO service_role;
+
+--
+-- Name: FUNCTION app_settings_server(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.app_settings_server() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.app_settings_server() TO postgres;
+GRANT ALL ON FUNCTION public.app_settings_server() TO service_role;
+
+--
 -- Name: FUNCTION audit_logs_append_only(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10081,15 +10996,6 @@ GRANT ALL ON FUNCTION public.create_request_invitation(p_request_id uuid, p_invi
 GRANT ALL ON FUNCTION public.create_request_invitation(p_request_id uuid, p_inviter_client_id uuid, p_invited_email text, p_token_hash bytea, p_invited_phone text, p_channel public.invitation_channel, p_proposed_role public.participant_role, p_proposed_liability public.liability_type, p_proposed_ownership_bps integer, p_ttl_days integer) TO service_role;
 
 --
--- Name: FUNCTION current_client_email(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.current_client_email() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.current_client_email() TO postgres;
-GRANT ALL ON FUNCTION public.current_client_email() TO authenticated;
-GRANT ALL ON FUNCTION public.current_client_email() TO service_role;
-
---
 -- Name: FUNCTION decline_request_invitation(p_token_hash bytea); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10155,6 +11061,7 @@ GRANT ALL ON FUNCTION public.finance_delete_holding(p_id uuid) TO postgres;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE finance.net_worth_history TO authenticated;
+GRANT SELECT ON TABLE finance.net_worth_history TO ci_readonly;
 
 --
 -- Name: FUNCTION finance_get_net_worth_history(p_days integer); Type: ACL; Schema: public; Owner: -
@@ -10173,6 +11080,7 @@ GRANT ALL ON FUNCTION public.finance_holdings_summary(p_reporting_currency text)
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE finance.accounts TO authenticated;
+GRANT SELECT ON TABLE finance.accounts TO ci_readonly;
 
 --
 -- Name: FUNCTION finance_list_accounts(); Type: ACL; Schema: public; Owner: -
@@ -10210,10 +11118,38 @@ GRANT ALL ON FUNCTION public.get_or_create_couple_link(p_client_x uuid, p_client
 GRANT ALL ON FUNCTION public.get_or_create_couple_link(p_client_x uuid, p_client_y uuid, p_initiated_by uuid) TO service_role;
 
 --
+-- Name: FUNCTION guard_client_identity(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_client_identity() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_client_identity() TO postgres;
+
+--
 -- Name: FUNCTION guard_client_kyc_status(); Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON FUNCTION public.guard_client_kyc_status() TO postgres;
+
+--
+-- Name: FUNCTION guard_client_sharing(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_client_sharing() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_client_sharing() TO postgres;
+
+--
+-- Name: FUNCTION guard_locked_vault_document(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_locked_vault_document() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_locked_vault_document() TO postgres;
+
+--
+-- Name: FUNCTION guard_request_verified(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.guard_request_verified() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guard_request_verified() TO postgres;
 
 --
 -- Name: FUNCTION handle_bid_received(); Type: ACL; Schema: public; Owner: -
@@ -10242,6 +11178,12 @@ GRANT ALL ON FUNCTION public.handle_new_user() TO postgres;
 
 REVOKE ALL ON FUNCTION public.handle_request_created() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.handle_request_created() TO postgres;
+
+--
+-- Name: FUNCTION handle_user_contact_change(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.handle_user_contact_change() TO postgres;
 
 --
 -- Name: FUNCTION has_institution_role(p_role text); Type: ACL; Schema: public; Owner: -
@@ -10335,6 +11277,14 @@ GRANT ALL ON FUNCTION public.integration_apply_request_window_closed_event(p_env
 REVOKE ALL ON FUNCTION public.integration_bids_for(p_client_id uuid, p_request_ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.integration_bids_for(p_client_id uuid, p_request_ids uuid[]) TO postgres;
 GRANT ALL ON FUNCTION public.integration_bids_for(p_client_id uuid, p_request_ids uuid[]) TO service_role;
+
+--
+-- Name: FUNCTION integration_chat_threads_for(p_client_id uuid, p_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.integration_chat_threads_for(p_client_id uuid, p_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.integration_chat_threads_for(p_client_id uuid, p_request_id uuid) TO postgres;
+GRANT ALL ON FUNCTION public.integration_chat_threads_for(p_client_id uuid, p_request_id uuid) TO service_role;
 
 --
 -- Name: FUNCTION integration_claim_batch(p_limit integer, p_lease_seconds integer); Type: ACL; Schema: public; Owner: -
@@ -10441,6 +11391,14 @@ GRANT ALL ON FUNCTION public.integration_record_inbox(p_event_id text, p_type te
 GRANT ALL ON FUNCTION public.integration_record_inbox(p_event_id text, p_type text, p_source text, p_aggregate_id text, p_sequence bigint) TO service_role;
 
 --
+-- Name: FUNCTION integration_reveal_bid_institution(p_bid_id uuid, p_name text, p_logo text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.integration_reveal_bid_institution(p_bid_id uuid, p_name text, p_logo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.integration_reveal_bid_institution(p_bid_id uuid, p_name text, p_logo text) TO postgres;
+GRANT ALL ON FUNCTION public.integration_reveal_bid_institution(p_bid_id uuid, p_name text, p_logo text) TO service_role;
+
+--
 -- Name: FUNCTION integration_send_borrower_message(p_client_id uuid, p_request_id uuid, p_institution_id uuid, p_template_code text, p_params jsonb, p_body text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10457,24 +11415,6 @@ GRANT ALL ON FUNCTION public.integration_start_document_submission(p_client_id u
 GRANT ALL ON FUNCTION public.integration_start_document_submission(p_client_id uuid, p_pipeline_id uuid, p_requirement_id uuid, p_source text, p_vault_document_id uuid, p_document_date date) TO service_role;
 
 --
--- Name: FUNCTION is_couple_member(p_couple_id uuid, p_client_id uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.is_couple_member(p_couple_id uuid, p_client_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.is_couple_member(p_couple_id uuid, p_client_id uuid) TO postgres;
-GRANT ALL ON FUNCTION public.is_couple_member(p_couple_id uuid, p_client_id uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.is_couple_member(p_couple_id uuid, p_client_id uuid) TO service_role;
-
---
--- Name: FUNCTION is_ficium_admin(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.is_ficium_admin() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.is_ficium_admin() TO postgres;
-GRANT ALL ON FUNCTION public.is_ficium_admin() TO authenticated;
-GRANT ALL ON FUNCTION public.is_ficium_admin() TO service_role;
-
---
 -- Name: FUNCTION is_institution_member(p_institution_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10482,13 +11422,13 @@ REVOKE ALL ON FUNCTION public.is_institution_member(p_institution_id uuid) FROM 
 GRANT ALL ON FUNCTION public.is_institution_member(p_institution_id uuid) TO postgres;
 
 --
--- Name: FUNCTION is_request_participant(p_request_id uuid, p_client_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION kyc_form_requirements(); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.is_request_participant(p_request_id uuid, p_client_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.is_request_participant(p_request_id uuid, p_client_id uuid) TO postgres;
-GRANT ALL ON FUNCTION public.is_request_participant(p_request_id uuid, p_client_id uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.is_request_participant(p_request_id uuid, p_client_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.kyc_form_requirements() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kyc_form_requirements() TO postgres;
+GRANT ALL ON FUNCTION public.kyc_form_requirements() TO authenticated;
+GRANT ALL ON FUNCTION public.kyc_form_requirements() TO service_role;
 
 --
 -- Name: FUNCTION kyc_record_outcome(p_client uuid, p_status text, p_submission jsonb, p_profile jsonb); Type: ACL; Schema: public; Owner: -
@@ -10499,12 +11439,43 @@ GRANT ALL ON FUNCTION public.kyc_record_outcome(p_client uuid, p_status text, p_
 GRANT ALL ON FUNCTION public.kyc_record_outcome(p_client uuid, p_status text, p_submission jsonb, p_profile jsonb) TO service_role;
 
 --
+-- Name: FUNCTION kyc_scan_take(p_ip_hash text, p_client uuid, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.kyc_scan_take(p_ip_hash text, p_client uuid, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kyc_scan_take(p_ip_hash text, p_client uuid, p_limit integer) TO postgres;
+GRANT ALL ON FUNCTION public.kyc_scan_take(p_ip_hash text, p_client uuid, p_limit integer) TO service_role;
+
+--
 -- Name: FUNCTION kyc_server_context(p_client uuid, p_document_number text); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.kyc_server_context(p_client uuid, p_document_number text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.kyc_server_context(p_client uuid, p_document_number text) TO postgres;
 GRANT ALL ON FUNCTION public.kyc_server_context(p_client uuid, p_document_number text) TO service_role;
+
+--
+-- Name: FUNCTION kyc_vault_file(p_client uuid, p_submission uuid, p_docs jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.kyc_vault_file(p_client uuid, p_submission uuid, p_docs jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kyc_vault_file(p_client uuid, p_submission uuid, p_docs jsonb) TO postgres;
+GRANT ALL ON FUNCTION public.kyc_vault_file(p_client uuid, p_submission uuid, p_docs jsonb) TO service_role;
+
+--
+-- Name: FUNCTION kyc_vault_follow_decision(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.kyc_vault_follow_decision() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kyc_vault_follow_decision() TO postgres;
+
+--
+-- Name: FUNCTION kyc_vault_pending(p_client uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.kyc_vault_pending(p_client uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.kyc_vault_pending(p_client uuid) TO postgres;
+GRANT ALL ON FUNCTION public.kyc_vault_pending(p_client uuid) TO service_role;
 
 --
 -- Name: FUNCTION normalize_name(p_name text); Type: ACL; Schema: public; Owner: -
@@ -10544,6 +11515,16 @@ REVOKE ALL ON FUNCTION public.on_new_client_request() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.on_new_client_request() TO postgres;
 
 --
+-- Name: FUNCTION product_catalog(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.product_catalog() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.product_catalog() TO postgres;
+GRANT ALL ON FUNCTION public.product_catalog() TO anon;
+GRANT ALL ON FUNCTION public.product_catalog() TO authenticated;
+GRANT ALL ON FUNCTION public.product_catalog() TO service_role;
+
+--
 -- Name: FUNCTION reject_request(p_request_id uuid, p_institution_id uuid, p_reason text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10558,6 +11539,14 @@ GRANT ALL ON FUNCTION public.reject_request(p_request_id uuid, p_institution_id 
 REVOKE ALL ON FUNCTION public.relist_request(p_client_id uuid, p_request_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.relist_request(p_client_id uuid, p_request_id uuid) TO postgres;
 GRANT ALL ON FUNCTION public.relist_request(p_client_id uuid, p_request_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION reopen_identity(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reopen_identity() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reopen_identity() TO postgres;
+GRANT ALL ON FUNCTION public.reopen_identity() TO authenticated;
 
 --
 -- Name: FUNCTION replace_client_loans(p_loans jsonb); Type: ACL; Schema: public; Owner: -
@@ -10584,20 +11573,18 @@ GRANT ALL ON FUNCTION public.report_app_error(p_platform text, p_version text, p
 GRANT ALL ON FUNCTION public.report_app_error(p_platform text, p_version text, p_kind text, p_fingerprint text, p_message text, p_location text, p_route text) TO authenticated;
 
 --
--- Name: FUNCTION request_chat_is_open(p_request_id uuid, p_institution_id uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) TO postgres;
-GRANT ALL ON FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.request_chat_is_open(p_request_id uuid, p_institution_id uuid) TO service_role;
-
---
 -- Name: FUNCTION request_chat_is_winner(p_request_id uuid, p_institution_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.request_chat_is_winner(p_request_id uuid, p_institution_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.request_chat_is_winner(p_request_id uuid, p_institution_id uuid) TO postgres;
+
+--
+-- Name: FUNCTION request_draft_touch(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.request_draft_touch() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.request_draft_touch() TO postgres;
 
 --
 -- Name: FUNCTION request_messages_enforce(); Type: ACL; Schema: public; Owner: -
@@ -10622,6 +11609,14 @@ REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rls_auto_enable() TO postgres;
 
 --
+-- Name: FUNCTION set_named_bidder_consent(p_request_id uuid, p_consent boolean, p_fields text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_named_bidder_consent(p_request_id uuid, p_consent boolean, p_fields text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_named_bidder_consent(p_request_id uuid, p_consent boolean, p_fields text[]) TO postgres;
+GRANT ALL ON FUNCTION public.set_named_bidder_consent(p_request_id uuid, p_consent boolean, p_fields text[]) TO authenticated;
+
+--
 -- Name: FUNCTION set_reporting_currency(p_currency text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10638,6 +11633,14 @@ GRANT ALL ON FUNCTION public.set_updated_at() TO postgres;
 --
 
 GRANT ALL ON FUNCTION public.set_vault_updated_at() TO postgres;
+
+--
+-- Name: FUNCTION share_details_on_request(p_request_id uuid, p_fields text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.share_details_on_request(p_request_id uuid, p_fields text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.share_details_on_request(p_request_id uuid, p_fields text[]) TO postgres;
+GRANT ALL ON FUNCTION public.share_details_on_request(p_request_id uuid, p_fields text[]) TO authenticated;
 
 --
 -- Name: FUNCTION submit_couple_relationship_document(p_couple_link_id uuid, p_vault_document_id uuid, p_uploader_client_id uuid, p_extracted_text text); Type: ACL; Schema: public; Owner: -
@@ -10791,40 +11794,149 @@ REVOKE ALL ON FUNCTION vault_extract.dispatch(p_document_id uuid) FROM PUBLIC;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE admin.admin_users TO service_role;
+GRANT SELECT ON TABLE admin.admin_users TO ci_readonly;
+
+--
+-- Name: TABLE api_channel_policy; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.api_channel_policy TO ci_readonly;
+
+--
+-- Name: TABLE api_channel_status; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.api_channel_status TO ci_readonly;
+
+--
+-- Name: TABLE api_traffic_hour; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.api_traffic_hour TO ci_readonly;
+
+--
+-- Name: TABLE audit_events; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.audit_events TO ci_readonly;
+
+--
+-- Name: TABLE check_bucket; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_bucket TO ci_readonly;
+
+--
+-- Name: TABLE check_cron_job; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_cron_job TO ci_readonly;
+
+--
+-- Name: TABLE check_cron_run; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_cron_run TO ci_readonly;
+
+--
+-- Name: TABLE deal_progress; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.deal_progress TO ci_readonly;
+
+--
+-- Name: TABLE check_deal_progress; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_deal_progress TO ci_readonly;
+
+--
+-- Name: TABLE emit_error; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.emit_error TO ci_readonly;
+
+--
+-- Name: TABLE check_emit_error; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_emit_error TO ci_readonly;
+
+--
+-- Name: TABLE outbox; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.outbox TO ci_readonly;
+
+--
+-- Name: TABLE check_outbox; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_outbox TO ci_readonly;
+
+--
+-- Name: TABLE requests; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.requests TO postgres;
+GRANT SELECT,INSERT ON TABLE public.requests TO authenticated;
+GRANT ALL ON TABLE public.requests TO service_role;
+GRANT SELECT ON TABLE public.requests TO ci_readonly;
+
+--
+-- Name: TABLE check_request; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.check_request TO ci_readonly;
+
+--
+-- Name: TABLE kyc_settings_change; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.kyc_settings_change TO ci_readonly;
+
+--
+-- Name: SEQUENCE kyc_settings_change_id_seq; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON SEQUENCE admin.kyc_settings_change_id_seq TO ci_readonly;
 
 --
 -- Name: TABLE platform_config; Type: ACL; Schema: admin; Owner: -
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE admin.platform_config TO service_role;
+GRANT SELECT ON TABLE admin.platform_config TO ci_readonly;
 
 --
--- Name: TABLE conversation; Type: ACL; Schema: fico; Owner: -
+-- Name: TABLE product_catalog; Type: ACL; Schema: admin; Owner: -
 --
 
-GRANT SELECT ON TABLE fico.conversation TO authenticated;
-GRANT ALL ON TABLE fico.conversation TO service_role;
+GRANT SELECT ON TABLE admin.product_catalog TO ci_readonly;
 
 --
--- Name: TABLE message; Type: ACL; Schema: fico; Owner: -
+-- Name: TABLE product_limits; Type: ACL; Schema: admin; Owner: -
 --
 
-GRANT SELECT ON TABLE fico.message TO authenticated;
-GRANT ALL ON TABLE fico.message TO service_role;
+GRANT SELECT ON TABLE admin.product_limits TO ci_readonly;
 
 --
--- Name: TABLE message_meter; Type: ACL; Schema: fico; Owner: -
+-- Name: TABLE schema_migration; Type: ACL; Schema: admin; Owner: -
 --
 
-GRANT SELECT ON TABLE fico.message_meter TO authenticated;
-GRANT ALL ON TABLE fico.message_meter TO service_role;
+GRANT SELECT ON TABLE admin.schema_migration TO ci_readonly;
 
 --
--- Name: TABLE profile; Type: ACL; Schema: fico; Owner: -
+-- Name: TABLE sync_log; Type: ACL; Schema: admin; Owner: -
 --
 
-GRANT SELECT ON TABLE fico.profile TO authenticated;
-GRANT ALL ON TABLE fico.profile TO service_role;
+GRANT SELECT ON TABLE admin.sync_log TO ci_readonly;
+
+--
+-- Name: TABLE sync_state; Type: ACL; Schema: admin; Owner: -
+--
+
+GRANT SELECT ON TABLE admin.sync_state TO ci_readonly;
 
 --
 -- Name: TABLE holding_prices; Type: ACL; Schema: finance; Owner: -
@@ -10832,12 +11944,80 @@ GRANT ALL ON TABLE fico.profile TO service_role;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE finance.holding_prices TO authenticated;
 GRANT SELECT ON TABLE finance.holding_prices TO anon;
+GRANT SELECT ON TABLE finance.holding_prices TO ci_readonly;
 
 --
 -- Name: TABLE holdings; Type: ACL; Schema: finance; Owner: -
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE finance.holdings TO authenticated;
+GRANT SELECT ON TABLE finance.holdings TO ci_readonly;
+
+--
+-- Name: TABLE aggregate_sequence; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.aggregate_sequence TO ci_readonly;
+
+--
+-- Name: TABLE bid_shadow; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.bid_shadow TO ci_readonly;
+
+--
+-- Name: TABLE chat_refused; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.chat_refused TO ci_readonly;
+
+--
+-- Name: TABLE deal_documents; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.deal_documents TO ci_readonly;
+
+--
+-- Name: TABLE document_submission; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.document_submission TO ci_readonly;
+
+--
+-- Name: SEQUENCE emit_error_id_seq; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON SEQUENCE integration.emit_error_id_seq TO ci_readonly;
+
+--
+-- Name: TABLE identity_disclosure; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.identity_disclosure TO ci_readonly;
+
+--
+-- Name: TABLE identity_release; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.identity_release TO ci_readonly;
+
+--
+-- Name: TABLE inbox; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.inbox TO ci_readonly;
+
+--
+-- Name: TABLE inbox_watermark; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.inbox_watermark TO ci_readonly;
+
+--
+-- Name: TABLE market_snapshot; Type: ACL; Schema: integration; Owner: -
+--
+
+GRANT SELECT ON TABLE integration.market_snapshot TO ci_readonly;
 
 --
 -- Name: TABLE account_closures; Type: ACL; Schema: public; Owner: -
@@ -10845,6 +12025,7 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE finance.holdings TO authenticated;
 
 GRANT ALL ON TABLE public.account_closures TO postgres;
 GRANT SELECT,INSERT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN,UPDATE ON TABLE public.account_closures TO service_role;
+GRANT SELECT ON TABLE public.account_closures TO ci_readonly;
 
 --
 -- Name: TABLE account_closures_due_for_erasure; Type: ACL; Schema: public; Owner: -
@@ -10852,6 +12033,7 @@ GRANT SELECT,INSERT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN,UPDATE ON TABLE public.
 
 GRANT ALL ON TABLE public.account_closures_due_for_erasure TO postgres;
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.account_closures_due_for_erasure TO service_role;
+GRANT SELECT ON TABLE public.account_closures_due_for_erasure TO ci_readonly;
 
 --
 -- Name: TABLE activity_events; Type: ACL; Schema: public; Owner: -
@@ -10860,6 +12042,7 @@ GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.account_closur
 GRANT ALL ON TABLE public.activity_events TO postgres;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.activity_events TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.activity_events TO service_role;
+GRANT SELECT ON TABLE public.activity_events TO ci_readonly;
 
 --
 -- Name: TABLE advisor_messages; Type: ACL; Schema: public; Owner: -
@@ -10868,6 +12051,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.activity_events TO se
 GRANT ALL ON TABLE public.advisor_messages TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.advisor_messages TO service_role;
 GRANT SELECT,INSERT,DELETE ON TABLE public.advisor_messages TO authenticated;
+GRANT SELECT ON TABLE public.advisor_messages TO ci_readonly;
 
 --
 -- Name: TABLE ai_usage; Type: ACL; Schema: public; Owner: -
@@ -10875,27 +12059,21 @@ GRANT SELECT,INSERT,DELETE ON TABLE public.advisor_messages TO authenticated;
 
 GRANT ALL ON TABLE public.ai_usage TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.ai_usage TO service_role;
+GRANT SELECT ON TABLE public.ai_usage TO ci_readonly;
 
 --
 -- Name: TABLE app_client_seen; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.app_client_seen TO postgres;
+GRANT SELECT ON TABLE public.app_client_seen TO ci_readonly;
 
 --
 -- Name: TABLE app_error_report; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.app_error_report TO postgres;
-
---
--- Name: TABLE app_features; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.app_features TO postgres;
-GRANT SELECT ON TABLE public.app_features TO anon;
-GRANT SELECT ON TABLE public.app_features TO authenticated;
-GRANT ALL ON TABLE public.app_features TO service_role;
+GRANT SELECT ON TABLE public.app_error_report TO ci_readonly;
 
 --
 -- Name: TABLE app_release_policy; Type: ACL; Schema: public; Owner: -
@@ -10905,6 +12083,7 @@ GRANT ALL ON TABLE public.app_release_policy TO postgres;
 GRANT SELECT ON TABLE public.app_release_policy TO anon;
 GRANT SELECT ON TABLE public.app_release_policy TO authenticated;
 GRANT SELECT ON TABLE public.app_release_policy TO service_role;
+GRANT SELECT ON TABLE public.app_release_policy TO ci_readonly;
 
 --
 -- Name: TABLE audit_events; Type: ACL; Schema: public; Owner: -
@@ -10913,6 +12092,7 @@ GRANT SELECT ON TABLE public.app_release_policy TO service_role;
 GRANT ALL ON TABLE public.audit_events TO postgres;
 GRANT SELECT,INSERT ON TABLE public.audit_events TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.audit_events TO service_role;
+GRANT SELECT ON TABLE public.audit_events TO ci_readonly;
 
 --
 -- Name: TABLE audit_logs; Type: ACL; Schema: public; Owner: -
@@ -10921,6 +12101,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.audit_events TO servi
 GRANT ALL ON TABLE public.audit_logs TO postgres;
 GRANT SELECT,INSERT ON TABLE public.audit_logs TO authenticated;
 GRANT SELECT,INSERT,REFERENCES,TRIGGER,MAINTAIN ON TABLE public.audit_logs TO service_role;
+GRANT SELECT ON TABLE public.audit_logs TO ci_readonly;
 
 --
 -- Name: TABLE bid_acceptances; Type: ACL; Schema: public; Owner: -
@@ -10929,6 +12110,7 @@ GRANT SELECT,INSERT,REFERENCES,TRIGGER,MAINTAIN ON TABLE public.audit_logs TO se
 GRANT ALL ON TABLE public.bid_acceptances TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.bid_acceptances TO authenticated;
 GRANT ALL ON TABLE public.bid_acceptances TO service_role;
+GRANT SELECT ON TABLE public.bid_acceptances TO ci_readonly;
 
 --
 -- Name: TABLE client_documents; Type: ACL; Schema: public; Owner: -
@@ -10937,6 +12119,7 @@ GRANT ALL ON TABLE public.bid_acceptances TO service_role;
 GRANT ALL ON TABLE public.client_documents TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_documents TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_documents TO service_role;
+GRANT SELECT ON TABLE public.client_documents TO ci_readonly;
 
 --
 -- Name: TABLE client_dossier; Type: ACL; Schema: public; Owner: -
@@ -10945,6 +12128,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_documents TO s
 GRANT ALL ON TABLE public.client_dossier TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_dossier TO authenticated;
 GRANT ALL ON TABLE public.client_dossier TO service_role;
+GRANT SELECT ON TABLE public.client_dossier TO ci_readonly;
 
 --
 -- Name: TABLE client_financial_snapshot; Type: ACL; Schema: public; Owner: -
@@ -10953,6 +12137,7 @@ GRANT ALL ON TABLE public.client_dossier TO service_role;
 GRANT ALL ON TABLE public.client_financial_snapshot TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_financial_snapshot TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_financial_snapshot TO service_role;
+GRANT SELECT ON TABLE public.client_financial_snapshot TO ci_readonly;
 
 --
 -- Name: TABLE client_loan_details; Type: ACL; Schema: public; Owner: -
@@ -10961,14 +12146,52 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_financial_snap
 GRANT ALL ON TABLE public.client_loan_details TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_loan_details TO authenticated;
 GRANT ALL ON TABLE public.client_loan_details TO service_role;
+GRANT SELECT ON TABLE public.client_loan_details TO ci_readonly;
 
 --
 -- Name: TABLE clients; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.clients TO postgres;
-GRANT SELECT,UPDATE ON TABLE public.clients TO authenticated;
+GRANT SELECT ON TABLE public.clients TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.clients TO service_role;
+GRANT SELECT ON TABLE public.clients TO ci_readonly;
+
+--
+-- Name: COLUMN clients.full_name; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(full_name) ON TABLE public.clients TO authenticated;
+
+--
+-- Name: COLUMN clients.first_name; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(first_name) ON TABLE public.clients TO authenticated;
+
+--
+-- Name: COLUMN clients.last_name; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(last_name) ON TABLE public.clients TO authenticated;
+
+--
+-- Name: COLUMN clients.address_line_1; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(address_line_1) ON TABLE public.clients TO authenticated;
+
+--
+-- Name: COLUMN clients.city; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(city) ON TABLE public.clients TO authenticated;
+
+--
+-- Name: COLUMN clients.country; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT UPDATE(country) ON TABLE public.clients TO authenticated;
 
 --
 -- Name: TABLE compliance_details; Type: ACL; Schema: public; Owner: -
@@ -10977,6 +12200,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.clients TO service_ro
 GRANT ALL ON TABLE public.compliance_details TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.compliance_details TO authenticated;
 GRANT ALL ON TABLE public.compliance_details TO service_role;
+GRANT SELECT ON TABLE public.compliance_details TO ci_readonly;
 
 --
 -- Name: TABLE client_profile_view; Type: ACL; Schema: public; Owner: -
@@ -10984,6 +12208,7 @@ GRANT ALL ON TABLE public.compliance_details TO service_role;
 
 GRANT ALL ON TABLE public.client_profile_view TO postgres;
 GRANT SELECT ON TABLE public.client_profile_view TO authenticated;
+GRANT SELECT ON TABLE public.client_profile_view TO ci_readonly;
 
 --
 -- Name: TABLE client_vault_access_log; Type: ACL; Schema: public; Owner: -
@@ -10992,6 +12217,7 @@ GRANT SELECT ON TABLE public.client_profile_view TO authenticated;
 GRANT ALL ON TABLE public.client_vault_access_log TO postgres;
 GRANT INSERT ON TABLE public.client_vault_access_log TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_vault_access_log TO service_role;
+GRANT SELECT ON TABLE public.client_vault_access_log TO ci_readonly;
 
 --
 -- Name: TABLE client_vault_document; Type: ACL; Schema: public; Owner: -
@@ -11000,6 +12226,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.client_vault_access_l
 GRANT ALL ON TABLE public.client_vault_document TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_vault_document TO authenticated;
 GRANT ALL ON TABLE public.client_vault_document TO service_role;
+GRANT SELECT ON TABLE public.client_vault_document TO ci_readonly;
 
 --
 -- Name: TABLE client_vault_property; Type: ACL; Schema: public; Owner: -
@@ -11008,6 +12235,7 @@ GRANT ALL ON TABLE public.client_vault_document TO service_role;
 GRANT ALL ON TABLE public.client_vault_property TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.client_vault_property TO authenticated;
 GRANT ALL ON TABLE public.client_vault_property TO service_role;
+GRANT SELECT ON TABLE public.client_vault_property TO ci_readonly;
 
 --
 -- Name: TABLE couple_link; Type: ACL; Schema: public; Owner: -
@@ -11015,6 +12243,7 @@ GRANT ALL ON TABLE public.client_vault_property TO service_role;
 
 GRANT ALL ON TABLE public.couple_link TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.couple_link TO service_role;
+GRANT SELECT ON TABLE public.couple_link TO ci_readonly;
 
 --
 -- Name: TABLE couple_relationship_document; Type: ACL; Schema: public; Owner: -
@@ -11022,6 +12251,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.couple_link TO servic
 
 GRANT ALL ON TABLE public.couple_relationship_document TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.couple_relationship_document TO service_role;
+GRANT SELECT ON TABLE public.couple_relationship_document TO ci_readonly;
 
 --
 -- Name: TABLE employment_details; Type: ACL; Schema: public; Owner: -
@@ -11030,6 +12260,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.couple_relationship_d
 GRANT ALL ON TABLE public.employment_details TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.employment_details TO authenticated;
 GRANT ALL ON TABLE public.employment_details TO service_role;
+GRANT SELECT ON TABLE public.employment_details TO ci_readonly;
 
 --
 -- Name: TABLE kyc_scan_attempts; Type: ACL; Schema: public; Owner: -
@@ -11037,6 +12268,7 @@ GRANT ALL ON TABLE public.employment_details TO service_role;
 
 GRANT ALL ON TABLE public.kyc_scan_attempts TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.kyc_scan_attempts TO service_role;
+GRANT SELECT ON TABLE public.kyc_scan_attempts TO ci_readonly;
 
 --
 -- Name: TABLE kyc_settings; Type: ACL; Schema: public; Owner: -
@@ -11045,6 +12277,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.kyc_scan_attempts TO 
 GRANT ALL ON TABLE public.kyc_settings TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.kyc_settings TO authenticated;
 GRANT ALL ON TABLE public.kyc_settings TO service_role;
+GRANT SELECT ON TABLE public.kyc_settings TO ci_readonly;
 
 --
 -- Name: TABLE kyc_submissions; Type: ACL; Schema: public; Owner: -
@@ -11053,6 +12286,7 @@ GRANT ALL ON TABLE public.kyc_settings TO service_role;
 GRANT ALL ON TABLE public.kyc_submissions TO postgres;
 GRANT SELECT,INSERT ON TABLE public.kyc_submissions TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.kyc_submissions TO service_role;
+GRANT SELECT ON TABLE public.kyc_submissions TO ci_readonly;
 
 --
 -- Name: TABLE market_data; Type: ACL; Schema: public; Owner: -
@@ -11062,6 +12296,7 @@ GRANT ALL ON TABLE public.market_data TO postgres;
 GRANT SELECT ON TABLE public.market_data TO anon;
 GRANT SELECT ON TABLE public.market_data TO authenticated;
 GRANT ALL ON TABLE public.market_data TO service_role;
+GRANT SELECT ON TABLE public.market_data TO ci_readonly;
 
 --
 -- Name: TABLE market_deposit_rates; Type: ACL; Schema: public; Owner: -
@@ -11071,6 +12306,7 @@ GRANT ALL ON TABLE public.market_deposit_rates TO postgres;
 GRANT SELECT ON TABLE public.market_deposit_rates TO anon;
 GRANT SELECT ON TABLE public.market_deposit_rates TO authenticated;
 GRANT ALL ON TABLE public.market_deposit_rates TO service_role;
+GRANT SELECT ON TABLE public.market_deposit_rates TO ci_readonly;
 
 --
 -- Name: TABLE market_fx_rates; Type: ACL; Schema: public; Owner: -
@@ -11080,6 +12316,7 @@ GRANT ALL ON TABLE public.market_fx_rates TO postgres;
 GRANT SELECT ON TABLE public.market_fx_rates TO anon;
 GRANT SELECT ON TABLE public.market_fx_rates TO authenticated;
 GRANT ALL ON TABLE public.market_fx_rates TO service_role;
+GRANT SELECT ON TABLE public.market_fx_rates TO ci_readonly;
 
 --
 -- Name: TABLE market_lending_rates; Type: ACL; Schema: public; Owner: -
@@ -11089,6 +12326,7 @@ GRANT ALL ON TABLE public.market_lending_rates TO postgres;
 GRANT SELECT ON TABLE public.market_lending_rates TO anon;
 GRANT SELECT ON TABLE public.market_lending_rates TO authenticated;
 GRANT ALL ON TABLE public.market_lending_rates TO service_role;
+GRANT SELECT ON TABLE public.market_lending_rates TO ci_readonly;
 
 --
 -- Name: TABLE market_news; Type: ACL; Schema: public; Owner: -
@@ -11098,6 +12336,7 @@ GRANT ALL ON TABLE public.market_news TO postgres;
 GRANT SELECT ON TABLE public.market_news TO anon;
 GRANT SELECT ON TABLE public.market_news TO authenticated;
 GRANT ALL ON TABLE public.market_news TO service_role;
+GRANT SELECT ON TABLE public.market_news TO ci_readonly;
 
 --
 -- Name: TABLE market_preferences; Type: ACL; Schema: public; Owner: -
@@ -11106,6 +12345,7 @@ GRANT ALL ON TABLE public.market_news TO service_role;
 GRANT ALL ON TABLE public.market_preferences TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.market_preferences TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.market_preferences TO service_role;
+GRANT SELECT ON TABLE public.market_preferences TO ci_readonly;
 
 --
 -- Name: TABLE market_stories; Type: ACL; Schema: public; Owner: -
@@ -11115,6 +12355,7 @@ GRANT ALL ON TABLE public.market_stories TO postgres;
 GRANT SELECT ON TABLE public.market_stories TO anon;
 GRANT SELECT ON TABLE public.market_stories TO authenticated;
 GRANT ALL ON TABLE public.market_stories TO service_role;
+GRANT SELECT ON TABLE public.market_stories TO ci_readonly;
 
 --
 -- Name: TABLE notifications; Type: ACL; Schema: public; Owner: -
@@ -11123,6 +12364,7 @@ GRANT ALL ON TABLE public.market_stories TO service_role;
 GRANT ALL ON TABLE public.notifications TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.notifications TO authenticated;
 GRANT ALL ON TABLE public.notifications TO service_role;
+GRANT SELECT ON TABLE public.notifications TO ci_readonly;
 
 --
 -- Name: TABLE offer_listing; Type: ACL; Schema: public; Owner: -
@@ -11131,6 +12373,7 @@ GRANT ALL ON TABLE public.notifications TO service_role;
 GRANT ALL ON TABLE public.offer_listing TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.offer_listing TO service_role;
 GRANT SELECT ON TABLE public.offer_listing TO authenticated;
+GRANT SELECT ON TABLE public.offer_listing TO ci_readonly;
 
 --
 -- Name: TABLE request_allocations; Type: ACL; Schema: public; Owner: -
@@ -11139,6 +12382,7 @@ GRANT SELECT ON TABLE public.offer_listing TO authenticated;
 GRANT ALL ON TABLE public.request_allocations TO postgres;
 GRANT SELECT,INSERT ON TABLE public.request_allocations TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_allocations TO service_role;
+GRANT SELECT ON TABLE public.request_allocations TO ci_readonly;
 
 --
 -- Name: TABLE request_decisions; Type: ACL; Schema: public; Owner: -
@@ -11146,6 +12390,16 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_allocations T
 
 GRANT ALL ON TABLE public.request_decisions TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_decisions TO service_role;
+GRANT SELECT ON TABLE public.request_decisions TO ci_readonly;
+
+--
+-- Name: TABLE request_draft; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.request_draft TO postgres;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.request_draft TO authenticated;
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_draft TO service_role;
+GRANT SELECT ON TABLE public.request_draft TO ci_readonly;
 
 --
 -- Name: TABLE request_invitation; Type: ACL; Schema: public; Owner: -
@@ -11153,6 +12407,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_decisions TO 
 
 GRANT ALL ON TABLE public.request_invitation TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_invitation TO service_role;
+GRANT SELECT ON TABLE public.request_invitation TO ci_readonly;
 
 --
 -- Name: TABLE request_message_template; Type: ACL; Schema: public; Owner: -
@@ -11161,6 +12416,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_invitation TO
 GRANT ALL ON TABLE public.request_message_template TO postgres;
 GRANT SELECT ON TABLE public.request_message_template TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_message_template TO service_role;
+GRANT SELECT ON TABLE public.request_message_template TO ci_readonly;
 
 --
 -- Name: TABLE request_messages; Type: ACL; Schema: public; Owner: -
@@ -11169,6 +12425,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_message_templ
 GRANT ALL ON TABLE public.request_messages TO postgres;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.request_messages TO authenticated;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_messages TO service_role;
+GRANT SELECT ON TABLE public.request_messages TO ci_readonly;
 
 --
 -- Name: TABLE request_participant; Type: ACL; Schema: public; Owner: -
@@ -11176,14 +12433,7 @@ GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_messages TO s
 
 GRANT ALL ON TABLE public.request_participant TO postgres;
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.request_participant TO service_role;
-
---
--- Name: TABLE requests; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.requests TO postgres;
-GRANT SELECT,INSERT ON TABLE public.requests TO authenticated;
-GRANT ALL ON TABLE public.requests TO service_role;
+GRANT SELECT ON TABLE public.request_participant TO ci_readonly;
 
 --
 -- Name: TABLE v_request_patterns; Type: ACL; Schema: public; Owner: -
@@ -11193,11 +12443,54 @@ GRANT ALL ON TABLE public.v_request_patterns TO postgres;
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE public.v_request_patterns TO service_role;
 
 --
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: admin; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA admin GRANT SELECT ON SEQUENCES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: admin; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA admin GRANT SELECT ON TABLES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: fico; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA fico GRANT SELECT ON SEQUENCES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: fico; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA fico GRANT SELECT ON TABLES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: finance; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA finance GRANT SELECT ON SEQUENCES TO ci_readonly;
+
+--
 -- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: finance; Owner: -
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA finance GRANT SELECT ON TABLES TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA finance GRANT SELECT,INSERT,DELETE,UPDATE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA finance GRANT SELECT ON TABLES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: integration; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA integration GRANT SELECT ON SEQUENCES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: integration; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA integration GRANT SELECT ON TABLES TO ci_readonly;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
@@ -11207,6 +12500,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENC
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON SEQUENCES TO ci_readonly;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
@@ -11225,6 +12519,19 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: vault_extract; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA vault_extract GRANT SELECT ON SEQUENCES TO ci_readonly;
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: vault_extract; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA vault_extract GRANT SELECT ON TABLES TO ci_readonly;
 
 --
 -- PostgreSQL database dump complete
