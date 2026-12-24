@@ -86,11 +86,11 @@ jobs:
       # A newer baseline takes in the migrations before it, but not the rows they added: those must be in
       # supabase/reference by then. The same files with main's baseline show which rows there should be.
       - name: A newer baseline loses no rows
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
           git fetch -q --depth=1 origin "$GITHUB_BASE_REF"
           if git diff --quiet FETCH_HEAD -- supabase/baseline/BASELINE; then echo "the baseline is $GITHUB_BASE_REF's"; exit 0; fi
-          cp -r . "$RUNNER_TEMP/before" && cd "$RUNNER_TEMP/before" && git checkout -q FETCH_HEAD -- supabase/baseline
+          cp -R . "$RUNNER_TEMP/before" && cd "$RUNNER_TEMP/before" && git checkout -q FETCH_HEAD -- supabase/baseline
           latest=$(python -c "import sys; sys.path.insert(0, 'scripts'); import app_schema_baseline as b; print(b.ledger_files()[-1])")
           python scripts/app_schema_baseline.py build "$BEFORE" --upto "$latest" > /dev/null
           rows() {   # every row as "table {json}", without what differs from one run to the next: ids and times
