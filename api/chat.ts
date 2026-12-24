@@ -18,6 +18,7 @@ import { appSettings, assistantModel } from "./_lib/appSettings.js";
 type AiParams = { model: string; maxTokens: number };
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
+import { LOAN_RULE, LOAN_TOOL, runLoanTool } from "./_lib/loan-calculator.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -78,6 +79,9 @@ client asks which offer to take, set out the facts side by side (rate, monthly p
 term, conditions, and what is missing, such as fees), ask what matters most to them, and leave the \
 decision with them.`;
 
+/** Rounds of calculator calls in one reply; each round can hold several. */
+const MAX_CALCULATIONS = 3;
+
 // ── Route 1: AI Coach ─────────────────────────────────────────
 async function handleChat(body: ChatBody, apiKey: string, accessToken: string, res: any, ai: AiParams): Promise<void> {
   if (!body?.messages?.length) {
@@ -117,14 +121,36 @@ No tables, headings, divider lines or emoji.`, NO_RECOMMENDATION];
   if (body.journeyCtx) parts.push(`\n=== JOURNEY CONTEXT ===\n${body.journeyCtx}\n=== END ===`);
 
   const anthropic  = new Anthropic({ apiKey, fetch: traffic.fetch("ai.advisor_out") });
-  const completion = await anthropic.messages.create({
-    model: ai.model, max_tokens: ai.maxTokens,
-    system: parts.join("\n"), messages,
-  });
-
-  const reply = completion.content.map((c) => c.type === "text" ? c.text : "").join("").trim();
+  parts.push(LOAN_RULE);
+  const turns: Anthropic.MessageParam[] = [...messages];
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  let reply = "";
+  for (let round = 0; round <= MAX_CALCULATIONS; round++) {
+    const completion = await anthropic.messages.create({
+      model: ai.model, max_tokens: ai.maxTokens,
+      system: parts.join("\n"), messages: turns, tools: [LOAN_TOOL],
+      // The last round must answer: one question never costs more than this many calls.
+      ...(round === MAX_CALCULATIONS && { tool_choice: { type: "none" as const } }),
+    });
+    usage.input_tokens  += completion.usage.input_tokens;
+    usage.output_tokens += completion.usage.output_tokens;
+    if (completion.stop_reason !== "tool_use") {
+      reply = completion.content.map((c) => c.type === "text" ? c.text : "").join("").trim();
+      break;
+    }
+    turns.push({ role: "assistant", content: completion.content });
+    turns.push({
+      role: "user",
+      content: completion.content.flatMap((c) => {
+        if (c.type !== "tool_use") return [];
+        const out = c.name === LOAN_TOOL.name ? runLoanTool(c.input) : { text: "Unknown tool.", isError: true };
+        return [{ type: "tool_result" as const, tool_use_id: c.id, content: out.text, is_error: out.isError }];
+      }),
+    });
+  }
+  if (!reply) throw new Error("empty reply");   // the client says "try again" and does not count the message
   // Flat shape — client reads data.reply / data.usage directly (not nested under data.data)
-  res.status(200).json({ reply, usage: { input_tokens: completion.usage.input_tokens, output_tokens: completion.usage.output_tokens } });
+  res.status(200).json({ reply, usage });
 }
 
 // ── Route 2: Journey affordability calculator ─────────────────
