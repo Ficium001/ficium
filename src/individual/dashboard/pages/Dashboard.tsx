@@ -163,7 +163,8 @@ export default function Dashboard() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
 
         {profile && (
-          <OnboardingBanners kycVerified={kycVerified} hasDossier={hasDossier} />
+          <OnboardingBanners kycVerified={kycVerified}
+            kycInReview={profile?.kycStatus === "pending_review" || profile?.kycStatus === "under_review"} hasDossier={hasDossier} />
         )}
 
         <DraftBanner />

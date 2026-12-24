@@ -10,6 +10,7 @@ SET LOCAL session_replication_role = replica;  -- fixtures only
 INSERT INTO auth.users (id, email) SELECT me, 'me@name.test' FROM t UNION ALL SELECT nameless, 'no@name.test' FROM t;
 INSERT INTO public.clients (id, email, full_name, phone) SELECT me, 'me@name.test', ' Sam Sample ', '+230 5000 0000' FROM t
   UNION ALL SELECT nameless, 'no@name.test', '', NULL FROM t;
+UPDATE public.clients SET kyc_status = 'verified' WHERE id IN (SELECT me FROM t UNION ALL SELECT nameless FROM t);  -- only they can post
 SET LOCAL session_replication_role = origin;
 
 CREATE FUNCTION pg_temp.post(p_client uuid, p_fields text[], p_early boolean DEFAULT false, p_early_fields text[] DEFAULT NULL) RETURNS uuid LANGUAGE plpgsql AS $$
