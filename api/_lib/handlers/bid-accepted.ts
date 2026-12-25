@@ -17,6 +17,8 @@ interface AcceptedPayload {
   term_months:      number | null;
   /** Business days the bank promised, or null: no time is promised. */
   contact_days:     number | null;
+  /** When the bank must say yes or no, or null: it gives no answer through Ficium. */
+  answer_due_at:    string | null;
 }
 
 function fmtMUR(n: number): string {
@@ -28,7 +30,9 @@ function fmtMUR(n: number): string {
 export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<void> {
   const db      = getServiceDb();
   const termStr = p.term_months ? ` over ${p.term_months} months` : "";
-  const contact = p.contact_days ? ` Expect contact within ${p.contact_days} business day${p.contact_days === 1 ? "" : "s"}.` : "";
+  const due = p.answer_due_at
+    ? new Date(p.answer_due_at).toLocaleDateString("en-GB", { timeZone: "Indian/Mauritius", weekday: "short", day: "numeric", month: "short" }) : null;
+  const contact = due ? ` It checks your file and answers by ${due}.` : p.contact_days ? ` Expect contact within ${p.contact_days} business day${p.contact_days === 1 ? "" : "s"}.` : "";
   // rate comes as decimal (0.02) from portal-api — convert to percentage for display
   const rateDisplay = (p.rate * 100).toFixed(2);
 
@@ -46,7 +50,7 @@ export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<
     const { error } = await (db as any).from("notifications").insert({
       user_id:  p.client_id,
       kind:     "bid_accepted",
-      title:    `Offer accepted — ${p.institution_name} will be in touch`,
+      title:    due ? `${p.institution_name} is checking your file` : `Offer accepted — ${p.institution_name} will be in touch`,
       body:     `You accepted ${fmtMUR(p.amount_offered)} at ${rateDisplay}% p.a.${termStr}.${contact}`,
       link:     `/requests/${p.request_id}`,
       metadata: { bid_id: p.bid_id, request_id: p.request_id },

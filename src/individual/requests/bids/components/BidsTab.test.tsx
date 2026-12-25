@@ -15,7 +15,7 @@ const bid = (id: string, rate: number, over: Partial<Bid> = {}): Bid => ({
 });
 const request = (over: Partial<RequestDetail> = {}): RequestDetail => ({
   id: "r", productType: "personal_loan", amount: 1_000_000, purpose: "", preferredTermMonths: 60, maxRate: null,
-  decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, sharedOnPosting: [], ...over,
+  decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, sharedOnPosting: [], acceptance: null, ...over,
 });
 
 function show(bids: Bid[], over: Partial<RequestDetail> = {}, onAccept = vi.fn(async (): Promise<string | null> => null)) {
@@ -66,6 +66,9 @@ describe("BidsTab", () => {
     const dialog = screen.getByRole("alertdialog");
     expect(dialog.textContent).toMatch(/Accept the offer from Bank C\?/);
     expect(dialog.textContent).toMatch(/7\.00%/);
+    expect(dialog.textContent).toMatch(/It can still say no/);
+    expect(dialog.textContent).toMatch(/Your other offers wait/);
+    for (const item of ["Name", "Phone", "Email", "Address", "Date of birth", "ID number"]) expect(within(dialog).getByText(item)).toBeInTheDocument();
     expect(onAccept).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Go back" }));
@@ -73,7 +76,7 @@ describe("BidsTab", () => {
     expect(onAccept).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Accept the offer from Bank C" }));
-    fireEvent.click(screen.getByRole("button", { name: "Accept this offer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and share my details" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(onAccept).toHaveBeenCalledExactlyOnceWith(LOANS[2]);
   });
@@ -81,7 +84,7 @@ describe("BidsTab", () => {
   it("keeps the dialog open and says what went wrong", async () => {
     show(LOANS, {}, vi.fn(async () => "This offer couldn't be accepted."));
     fireEvent.click(screen.getByRole("button", { name: "Accept the offer from Bank A" }));
-    fireEvent.click(screen.getByRole("button", { name: "Accept this offer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and share my details" }));
     expect((await screen.findByRole("alert")).textContent).toBe("This offer couldn't be accepted.");
   });
 

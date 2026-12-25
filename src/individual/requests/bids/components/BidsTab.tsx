@@ -11,6 +11,7 @@ import { bidKind, bidNotes, bidRows, canStillAccept, sortBids, sortOptions, type
 import { AcceptBidDialog } from "./AcceptBidDialog";
 import { BidCard } from "./BidCard";
 import { BidCompare } from "./BidCompare";
+import { AfterAccept, RefusedNotice } from "@/individual/requests/accepted/AfterAccept";
 import { BiddingClosedState, DealDeclinedState } from "./ClosedStates";
 
 function useCountdown(deadline: string | null) {
@@ -62,6 +63,7 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
   const now = useNow(30_000);
 
   if (request.status === "deal_declined") return <DealDeclinedState requestId={request.id} />;
+  if (request.status === "accepted" && request.acceptance) return <AfterAccept request={request} acceptance={request.acceptance} held={bids} />;
   if (request.status === "accepted") {
     return (
       <div className="flex items-start gap-3 px-4 py-4 bg-success-soft border border-success-line rounded-2xl">
@@ -97,6 +99,9 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
 
   return (
     <div>
+      {request.acceptance?.answer === "declined" && (
+        <RefusedNotice acceptance={request.acceptance} left={bids.filter((b) => !ended(b)).length} />
+      )}
       {open && countdown && (
         <div className={`flex items-center gap-3 px-4 py-3 mb-5 rounded-2xl border text-[13px] ${
           countdown.urgent
@@ -183,7 +188,7 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
       )}
 
       {chosen && (
-        <AcceptBidDialog bid={chosen} rows={bidRows([chosen], kind, asked)} accepting={accepting} error={error}
+        <AcceptBidDialog bid={chosen} rows={bidRows([chosen], kind, asked)} others={bids.filter((b) => b.id !== chosen.id && !ended(b)).length} accepting={accepting} error={error}
           onConfirm={confirm} onClose={() => setChosen(null)} />
       )}
     </div>

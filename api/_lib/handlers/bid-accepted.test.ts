@@ -11,7 +11,7 @@ vi.mock("../db.js", () => ({
 }));
 import { writeBidAcceptedNotification } from "./bid-accepted";
 
-const P = { client_id: "c", request_id: "r", bid_id: "b", institution_name: "MCB", rate: 0.08, rate_type: "fixed", amount_offered: 3e6, term_months: 240 };
+const P = { client_id: "c", request_id: "r", bid_id: "b", institution_name: "MCB", rate: 0.08, rate_type: "fixed", amount_offered: 3e6, term_months: 240, answer_due_at: null as string | null };
 
 describe("the offer accepted alert", () => {
   beforeEach(() => insert.mockReset().mockResolvedValue({ error: null }));
@@ -22,5 +22,12 @@ describe("the offer accepted alert", () => {
   ])("states only what the bank promised (%s)", async (contact_days, end) => {
     await writeBidAcceptedNotification({ ...P, contact_days });
     expect(insert.mock.calls[0][0].body).toMatch(new RegExp(`${end.replace(/\./g, "\\.")}$`));
+  });
+
+  it("says the bank is still checking, and by when it answers, in Mauritius time", async () => {
+    await writeBidAcceptedNotification({ ...P, contact_days: 3, answer_due_at: "2027-01-11T19:59:59Z" });
+    const alert = insert.mock.calls[0][0];
+    expect(alert.title).toBe("MCB is checking your file");
+    expect(alert.body).toMatch(/It checks your file and answers by Mon,? 11 Jan\.$/);
   });
 });

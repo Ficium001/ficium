@@ -118,8 +118,11 @@ async function _handler(req: any, res: any): Promise<void> {
           if (error) throw new Error(error.message);
           return data as Prepared;
         },
-        async complete(ref, outcome, inst) {
-          const { error } = await (db as any).rpc("integration_complete_acceptance", { p_consent_ref: ref, p_outcome: outcome, p_institution: inst });
+        async complete(ref, outcome, inst, given) {
+          const { error } = await (db as any).rpc("integration_complete_acceptance", {
+            p_consent_ref: ref, p_outcome: outcome, p_institution: inst,
+            ...(given && { p_due: given.answerDueAt, p_contact_days: given.contactDays }),
+          });
           if (error) {
             console.error("[accept-bid] completion failed:", outcome, error.message);
             if (outcome === "accepted") notSaved = true;
@@ -162,6 +165,7 @@ async function _handler(req: any, res: any): Promise<void> {
     amount_offered:   Number(reveal.amount_offered) || 0,
     term_months:      reveal.term_months ? Number(reveal.term_months) : null,
     contact_days:     (reveal.contact_within_business_days as number | null) ?? null,
+    answer_due_at:    (reveal.answer_due_at as string | null) ?? null,
   }).catch((e) => console.error("[accept-bid] notification error:", e));
 
   return Response.ok(res, reveal);

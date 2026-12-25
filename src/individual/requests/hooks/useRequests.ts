@@ -5,8 +5,8 @@ import {
   getRequestBids,
   getBidsForRequests,
   acceptBid,
-  cancelRequest, relistRequest, setNamedBidderConsent,
-  type Bid,
+  cancelRequest, relistRequest, setNamedBidderConsent, afterAccept,
+  type AfterAcceptOutcome, type Bid,
 } from "@/individual/requests/api/requests";
 
 // ── Query keys ────────────────────────────────────────────────────────────────
@@ -74,6 +74,15 @@ export function useAcceptBid(requestId: string) {
       queryClient.invalidateQueries({ queryKey: RequestQueryKeys.bids(requestId) });
       queryClient.invalidateQueries({ queryKey: ["tracker", requestId] });
     },
+  });
+}
+
+export function useAfterAccept(requestId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { outcome: AfterAcceptOutcome; amount?: number }) => afterAccept(requestId, v.outcome, v.amount),
+    networkMode: "always",
+    onSuccess: (res) => { if (res.ok) queryClient.invalidateQueries({ queryKey: RequestQueryKeys.all }); },
   });
 }
 

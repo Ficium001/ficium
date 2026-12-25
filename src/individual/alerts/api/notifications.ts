@@ -12,6 +12,9 @@ export type NotificationKind =
   | "bid_received"
   | "bid_accepted"
   | "bid_expired"
+  | "bank_answer" // the bank said yes or no to the offer you accepted
+  | "bank_answer_late"
+  | "money_question"
   | "chat_message" // one per conversation with a provider, counting up while unread
   | "system";
 
