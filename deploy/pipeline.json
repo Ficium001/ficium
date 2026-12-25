@@ -1,0 +1,18 @@
+{
+  "component": "ficium",
+  "checks": ["Secret scan", "Typecheck & build", "Semgrep SAST"],
+  "build": ["npm ci", "npm run build"],
+  "server": "Dockerfile.api",
+  "services": ["ficium-api"],
+  "files": ["dist", "wrangler.jsonc", "scripts/write-runtime-config.mjs", "scripts/migrate.sh", "supabase/migrations"],
+  "databases": [
+    { "name": "App DB", "key": "APP_DB_OPERATOR_URL", "env": "APP_DB_DSN", "run": ["scripts/migrate.sh"] }
+  ],
+  "sites": [
+    {
+      "name": "borrower app",
+      "prepare": "set -a; . deploy/$TARGET.env; set +a; node scripts/write-runtime-config.mjs dist",
+      "worker": { "uat": "uat", "production": "prd" }
+    }
+  ]
+}

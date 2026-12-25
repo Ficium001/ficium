@@ -9,7 +9,8 @@ Tunnel (ficium-infra ADR 0007). The handlers are unchanged.
 | `server/vercel-adapter.ts` | Vercel-compatible `req.query`, `req.body`, raw-body replay for the signed integration channel, `res.status/json/send/redirect`, 4.5 MiB body cap |
 | `server/routes.ts` | The 11 routes, explicit. `server/routes.test.ts` fails if a handler in `api/` is missing here |
 | `server/index.ts` | HTTP server: `/healthz`, 30 s handler timeout (Vercel parity), `Cache-Control: no-store`, request ids, JSON error logs with no detail leaked to clients, graceful SIGTERM drain |
-| `Dockerfile.api`, `railway.json` | Image and Railway deploy settings |
+| `Dockerfile.api` | The image. How it runs on Railway: `ficium-infra` `pipeline/railway/railway.ts` |
+| `deploy/pipeline.json` | What a merge to `main` puts on UAT: App DB migrations, this API, the app |
 
 ## Run locally
 
@@ -36,8 +37,8 @@ service key.
 
 ## Deploy (UAT first)
 
-1. Railway project `ficium-uat` → new service from this repo. `railway.json`
-   selects `Dockerfile.api` and the `/healthz` check.
+1. A merge to `main` deploys to UAT by itself once its checks pass: App DB migrations, then this API, then the
+   app (`ficium-infra` `docs/PIPELINE.md`). Never apply a migration by hand first.
 2. Doppler `ficium-app` / `uat` → sync to that service.
 3. Public networking **off**. The service is reached only through the
    `cloudflared` service in the same project (`api-uat.ficium.net`).

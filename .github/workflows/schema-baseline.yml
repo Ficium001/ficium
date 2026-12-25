@@ -83,6 +83,9 @@ jobs:
           done
           exit $status
 
+      - name: The runner the pipeline uses on a live database (scripts/migrate.sh)
+        run: APP_DB_DSN="$DSN" scripts/migrate.test.sh
+
       # A newer baseline takes in the migrations before it, but not the rows they added: those must be in
       # supabase/reference by then. The same files with main's baseline show which rows there should be.
       - name: A newer baseline loses no rows

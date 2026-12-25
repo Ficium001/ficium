@@ -2,6 +2,8 @@
 
 > **Building a new environment (UAT, production, DR)?** Do not replay this folder. Start from `supabase/baseline/` (see its README), then apply ledger migrations from `20261116120000` on. The run order below is history.
 
+> **A new migration on UAT:** merge it. The delivery pipeline applies it (`scripts/migrate.sh`) just before the code that needs it. What follows is history.
+
 Target database: **Supabase App DB** (`wixfhjlsjkiwfvqewvmt` · `ap-south-1`)
 
 All migrations are applied via the **Supabase SQL editor** in the order below. They are idempotent where possible (`IF NOT EXISTS`, `CREATE OR REPLACE`, `ON CONFLICT DO NOTHING`).
