@@ -11,7 +11,8 @@ team without further translation.
 | Boundary | Crossed by | Control |
 |---|---|---|
 | Borrower app → borrower API | HTTPS, the borrower's JWT | Named operations with checked input; no database client in the app |
-| Borrower API → App DB | The same JWT, passed on | Postgres verifies it; RLS on every table |
+| Borrower API → App DB | The same JWT, passed on, and the API's own key | Postgres verifies both; RLS on every table |
+| Anyone else → App DB | — | Refused (403), a borrower's session included |
 | Borrower app → file storage | HTTPS, a signed link | Made by the borrower API: one place, a few minutes |
 | Vercel functions → portal API | HTTPS, server-to-server | Shared secret, `/public/*` routes |
 | Bank browser → portal API | HTTPS | RS256 JWT from `ficium-auth` |

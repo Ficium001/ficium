@@ -20,7 +20,7 @@ All generated from live by the `schema-baseline` workflow. Never edit by hand:
 |---|---|
 | `platform_pre.sql` | Extensions, and Ficium's own roles (created `NOLOGIN`) |
 | `schema.sql` | `pg_dump --schema-only` of `admin`, `fico`, `finance`, `integration`, `public`, `vault_extract`. No rows, so no client data |
-| `platform_post.sql` | Ours, inside Supabase-managed schemas: storage buckets and their policies, triggers on `auth.users`, cron jobs, the realtime publication, and the **names** of the Vault secrets the cron jobs read (never their values) |
+| `platform_post.sql` | Ours, inside Supabase-managed schemas: storage buckets and their policies, triggers on `auth.users`, cron jobs, the realtime publication, who may use the public address, and the **names** of the Vault secrets the cron jobs read (never their values) |
 | `BASELINE` | `through` (last ledger migration included), when it was taken, a SHA-256 per file |
 
 Cron commands that call this project's edge functions are stored with
