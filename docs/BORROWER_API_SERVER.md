@@ -26,7 +26,7 @@ The app talks to this API and never to the database. Code: `api/v1.ts` and one f
 |---|---|
 | `kernel.ts` | Routing, sign-in, checked input, refusals. Read this first |
 | `everyone.ts` | The same for everybody, no sign-in: settings, products, markets, oldest phone app allowed. Kept for a minute |
-| `account.ts`, `alerts.ts`, `dossier.ts`, `finance.ts`, `identity.ts`, `marketplace.ts`, `requests.ts`, `vault.ts` | One subject each |
+| `account.ts`, `advisor.ts`, `alerts.ts`, `dossier.ts`, `finance.ts`, `identity.ts`, `marketplace.ts`, `requests.ts`, `vault.ts` | One subject each |
 | `audit.ts` | The activity log. What the API does itself, it writes down itself |
 | `files.ts` | Links to send or read one file, for a few minutes. Files never pass through the API |
 

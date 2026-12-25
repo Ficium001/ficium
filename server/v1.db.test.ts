@@ -257,6 +257,20 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(sql(`SELECT count(*) FROM public.client_vault_document WHERE id = '${failed.document.id}'`)).toBe("0");
   });
 
+  it("what was said to the adviser, in order", async () => {
+    const tomorrow = Date.now() + 24 * 3600 * 1000; // a phone whose clock is wrong
+    await does("POST", "/advisor/messages", { question: "Can I afford it?", answer: "Let's look.", askedAt: Date.now() - 1000 });
+    await does("POST", "/advisor/messages", { question: "And a car?", answer: "Yes.", askedAt: tomorrow });
+    expect((await does("GET", "/advisor/messages")).map((m: any) => [m.role, m.content])).toEqual([
+      ["assistant", "Yes."], ["user", "And a car?"], ["assistant", "Let's look."], ["user", "Can I afford it?"],
+    ]);
+    expect((await call(ben, "GET", "/advisor/messages")).data).toEqual([]);
+    await call(ben, "DELETE", "/advisor/messages");
+    expect(await does("GET", "/advisor/messages?limit=1")).toHaveLength(1);
+    await does("DELETE", "/advisor/messages");
+    expect(await does("GET", "/advisor/messages")).toEqual([]);
+  });
+
   it("offers, preferences, and what the phone app reports", async () => {
     expect(await does("GET", "/offers")).toEqual(expect.any(Array));
     expect(await does("GET", "/market-preferences")).toBeNull();

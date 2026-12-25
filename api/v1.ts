@@ -5,6 +5,7 @@
  * version, next to this one.
  */
 import { account } from "./_v1/account.js";
+import { advisor } from "./_v1/advisor.js";
 import { alerts } from "./_v1/alerts.js";
 import { dossier } from "./_v1/dossier.js";
 import { everyone } from "./_v1/everyone.js";
@@ -16,7 +17,7 @@ import { requests } from "./_v1/requests.js";
 import { vault } from "./_v1/vault.js";
 
 export const OPERATIONS = [
-  ...everyone, ...account, ...alerts, ...dossier, ...finance, ...identity, ...marketplace, ...requests, ...vault,
+  ...everyone, ...account, ...advisor, ...alerts, ...dossier, ...finance, ...identity, ...marketplace, ...requests, ...vault,
 ];
 
 export default createHandler(OPERATIONS);
