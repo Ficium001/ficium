@@ -1,4 +1,4 @@
-import { supabase , getCachedUser } from "../../../shared/lib/supabase";
+import { api, type Answer } from "@/shared/lib/api";
 
 /* ---------- Types ---------- */
 
@@ -25,22 +25,17 @@ export type AppNotification = {
   createdAt: string;
 };
 
-/* ---------- Fetch ---------- */
+/* ---------- Read ---------- */
 
-/**
- * Get the current user's notifications, newest first.
- * RLS limits this to rows where user_id = auth.uid().
- */
+type Row = {
+  id: string; kind: NotificationKind; title: string; body: string | null; link: string | null;
+  read_at: string | null; created_at: string;
+};
+
+/** The signed-in user's notifications, newest first. */
 export async function getMyNotifications(limit = 50): Promise<AppNotification[]> {
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("id, kind, title, body, link, read_at, created_at")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-
-  if (error || !data) return [];
-
-  return data.map((row) => ({
+  const { data } = await api.get<Row[]>(`/notifications?limit=${limit}`);
+  return (data ?? []).map((row) => ({
     id: row.id,
     kind: row.kind,
     title: row.title,
@@ -51,43 +46,17 @@ export async function getMyNotifications(limit = 50): Promise<AppNotification[]>
   }));
 }
 
-/* ---------- Mark read ---------- */
+/* ---------- Mark read, clear ---------- */
 
-export async function markAllRead(): Promise<void> {
-  const { error } = await supabase
-    .from("notifications")
-    .update({ read_at: new Date().toISOString() })
-    .is("read_at", null);
-  if (error) throw error; // let react-query roll back the optimistic update
+/** Throws when it didn't work, so react-query rolls back what the screen already shows. */
+async function done(answer: Promise<Answer<null>>): Promise<void> {
+  const { error } = await answer;
+  if (error) throw new Error(error.message);
 }
 
-export async function markOneRead(id: string): Promise<void> {
-  const { error } = await supabase
-    .from("notifications")
-    .update({ read_at: new Date().toISOString() })
-    .eq("id", id)
-    .is("read_at", null); // only update if still unread (idempotent)
-  if (error) throw error;
-}
-
-/* ---------- Clear (delete) ---------- */
-
-/**
- * Delete all of the current user's notifications.
- * RLS (`notifications_owner`, user_id = auth.uid()) already scopes the
- * delete; the explicit user_id filter is defence-in-depth and satisfies
- * supabase-js's requirement that DELETE carries a filter.
- */
-export async function clearAllNotifications(): Promise<void> {
-  const { data: { user }, error: authError } = await getCachedUser();
-  if (authError || !user) throw authError ?? new Error("Not authenticated");
-
-  const { error } = await supabase
-    .from("notifications")
-    .delete()
-    .eq("user_id", user.id);
-  if (error) throw error;
-}
+export const markAllRead = () => done(api.post("/notifications/read"));
+export const markOneRead = (id: string) => done(api.post(`/notifications/${id}/read`));
+export const clearAllNotifications = () => done(api.delete("/notifications"));
 
 /* ---------- Helpers ---------- */
 

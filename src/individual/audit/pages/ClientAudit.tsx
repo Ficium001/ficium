@@ -1,11 +1,11 @@
 // =============================================================
 // Ficium — Client Audit Trail
-// Shows the client their own action history from public.audit_events
+// Shows the client their own action history
 // WORM — read only, append-only log
 // =============================================================
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "../../../shared/lib/supabase";
+import { api } from "../../../shared/lib/api";
 
 type AuditRow = {
   id: string;
@@ -17,17 +17,15 @@ type AuditRow = {
   created_at: string;
 };
 
+const MOST = 1000; // what our API gives at once
+
 function useClientAudit(limit = 50) {
   return useQuery<AuditRow[]>({
     queryKey: ["client-audit", limit],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("audit_events")
-        .select("id, action_category, event_label, resource_type, outcome, outcome_note, created_at")
-        .order("created_at", { ascending: false })
-        .limit(limit);
-      if (error) throw error;
-      return (data ?? []) as AuditRow[];
+      const { data, error } = await api.get<AuditRow[]>(`/activity?limit=${Math.min(limit, MOST)}`);
+      if (error) throw new Error(error.message);
+      return data;
     },
     staleTime: 30 * 1000,
   });

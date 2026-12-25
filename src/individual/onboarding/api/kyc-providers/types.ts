@@ -5,8 +5,6 @@
 // =============================================================
 
 export interface KycVerifyInput {
-  userId:         string;
-  fullName?:      string;
   documentType:   "national_id" | "passport" | "drivers_license" | "other";
   documentNumber: string;
   dateOfBirth:    string;
@@ -15,11 +13,11 @@ export interface KycVerifyInput {
   city?:          string;
   postalCode?:    string;
   country:        string;
-  /** Supabase Storage path for the uploaded ID document */
+  /** Where storage keeps the uploaded ID document */
   idDocumentPath:      string;
-  /** Supabase Storage path for the uploaded selfie */
+  /** Where storage keeps the uploaded selfie */
   selfiePath:          string;
-  /** Supabase Storage path for the uploaded proof of address (optional by policy) */
+  /** Where storage keeps the uploaded proof of address (optional by policy) */
   proofOfAddressPath?: string;
   /** Nationality (country name) — may differ from country of residence */
   nationality?:        string;
@@ -27,7 +25,7 @@ export interface KycVerifyInput {
   residenceStatus?:    "citizen" | "permanent_resident" | "work_permit" | "student_permit" | "other";
   /** Whether nationality === country of residence */
   sameNationalityResidence?: boolean;
-  /** Supabase Storage path for work/student permit (if applicable) */
+  /** Where storage keeps work/student permit (if applicable) */
   permitPath?:         string;
 }
 

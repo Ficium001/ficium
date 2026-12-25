@@ -135,7 +135,7 @@ export default function Dossier() {
         missedRepayments: data.missedRepayments, blacklisted: data.blacklisted,
         bankruptcy: data.bankruptcy, legalDisputes: data.legalDisputes,
       },
-    }, { isUpdate });
+    });
     if (!result.ok) { setSubmitError(result.error); return; }
     // Everything that shows these figures re-reads them from the database.
     for (const key of [["dossier"], ["profile"], ["financial_snapshot"]]) {

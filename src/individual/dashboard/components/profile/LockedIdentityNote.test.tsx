@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/shared/lib/supabase", () => ({ supabase: { rpc }, getCachedUser: vi.fn() }));
+const post = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/lib/api", () => ({ api: { post } }));
 import { LockedIdentityNote } from "./ProfileComponents";
 
 const show = (inReview = false) => {
@@ -13,21 +13,21 @@ const show = (inReview = false) => {
 };
 
 describe("LockedIdentityNote", () => {
-  beforeEach(() => rpc.mockReset());
+  beforeEach(() => post.mockReset());
 
   it("says what changing costs before anything happens, then unlocks", async () => {
-    rpc.mockResolvedValue({ data: { ok: true }, error: null });
+    post.mockResolvedValue({ data: { ok: true }, error: null });
     const onReopened = show();
     fireEvent.click(screen.getByText("Change my details"));
     expect(screen.getByText(/no longer be verified/)).toBeTruthy();
-    expect(rpc).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Change details"));
     await waitFor(() => expect(onReopened).toHaveBeenCalled());
-    expect(rpc).toHaveBeenCalledWith("reopen_identity");
+    expect(post).toHaveBeenCalledWith("/identity/reopen");
   });
 
   it("explains a refusal and stays locked", async () => {
-    rpc.mockResolvedValue({ data: { ok: false, error: "request_live" }, error: null });
+    post.mockResolvedValue({ data: { ok: false, error: "request_live" }, error: null });
     const onReopened = show();
     fireEvent.click(screen.getByText("Change my details"));
     fireEvent.click(screen.getByText("Change details"));

@@ -1,4 +1,4 @@
-import { STALE_AFTER_MS } from "../api/supabase";
+import { STALE_AFTER_MS } from "../api/live";
 import { Sparkline }    from "./Sparkline";
 import { ChangeBadge }  from "./ChangeBadge";
 import type { Ticker }  from "../types";

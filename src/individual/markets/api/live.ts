@@ -1,4 +1,4 @@
-import { supabase }   from "@/shared/lib/supabase";
+import { api }        from "@/shared/lib/api";
 import { TICKER_CONFIGS } from "../config/tickers";
 import type {
   MarketDataResult, NewsResult,
@@ -7,12 +7,25 @@ import type {
   NewsItem, StoryItem, Direction, NewsCategory,
 } from "../types";
 
+/* What our API answers (api/_v1/everyone.ts). */
+type TickerRow = {
+  ticker_id: string; value: number; display_value: string | null; change_pct: number | null; direction: string | null;
+  history: unknown; fetched_at: string;
+};
+type FxRow = { currency_code: string; bank_name: string; buy_rate: number; sell_rate: number; rate_basis: string | null };
+type NewsRow = {
+  id: string; headline: string; category: string; emoji: string; plain_english: string; body: string | null; scope: string | null;
+  source_name: string | null; source_url: string | null; published_at: string; related_ticker_id: string | null;
+};
+type StoryRow = {
+  id: string; emoji: string; category: string; related_cta: boolean | null; generated_at: string | null;
+  headline_everyday: string; plain_everyday: string; detail_everyday: string | null;
+  headline_finance: string; plain_finance: string; detail_finance: string | null;
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Supabase adapter — reads from the six market_* tables populated by the
-// Edge Function cron. Falls through to mock values when a table is empty
-// so the page is never broken before live data starts flowing.
-//
-// Swap in api/index.ts: export { ... } from "./supabase"
+// Live market data, as the Edge Function cron last stored it. Shows "—" for
+// what isn't there yet, so the page is never broken.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -47,15 +60,8 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
   // shown only when they are real bank quotes (rate_basis = "live"); rows
   // computed from one mid-market rate plus assumed spreads must not name a
   // "best bank". Both return when real per-bank feeds exist.
-  const [tickerRes, fxRes] = await Promise.all([
-    supabase.from("market_data").select("*"),
-    supabase.from("market_fx_rates").select("*").eq("rate_basis", "live"),
-  ]);
-
-
-  // Surface any Supabase errors to the browser console for debugging
-  if (tickerRes.error)  console.error("[markets] market_data error:",          tickerRes.error);
-  if (fxRes.error)      console.error("[markets] market_fx_rates error:",      fxRes.error);
+  const { data, error } = await api.get<{ tickers: TickerRow[]; fx: FxRow[] }>("/markets");
+  if (error) console.error("[markets] markets error:", error);
 
   // ── Ticker readings ──
   const readings = {} as MarketDataResult["readings"];
@@ -75,7 +81,7 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
   }
 
   let newest: Date | null = null;
-  for (const row of tickerRes.data ?? []) {
+  for (const row of data?.tickers ?? []) {
     const id = row.ticker_id as TickerId;
     if (!TICKER_CONFIGS[id]) continue;
     const r: TickerReading = {
@@ -94,8 +100,8 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
 
   // ── FX rates — pivot to best/worst per currency ──
   const fxMap = new Map<string, { bank: string; rate: number; sellRate: number; basis: string }[]>();
-  for (const row of fxRes.data ?? []) {
-    const code = row.currency_code as string;
+  for (const row of data?.fx ?? []) {
+    const code = row.currency_code;
     if (!fxMap.has(code)) fxMap.set(code, []);
     fxMap.get(code)!.push({
       bank:     row.bank_name,
@@ -138,22 +144,17 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
     lendingRates,
     // When the data was last refreshed at source, not when this page loaded.
     fetchedAt: newest ?? new Date(0),
-    source:    "supabase",
+    source:    "live",
   };
 }
 
 // ── fetchMarketNews ─────────────────────────────────────────────────────────
 
 export async function fetchMarketNews(): Promise<NewsResult> {
-  const [newsRes, storiesRes] = await Promise.all([
-    supabase.from("market_news").select("*").order("published_at", { ascending: false }).limit(20),
-    supabase.from("market_stories").select("*").order("generated_at", { ascending: false }).limit(6),
-  ]);
+  const { data, error } = await api.get<{ news: NewsRow[]; stories: StoryRow[] }>("/markets/news");
+  if (error) console.error("[markets] news error:", error);
 
-  if (newsRes.error)    console.error("[markets] market_news error:",    newsRes.error);
-  if (storiesRes.error) console.error("[markets] market_stories error:", storiesRes.error);
-
-  const items: NewsItem[] = (newsRes.data ?? []).map((row) => ({
+  const items: NewsItem[] = (data?.news ?? []).map((row) => ({
     id:               row.id,
     headline:         row.headline,
     category:         row.category as NewsCategory,
@@ -167,7 +168,7 @@ export async function fetchMarketNews(): Promise<NewsResult> {
     relatedTickerId:  row.related_ticker_id as TickerId | undefined,
   }));
 
-  const stories: StoryItem[] = (storiesRes.data ?? []).map((row) => ({
+  const stories: StoryItem[] = (data?.stories ?? []).map((row) => ({
     id:          row.id,
     emoji:       row.emoji,
     category:    row.category as NewsCategory,
@@ -189,6 +190,6 @@ export async function fetchMarketNews(): Promise<NewsResult> {
     items,
     stories,
     fetchedAt: new Date(),
-    source: "supabase",
+    source: "live",
   };
 }

@@ -4,10 +4,9 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, ArrowLeft, Camera, ShieldCheck, MapPin, FileText, Globe, ScanLine, CheckCircle2 } from "lucide-react";
-import { submitKyc, getKycRequirements, STRICT_REQUIREMENTS, type KycRequirements } from "../api/kyc";
+import { submitKyc, getIdentityForm, STRICT_REQUIREMENTS, type KycRequirements } from "../api/kyc";
 import { scanIdDocument, claimSignupId } from "../../../shared/lib/kycScan";
 import { useAppSettings } from "../../../shared/settings/appSettings";
-import { supabase , getCachedUser } from "../../../shared/lib/supabase";
 import { Button, Card, Field, Input, Select, UploadZone, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
 
 /* ---------- Schema ---------- */
@@ -96,18 +95,11 @@ export default function Kyc() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data: authData } = await getCachedUser();
-      const userId = authData.user?.id;
-      if (!userId) return;
-      const [{ data }, requirements, signupId] = await Promise.all([
-        supabase.from("clients").select("date_of_birth").eq("id", userId).single(),
-        getKycRequirements(),
-        claimSignupId(),
-      ]);
+      const [form, signupId] = await Promise.all([getIdentityForm(), claimSignupId()]);
       if (cancelled) return;
-      setReq(requirements);
-      if (data?.date_of_birth) {
-        setValue("dateOfBirth", data.date_of_birth, { shouldValidate: true });
+      setReq(form.requirements);
+      if (form.dateOfBirth) {
+        setValue("dateOfBirth", form.dateOfBirth, { shouldValidate: true });
       }
       if (signupId.found) {
         setSignupIdPath(signupId.idPath);

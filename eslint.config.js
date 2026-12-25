@@ -5,6 +5,17 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+// Native APIs are reached only through src/shared/platform.
+const noNativePlugins = {
+  group: ['@capacitor/*', '@aparajita/*'],
+  message: 'Import from "@/shared/platform" instead of native plugins directly.',
+}
+// The app reads and changes data through our API, so it has no database client: only the sign-in library.
+const noDatabase = {
+  group: ['@supabase/*', '!@supabase/auth-js'],
+  message: 'No database in the app. Use api from "@/shared/lib/api", and add an operation in api/_v1/ if one is missing.',
+}
+
 export default defineConfig([
   globalIgnores(['dist']),
 
@@ -58,19 +69,16 @@ export default defineConfig([
       // immutability aspirational; off until Immer/Zustand patterns adopted.
       'react-hooks/immutability': 'off',
 
-      // ── Platform boundary (web vs iOS/Android shell) ─────────────────────
-      // Native APIs are reached only through src/shared/platform, and API
-      // calls only through apiUrl()/apiFetch, so the app keeps working when
+      // ── Boundaries ───────────────────────────────────────────────────────
+      // API calls go through apiUrl()/apiFetch, so the app keeps working when
       // the WebView origin is not the API origin.
-      'no-restricted-imports': ['error', {
-        patterns: [{
-          group: ['@capacitor/*', '@aparajita/*'],
-          message: 'Import from "@/shared/platform" instead of native plugins directly.',
-        }],
-      }],
+      'no-restricted-imports': ['error', { patterns: [noNativePlugins, noDatabase] }],
       'no-restricted-syntax': ['error', {
         selector: "CallExpression[callee.name='fetch'] > :matches(Literal[value=/^\\/api\\//], TemplateLiteral[quasis.0.value.raw=/^\\/api\\//]):first-child",
         message: 'Wrap API paths with apiUrl() from "@/shared/platform" (or use apiFetch).',
+      }, {
+        selector: ':matches(Literal[value=/\\/(rest|storage|realtime|functions)\\/v1/], TemplateElement[value.raw=/\\/(rest|storage|realtime|functions)\\/v1/])',
+        message: noDatabase.message,
       }],
     },
   },
@@ -78,6 +86,6 @@ export default defineConfig([
   // The platform module is the one place allowed to touch native plugins.
   {
     files: ['src/shared/platform/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-imports': ['error', { patterns: [noDatabase] }] },
   },
 ])

@@ -1,6 +1,6 @@
 // src/individual/money/networth/api/snapshot.ts
 // Real financial snapshot — assets, liabilities, cashflow
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 export type FinancialSnapshot = {
   /** false when no snapshot row exists yet for this user (ZERO fallback). */
@@ -63,17 +63,11 @@ const ZERO: FinancialSnapshot = {
   updatedAt: new Date().toISOString(),
 };
 
+type SnapshotRow = Record<string, number | string | null>;
+
 export async function getSnapshot(): Promise<FinancialSnapshot> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return ZERO;
-
-  const { data, error } = await supabase
-    .from("client_financial_snapshot")
-    .select("*")
-    .eq("client_id", user.id)
-    .maybeSingle();
-
-  if (error || !data) return ZERO;
+  const { data } = await api.get<SnapshotRow | null>("/finance/snapshot");
+  if (!data) return ZERO;
 
   return {
     exists: true,
@@ -97,30 +91,12 @@ export async function getSnapshot(): Promise<FinancialSnapshot> {
     monthlyExpenses:     Number(data.monthly_expenses      ?? 0),
     monthlyLoanPayments: Number(data.monthly_loan_payments ?? 0),
     monthlySavings:      Number(data.monthly_savings       ?? 0),
-    snapshotDate:        data.snapshot_date ?? new Date().toISOString().split("T")[0],
-    updatedAt:           data.updated_at   ?? new Date().toISOString(),
+    snapshotDate:        String(data.snapshot_date ?? new Date().toISOString().split("T")[0]),
+    updatedAt:           String(data.updated_at    ?? new Date().toISOString()),
   };
 }
 
 export async function upsertSnapshot(input: SnapshotInput): Promise<{ ok: boolean; error?: string }> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return { ok: false, error: "Not signed in." };
-
-  const { error } = await supabase
-    .from("client_financial_snapshot")
-    .upsert({
-      client_id:         user.id,
-      cash_savings:      input.cashSavings,
-      fixed_deposits:    input.fixedDeposits,
-      investments_value: input.investmentsValue,
-      property_value:    input.propertyValue,
-      vehicle_value:     input.vehicleValue,
-      business_assets:   input.businessAssets,
-      other_assets:      input.otherAssets,
-      monthly_expenses:  input.monthlyExpenses,
-      monthly_savings:   input.monthlySavings,
-      snapshot_date:     new Date().toISOString().split("T")[0],
-    }, { onConflict: "client_id" });
-
+  const { error } = await api.patch("/finance/snapshot", input);
   return { ok: !error, error: error?.message };
 }

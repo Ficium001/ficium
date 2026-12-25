@@ -18,7 +18,7 @@ import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
 import { Button, Card, BottomNav } from "../../../shared/ui";
 import ChatPanel from "../chat/components/ChatPanel";
-import { useChatLive, useChatOverview } from "../chat/hooks/useChat";
+import { useChatOverview } from "../chat/hooks/useChat";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
@@ -447,7 +447,6 @@ export default function RequestDetail() {
   const { mutateAsync: accept }                      = useAcceptBid(id!);
   useVault(); // preload vault docs so DocumentsTab renders instantly
   const { data: chat } = useChatOverview(id!);
-  useChatLive(id!);
 
   const isAccepted = request?.status === "accepted";
 

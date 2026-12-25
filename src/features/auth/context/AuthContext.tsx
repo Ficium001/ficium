@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode }     from "react";
-import type { Session, User } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/auth-js";
+import { api }                from "../../../shared/lib/api";
 import { supabase }           from "../../../shared/lib/supabase";
 import { queryClient }        from "../../../core/query-client";
 import { getProfileSummary }  from "../../../individual/dashboard/api/profile";
@@ -40,10 +41,10 @@ function prefetchDashboardData(): void {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session,   setSession]   = useState<Session | null>(null);
   // Optimistically default to 'client' so nav renders immediately while the
-  // get_my_role RPC resolves in the background. Corrected once the RPC returns.
+  // role is read in the background. Corrected once it is known.
   const [role,      setRole]      = useState<UserRole | null>(null);
   // isLoading is only true until we know whether a session exists.
-  // Role resolution (get_my_role RPC) happens async and does NOT block rendering.
+  // Reading the role happens in the background and does NOT block rendering.
   const [isLoading, setIsLoading] = useState(true);
   const cachedUserId = useRef<string | null>(null);
   // getSession() and the INITIAL_SESSION / TOKEN_REFRESHED events all report
@@ -61,17 +62,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   function resolveRole(userId: string): void {
     if (roleUserId.current === userId) return;
     roleUserId.current = userId;
-    supabase.rpc("get_my_role").then(({ data: roleData }) => {
+    void api.get<{ role: UserRole | null }>("/role").then(({ data }) => {
       if (roleUserId.current !== userId) return; // signed out or switched user meanwhile
-      if (!roleData) {
+      if (!data?.role) {
         roleUserId.current = null; // let the next auth event retry
-        // RPC returned null — keep the optimistic 'client' default.
-        // Don't force sign-out on a transient RPC failure.
+        // Keep the optimistic 'client' default: never sign out over a failed call.
         return;
       }
-      const resolved = (roleData as UserRole) ?? "client";
-      setRole(resolved);
-      if (resolved === "client") prefetchDashboardData();
+      setRole(data.role);
+      if (data.role === "client") prefetchDashboardData();
     });
   }
 

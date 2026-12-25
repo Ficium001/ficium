@@ -1,4 +1,4 @@
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 type ProfileCompletion = {
   accountCreated: boolean; kycVerified: boolean; proofOfAddressDone: boolean;
@@ -22,13 +22,19 @@ export type ProfileSummary = ProfileCore & ProfileScores & {
   hasDossier: boolean;
 };
 
-export async function getProfileSummary(): Promise<ProfileSummary | null> {
-  const { data, error } = await supabase
-    .from("client_profile_view")
-    .select("*")
-    .maybeSingle();
+type ProfileRow = {
+  user_id: string; email: string; full_name: string | null; first_name: string | null; kyc_status: ProfileCore["kycStatus"];
+  kyc_verified: boolean | null; proof_of_address_done: boolean | null; financial_profile_done: boolean | null;
+  source_of_wealth_done: boolean | null; completion_percent: number | null;
+  address_line_1: string | null; city: string | null; country: string | null; employment_status: string | null;
+  monthly_income: number | null; total_net_worth: number | null; has_existing_loans: boolean | null; is_pep: boolean | null;
+  enhanced_due_diligence_required: boolean | null;
+  health_score: number | null; risk_score: number | null; affordability_score: number | null;
+};
 
-  if (error || !data) return null;
+export async function getProfileSummary(): Promise<ProfileSummary | null> {
+  const { data } = await api.get<ProfileRow | null>("/profile");
+  if (!data) return null;
 
   const completion: ProfileCompletion = {
     accountCreated: true,

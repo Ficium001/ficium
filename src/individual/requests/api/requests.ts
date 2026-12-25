@@ -1,6 +1,6 @@
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
+import { supabase } from "@/shared/lib/supabase";
 import { audit } from "@/shared/lib/audit";
-import { formatProductType } from "@/shared/lib/format";
 import { apiUrl, confirmSensitiveAction } from "@/shared/platform";
 import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
 export { formatProductType } from "@/shared/lib/format";
@@ -175,20 +175,13 @@ export type RequestSummary = {
   rateRange:   string | null;
 };
 
+type SummaryRow = { id: string; product_type: string; amount: number; status: RequestStatus; created_at: string };
+
 /* ---------- Get my requests (list) ---------- */
 
 export async function getMyRequests(): Promise<RequestSummary[]> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return [];
-
-  const { data: requests, error } = await supabase
-    .from("requests")
-    .select("id, product_type, amount, status, created_at")
-    .eq("client_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  if (error || !requests?.length) return [];
+  const { data: requests } = await api.get<SummaryRow[]>("/requests");
+  if (!requests?.length) return [];
 
   const ids = requests.map((r) => r.id);
   const { data: { session } } = await supabase.auth.getSession();
@@ -222,51 +215,10 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
 
 /* ---------- Create request ---------- */
 
-function generateAnonymizedBrief(input: CreateRequestInput): string {
-  const product = formatProductType(input.productType);
-  const amount  = new Intl.NumberFormat("en-MU", {
-    style: "currency", currency: "MUR", maximumFractionDigits: 0,
-  }).format(input.amount);
-  const parts = [
-    `Mauritius client seeking ${product} of ${amount}.`,
-    `Preferred term: ${input.preferredTermMonths} months.`,
-  ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
-  if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
-  if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
-  return parts.join(" ");
-}
-
+// What banks read before an offer is accepted is written by our server (api/_v1/brief.ts), not here.
 export async function createRequest(input: CreateRequestInput): Promise<CreateRequestResult> {
-  const { data: authData } = await getCachedUser();
-  const userId = authData.user?.id;
-  if (!userId) return { ok: false, error: "Not signed in." };
-
-  const anonymizedBrief = generateAnonymizedBrief(input);
-  const { data, error } = await supabase
-    .from("requests")
-    .insert({
-      client_id:             userId,
-      product_type:          input.productType,
-      amount:                input.amount,
-      purpose:               input.purpose,
-      preferred_term_months: input.preferredTermMonths,
-      max_rate:              input.maxRate ?? null,
-      decision_deadline:     input.decisionDeadline ?? null,
-      anonymized_brief:      anonymizedBrief,
-      product_answers:       input.productAnswers ?? {},
-      named_bidder_consent:  input.namedBidderConsent === true,
-      // The database keeps only the items Ficium allows, and notes the time.
-      ...(input.namedBidderConsent && { named_bidder_fields: input.namedBidderFields }),
-      ...(input.shareOnPosting?.length && { shared_on_posting: input.shareOnPosting }),
-      status:                "open",
-    })
-    .select("id")
-    .single();
-
-  if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
-  await audit.requestCreated(data.id, input.amount, input.productType);
-  return { ok: true, requestId: data.id };
+  const { data, error } = await api.post<{ id: string }>("/requests", input);
+  return error ? { ok: false, error: error.message } : { ok: true, requestId: data.id };
 }
 
 /* ---------- Create multi-product (basket) request ---------- */
@@ -293,64 +245,12 @@ export type CreateMultiProductRequestInput = {
   shareOnPosting?: string[];
 };
 
-function generateMultiProductAnonymizedBrief(input: CreateMultiProductRequestInput): string {
-  const fmt = (n: number) => new Intl.NumberFormat("en-MU", {
-    style: "currency", currency: "MUR", maximumFractionDigits: 0,
-  }).format(n);
-
-  const lines = input.allocations.map(a =>
-    a.amount != null
-      ? `${formatProductType(a.productType)}: ${fmt(a.amount)}`
-      : `${formatProductType(a.productType)}: amount at institution's discretion`
-  );
-
-  const parts = [
-    `Mauritius client seeking a mixed-portfolio placement totalling ${fmt(input.totalAmount)}.`,
-    `Requested split — ${lines.join("; ")}.`,
-    input.allocationMode === "institution_decides"
-      ? "Client is open to the institution proposing the final split."
-      : "Client has specified the exact split above.",
-    `Preferred term: ${input.preferredTermMonths} months.`,
-  ];
-  if (input.maxRate)          parts.push(`Max rate: ${input.maxRate}% a year.`);
-  if (input.purpose)          parts.push(`Purpose: ${input.purpose}.`);
-  if (input.decisionDeadline) parts.push(`Decision needed by ${input.decisionDeadline}.`);
-  return parts.join(" ");
-}
-
-export async function createMultiProductRequest(
-  input: CreateMultiProductRequestInput
-): Promise<CreateRequestResult> {
-  const { data: authData } = await getCachedUser();
-  if (!authData.user?.id) return { ok: false, error: "Not signed in." };
-
+export async function createMultiProductRequest({ totalAmount, ...input }: CreateMultiProductRequestInput): Promise<CreateRequestResult> {
   if (input.allocations.length < 2) {
     return { ok: false, error: "A mixed portfolio needs at least 2 products." };
   }
-
-  const anonymizedBrief = generateMultiProductAnonymizedBrief(input);
-  const { data, error } = await supabase.rpc("create_multi_product_request", {
-    p_amount:                 input.totalAmount,
-    p_purpose:                input.purpose,
-    p_anonymized_brief:       anonymizedBrief,
-    p_preferred_term_months:  input.preferredTermMonths,
-    p_max_rate:               input.maxRate ?? null,
-    p_decision_deadline:      input.decisionDeadline ?? null,
-    p_allocation_mode:        input.allocationMode,
-    p_allocations:            input.allocations.map(a => ({
-      product_type: a.productType,
-      amount:       a.amount,
-    })),
-  });
-
-  if (error || !data) return { ok: false, error: error?.message ?? "Could not create request." };
-  // If this fails the request stays anonymous.
-  if (input.shareOnPosting?.length) {
-    await supabase.rpc("share_details_on_request", { p_request_id: data as string, p_fields: input.shareOnPosting });
-  }
-  if (input.namedBidderConsent) await setNamedBidderConsent(data as string, true, input.namedBidderFields);
-  await audit.requestCreated(data as string, input.totalAmount, "mixed_portfolio");
-  return { ok: true, requestId: data as string };
+  const { data, error } = await api.post<{ id: string }>("/requests/portfolio", { ...input, amount: totalAmount });
+  return error ? { ok: false, error: error.message } : { ok: true, requestId: data.id };
 }
 
 
@@ -363,11 +263,8 @@ export async function createMultiProductRequest(
 export async function setNamedBidderConsent(
   requestId: string, consent: boolean, fields?: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc("set_named_bidder_consent", {
-    p_request_id: requestId, p_consent: consent, ...(consent && fields && { p_fields: fields }),
-  });
-  const res = data as { ok: boolean; error?: string } | null;
-  if (error || !res?.ok) {
+  const { data: res } = await api.patch<{ ok: boolean; error?: string }>(`/requests/${requestId}/sharing`, { consent, fields });
+  if (!res?.ok) {
     return { ok: false, error: res?.error === "request_not_open"
       ? "This request is no longer open, so this can't be changed."
       : "Couldn't save your choice. Check your connection and try again." };
@@ -384,13 +281,12 @@ const CANCEL_ERRORS: Record<string, string> = {
 };
 
 /**
- * Cancel the caller's own open request. The database function checks ownership and status,
- * writes the audit row, and the status change reaches every bank through the contract.
+ * Cancel the caller's own open request. The server checks ownership and status, writes it in the
+ * activity log, and the status change reaches every bank through the contract.
  */
 export async function cancelRequest(requestId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data, error } = await supabase.rpc("cancel_request", { p_request_id: requestId });
+  const { data: res, error } = await api.post<{ ok: boolean; error?: string }>(`/requests/${requestId}/cancel`);
   if (error) return { ok: false, error: "Couldn't cancel this request. Check your connection and try again." };
-  const res = data as { ok: boolean; error?: string } | null;
   if (res?.ok) return { ok: true };
   return { ok: false, error: CANCEL_ERRORS[res?.error ?? ""] ?? "Couldn't cancel this request. Try again shortly." };
 }
@@ -420,19 +316,16 @@ export async function relistRequest(
 
 /* ---------- Get single request ---------- */
 
-export async function getRequest(id: string): Promise<RequestDetail | null> {
-  const { data, error } = await supabase.from("requests").select("*").eq("id", id).single();
-  if (error || !data) return null;
+type DetailRow = {
+  id: string; product_type: ProductType; amount: number; purpose: string; preferred_term_months: number; max_rate: number | null;
+  decision_deadline: string | null; anonymized_brief: string; status: RequestStatus; created_at: string;
+  named_bidder_consent: boolean | null; shared_on_posting: string[] | null;
+  allocations: { product_type: ProductType; amount: number | null }[] | null;
+};
 
-  let allocations: AllocationLine[] | null = null;
-  if (data.product_type === "mixed_portfolio") {
-    const { data: allocRows } = await supabase
-      .from("request_allocations")
-      .select("product_type, amount")
-      .eq("request_id", id)
-      .order("sort_order");
-    allocations = (allocRows ?? []).map(r => ({ productType: r.product_type, amount: r.amount }));
-  }
+export async function getRequest(id: string): Promise<RequestDetail | null> {
+  const { data } = await api.get<DetailRow>(`/requests/${id}`);
+  if (!data) return null;
 
   return {
     id:                  data.id,
@@ -445,7 +338,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     anonymizedBrief:     data.anonymized_brief,
     status:              data.status,
     createdAt:           data.created_at,
-    allocations,
+    allocations:         data.allocations?.map((a) => ({ productType: a.product_type, amount: a.amount })) ?? null,
     namedBidderConsent:  data.named_bidder_consent === true,
     sharedOnPosting:     data.shared_on_posting ?? [],
   };
