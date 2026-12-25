@@ -40,7 +40,7 @@ function seenRows(s: Seen): [label: string, value: string][] {
   const scores = [["health", n(take("health_score"))], ["risk", n(take("risk_score"))], ["affordability", n(take("affordability_score"))]] as const;
   const tier = take("risk_tier");
   const known = scores.filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`);
-  add("Ficium's scores, out of 100", known.length ? known.join(", ") + (tier ? `, group ${tier}` : "") : null);
+  add("Ficium's scores, out of 100", known.length ? known.join(", ").replace(/^./, (c) => c.toUpperCase()) + (tier ? `, group ${tier}` : "") : null);
   add("ID", take("kyc_verified") ? "Checked by Ficium" : "Not checked yet");
   for (const [k, v] of Object.entries(s)) if (!used.has(k) && v != null && typeof v !== "object") add(k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), String(v));
   return rows;

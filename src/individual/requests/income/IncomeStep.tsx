@@ -71,7 +71,7 @@ function Form({ saved, ask, ratePct, onDone }: { saved: Income; ask: Ask; ratePc
         <legend className="text-[13px] font-semibold text-ink mb-1.5">How you earn</legend>
         <div className="flex flex-wrap gap-2">
           {choices.map((w) => (
-            <label key={w} className={["flex-1 min-w-24 min-h-12 px-3 grid place-items-center rounded-xl border text-[14px] font-semibold cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ficium",
+            <label key={w} className={["flex-auto min-w-22 min-h-12 px-3 whitespace-nowrap grid place-items-center rounded-xl border text-[14px] font-semibold cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ficium",
               work === w ? "border-ficium bg-ficium/5 text-ficium" : "border-ink/15 bg-white text-ink"].join(" ")}>
               <input type="radio" name="work" className="sr-only" checked={work === w} onChange={() => setWork(w)} />{WORK[w] ?? w}
             </label>

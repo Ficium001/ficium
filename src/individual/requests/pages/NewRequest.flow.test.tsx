@@ -143,7 +143,7 @@ describe("income before a loan request", () => {
     expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: 3, repayments: 5000 });
     await screen.findByText("What banks will see");
     for (const fact of ["Employed, 3 years", "Rs 45,000 a month, as you told us", "Rs 5,000 a month, 11% of your pay", "About 32% of your pay, at 9% as an example",
-      "Rs 1 to 5 million", "health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
+      "Rs 1 to 5 million", "Health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
     expect(screen.getByText(/Blue Bay Bank, Rs 90,000 left/)).toBeTruthy();
     await tap("Post request");
     expect(createRequest).toHaveBeenCalled();
