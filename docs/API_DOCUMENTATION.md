@@ -877,7 +877,6 @@ When a client is working through a Financial Journey (e.g. "Buy my first home"),
   "depositGap": 0,
   "fundingGap": null,
   "projectedValue": null,
-  "banksMatched": 4,
   "summary": "You can afford a MUR 5M mortgage — estimated repayment MUR 38,200/month, within your budget.",
   "actionPlan": [
     "Increase your deposit to 15% to improve your rate",
@@ -898,7 +897,6 @@ When a client is working through a Financial Journey (e.g. "Buy my first home"),
 | `depositGap` | How much more deposit you need (0 = sufficient) |
 | `fundingGap` | For savings goals — how far you are from your target |
 | `projectedValue` | For investment journeys — projected future value |
-| `banksMatched` | Estimate of how many Ficium banks would bid on this |
 | `summary` | One plain-English sentence summarising the result |
 | `actionPlan` | 3 specific steps you can take to improve |
 | `warnings` | Any red flags (e.g. "DTI too high for most banks") |

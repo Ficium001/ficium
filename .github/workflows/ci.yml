@@ -85,6 +85,9 @@ jobs:
       - name: Screens use design tokens, not hard-coded colours
         run: node scripts/check-colours.mjs
 
+      - name: Screens claim nothing about banks, offers or regulators that nobody can prove
+        run: node scripts/check-claims.mjs
+
       - name: Typecheck
         run: npx tsc --noEmit -p tsconfig.app.json
 

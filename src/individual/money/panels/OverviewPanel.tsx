@@ -90,8 +90,8 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
           <span className="block font-bold text-[15px] text-ink">Financial health</span>
           <span className="block text-[13px] text-muted mt-0.5">
             {score == null ? "See what banks will look at, and how to improve it."
-              : score >= 70 ? "Good. You qualify for competitive offers."
-              : score >= 50 ? "Fair. A few changes would unlock better rates."
+              : score >= 70 ? "Good."
+              : score >= 50 ? "Fair. A few changes would lift it."
               : "Needs work. See your action plan."}
           </span>
         </span>

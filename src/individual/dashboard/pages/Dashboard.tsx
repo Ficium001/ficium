@@ -143,10 +143,10 @@ export default function Dashboard() {
           }
           subline={
             !readyToRequest
-              ? "Finish your profile to unlock competitive offers from providers."
+              ? "Finish your profile so providers can price an offer for you."
               : activeRequests > 0
-              ? "Your requests are live and providers are bidding. Track them below."
-              : "Post what you need and let providers come to you with their best rates."
+              ? "Your requests are open to providers. Track them below."
+              : "Post what you need and let providers come to you with their offers."
           }
           actions={
             <>

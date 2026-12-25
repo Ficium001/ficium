@@ -176,7 +176,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         {!isClosed && request.bidCount === 0 && (
           <div className="flex items-center gap-2 bg-warning-soft border border-warning-tint rounded-xl px-3 py-2.5">
             <Clock size={13} className="text-warning-strong shrink-0" />
-            <span className="text-[11px] text-warning-strong font-medium">Waiting for offers · usually within 24h</span>
+            <span className="text-[11px] text-warning-strong font-medium">Waiting for offers</span>
           </div>
         )}
         {request.bidCount > 0 && (
