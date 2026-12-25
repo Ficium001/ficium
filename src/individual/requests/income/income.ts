@@ -1,4 +1,4 @@
-/** @module requests/income: what the client earns, asked before a loan request, and what banks read about it. */
+/** @module requests/income: the income and debts in the client's profile, confirmed before a loan request, and what banks read about them. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Answer } from "@/shared/lib/api";
 import { monthlyRepayment } from "@/shared/lib/finance";
@@ -7,15 +7,18 @@ import { monthlyRepayment } from "@/shared/lib/finance";
 const INSTALMENTS = ["personal_loan", "mortgage", "leasing", "sme_loan", "business_loan"];
 export const needsIncome = (productType: string) => INSTALMENTS.includes(productType) || productType === "credit_card" || productType === "overdraft";
 
+export interface Debt { loan_type: string | null; bank_name: string | null; outstanding_amount: number | null; monthly_repayment: number | null; remaining_months: number | null }
 export interface Income {
   work: string | null; income: number | null; years: number | null;
-  /** Everything repaid each month, and the part of it from loans listed one by one in the profile. */
-  repayments: number; listed: number;
+  loans: Debt[];
   confirmed_at: string | null;
   /** Confirmed in the last 3 months: nothing to ask. */
   current: boolean;
 }
-export interface IncomeInput { work: string; income: number; years: number | null; repayments: number }
+export interface IncomeInput { work: string; income: number; years: number | null;
+  /** Left out when the client only confirms: the debts stay as they are. */
+  loans?: { loanType: string; bankName: string; outstandingAmount: number; monthlyRepayment: number; remainingMonths?: number }[];
+}
 export interface Ask { productType: string; amount: number; termMonths: number }
 /** The figures banks get, by the name they travel under (contract, request.published phase 1). */
 export type Seen = Record<string, unknown>;
@@ -36,7 +39,8 @@ export function useSaveIncome() {
     onSuccess: (saved) => {
       qc.setQueryData(KEY, saved);
       void qc.invalidateQueries({ queryKey: [...KEY, "seen"] });
-      void qc.invalidateQueries({ queryKey: ["profile"] });
+      // The same facts as the profile, Money and the scores.
+      for (const key of [["dossier"], ["profile"], ["financial_snapshot"]]) void qc.invalidateQueries({ queryKey: key });
     },
   });
 }
@@ -48,6 +52,9 @@ export function shareWith(ask: Ask, income: number, repayments: number, ratePct:
   return monthly === null ? null : { monthly: Math.round(monthly), percent: Math.round(((repayments + monthly) / income) * 100) };
 }
 
+export const LOANS: Record<string, string> = {
+  personal: "Personal loan", mortgage: "Home loan", vehicle: "Vehicle loan", business: "Business loan", credit_card: "Credit card", other: "Other loan",
+};
 export const WORK: Record<string, string> = {
   employed: "Employed", self_employed: "Self-employed", retired: "Retired",
   business_owner: "Business owner", freelance: "Freelance", student: "Student", unemployed: "Not working",
