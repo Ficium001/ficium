@@ -1,20 +1,23 @@
 -- Ficium App DB baseline. GENERATED: do not edit by hand.
--- Through 20261202190000_internal_actions_url. Regenerate with the schema-baseline workflow on a
+-- Through 20261223210000_verified_to_post. Regenerate with the schema-baseline workflow on a
 -- schema-baseline/* branch; see supabase/baseline/README.md.
 
 -- Storage buckets
 
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('documents', 'documents', 'f', 52428800, '{image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document}'::text[]) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('documents', 'documents', 'f', 10485760, '{image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document}'::text[]) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('kyc-documents', 'kyc-documents', 'f', 5242880, '{image/jpeg,image/png,application/pdf}'::text[]) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 -- Policies on Supabase-managed tables (storage, auth)
 
 CREATE POLICY "Users read own KYC docs" ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'kyc-documents'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
 CREATE POLICY "Users upload own KYC docs" ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'kyc-documents'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
-CREATE POLICY documents_storage_policy ON storage.objects AS PERMISSIVE FOR ALL TO authenticated USING (((bucket_id = 'documents'::text) AND ((auth.uid())::text = (string_to_array(name, '/'::text))[1])));
+CREATE POLICY documents_owner_change ON storage.objects AS PERMISSIVE FOR ALL TO authenticated USING (((bucket_id = 'documents'::text) AND ((( SELECT auth.uid() AS uid))::text = (string_to_array(name, '/'::text))[1]) AND ((string_to_array(name, '/'::text))[2] IS DISTINCT FROM 'kyc'::text))) WITH CHECK (((bucket_id = 'documents'::text) AND ((( SELECT auth.uid() AS uid))::text = (string_to_array(name, '/'::text))[1]) AND ((string_to_array(name, '/'::text))[2] IS DISTINCT FROM 'kyc'::text)));
+CREATE POLICY documents_owner_insert ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'documents'::text) AND ((( SELECT auth.uid() AS uid))::text = (string_to_array(name, '/'::text))[1]) AND ((string_to_array(name, '/'::text))[2] IS DISTINCT FROM 'kyc'::text)));
+CREATE POLICY documents_owner_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'documents'::text) AND ((( SELECT auth.uid() AS uid))::text = (string_to_array(name, '/'::text))[1])));
 
 -- Triggers on Supabase-managed tables that call Ficium functions
 
+CREATE TRIGGER on_auth_user_contact_changed AFTER UPDATE ON auth.users FOR EACH ROW WHEN ((((old.email)::text IS DISTINCT FROM (new.email)::text) OR ((to_jsonb(old.*) ->> 'email_confirmed_at'::text) IS DISTINCT FROM (to_jsonb(new.*) ->> 'email_confirmed_at'::text)) OR ((to_jsonb(old.*) ->> 'phone'::text) IS DISTINCT FROM (to_jsonb(new.*) ->> 'phone'::text)))) EXECUTE FUNCTION public.handle_user_contact_change();
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- Cron jobs (commands read their secrets from Vault by name)
@@ -50,6 +53,7 @@ SELECT cron.schedule('market-refresh-4h', '0 */4 * * *', '
   ) AS request_id;
 ');
 SELECT cron.schedule('notify-expiring-requests', '0 * * * *', ' SELECT public.notify_expiring_requests(); ');
+SELECT cron.schedule('request-draft-purge', '41 2 * * *', 'DELETE FROM public.request_draft WHERE updated_at < now() - interval ''30 days''');
 
 -- Realtime
 

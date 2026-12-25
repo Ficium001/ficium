@@ -54,8 +54,10 @@ them in the admin site. Afterwards:
 ## Proof, every day and on every PR touching migrations
 
 The `new-environment` job needs no secret: it builds a database from the files
-alone and runs every test in `supabase/tests` on it. The `baseline` job compares
-with live:
+alone and runs every test in `supabase/tests` on it. When a PR brings a newer
+baseline, it also builds one from the old baseline and fails if a row is missing
+from the new one: rows added by a migration the baseline now covers belong in
+`supabase/reference/reference.sql`. The `baseline` job compares with live:
 
 `.github/workflows/schema-baseline.yml`, needing the repository secret
 `APP_DB_DSN` (App DB session pooler, port 5432):

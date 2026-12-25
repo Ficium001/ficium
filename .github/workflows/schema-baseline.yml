@@ -50,8 +50,17 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -h localhost"
           --health-interval 5s --health-timeout 5s --health-retries 30
+      before:
+        image: supabase/postgres:17.6.1.121
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["54322:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     env:
       DSN: postgresql://supabase_admin:ci-only@localhost:54321/postgres
+      BEFORE: postgresql://supabase_admin:ci-only@localhost:54322/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -73,6 +82,31 @@ jobs:
             else echo "::error title=database rules::$f failed"; status=1; fi
           done
           exit $status
+
+      # A newer baseline takes in the migrations before it, but not the rows they added: those must be in
+      # supabase/reference by then. The same files with main's baseline show which rows there should be.
+      - name: A newer baseline loses no rows
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          git fetch -q --depth=1 origin "$GITHUB_BASE_REF"
+          if git diff --quiet FETCH_HEAD -- supabase/baseline/BASELINE; then echo "the baseline is $GITHUB_BASE_REF's"; exit 0; fi
+          cp -R . "$RUNNER_TEMP/before" && cd "$RUNNER_TEMP/before" && git checkout -q FETCH_HEAD -- supabase/baseline
+          latest=$(python -c "import sys; sys.path.insert(0, 'scripts'); import app_schema_baseline as b; print(b.ledger_files()[-1])")
+          python scripts/app_schema_baseline.py build "$BEFORE" --upto "$latest" > /dev/null
+          rows() {   # every row as "table {json}", without what differs from one run to the next: ids and times
+            psql "$1" -XAtq -v ON_ERROR_STOP=1 <<'SQL' | sed -E 's/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+\+00:00/_/g' | sort
+          SELECT format('SELECT %L || to_jsonb(t)::text FROM %s t', c.oid::regclass || ' ', c.oid::regclass)
+            FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace::regnamespace::text IN
+                 ('admin', 'fico', 'finance', 'integration', 'private', 'public', 'security', 'vault_extract') \gexec
+          SQL
+          }
+          rows "$BEFORE" > "$RUNNER_TEMP/rows-before"; rows "$DSN" > "$RUNNER_TEMP/rows-now"
+          comm -23 "$RUNNER_TEMP/rows-before" "$RUNNER_TEMP/rows-now" > "$RUNNER_TEMP/rows-lost"
+          echo "$(wc -l < "$RUNNER_TEMP/rows-before") rows before, $(wc -l < "$RUNNER_TEMP/rows-now") now"
+          if [ -s "$RUNNER_TEMP/rows-lost" ]; then
+            echo "::error title=rows lost::A new database would miss $(wc -l < "$RUNNER_TEMP/rows-lost") rows that a migration added. Put them in supabase/reference/reference.sql."
+            cut -c1-200 "$RUNNER_TEMP/rows-lost"; exit 1
+          fi
 
   baseline:
     runs-on: ubuntu-latest
