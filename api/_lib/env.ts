@@ -103,6 +103,8 @@ export const Env = {
     getEnv("SUPABASE_SERVICE_ROLE_KEY"),
   ),
   resendApiKey:       () => getEnv("RESEND_API_KEY"),
+  /** Who emails come from. Optional: Ficium <no-reply@ficium.net>, whose domain must be verified with Resend. */
+  emailFrom:          () => getEnv("EMAIL_FROM"),
   awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID")     || legacyViteName("VITE_AWS_ACCESS_KEY_ID"),
   awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY") || legacyViteName("VITE_AWS_SECRET_ACCESS_KEY"),
   // KYC on AWS Rekognition, set per environment so UAT and production never share a face collection

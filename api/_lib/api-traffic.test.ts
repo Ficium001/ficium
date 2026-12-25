@@ -26,7 +26,7 @@ describe("catalogue and classification", () => {
   it("matches the channels the admin database seeds for the app site", () => {
     expect(CHANNEL_KEYS.sort()).toEqual([
       "admin.channel", "ai.advisor_out", "ai.documents_out", "integration.acceptance_out", "integration.documents_out", "integration.events_in",
-      "integration.events_out", "internal.service_in", "kyc.aws_out", "kyc.vision_out",
+      "integration.events_out", "internal.service_in", "kyc.aws_out", "kyc.vision_out", "mail.out",
     ]);
   });
   it("only the admin channel is locked", () => {

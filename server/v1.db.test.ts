@@ -238,6 +238,9 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     sql(`INSERT INTO public.notifications (user_id, kind, title, metadata) VALUES
          ('${ana}', 'chat_message', 'A message', '{"request_id": "${request}", "institution_id": "${bank}"}'), ('${ana}', 'system', 'Hello', '{}'), ('${ben}', 'system', 'For Ben', '{}')`);
     // After accepting (supabase/tests/after_accept.test.sql has every rule).
+    expect(await does("GET", "/alert-choices")).toMatchObject({ new_offer: true, message: true });
+    expect(await does("PATCH", "/alert-choices", { alert: "message", email: false })).toMatchObject({ new_offer: true, message: false });
+    expect(await call(ana, "PATCH", "/alert-choices", { alert: "bank_answer", email: false })).toMatchObject({ status: 422 });
     expect((await does("GET", `/requests/${request}`)).acceptance).toBeNull();
     const nothing = { status: 422, error: "There is no accepted offer to change on this request." };
     expect(await call(ana, "POST", `/requests/${request}/after-accept`, { outcome: "withdrawn" })).toMatchObject(nothing);

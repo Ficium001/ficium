@@ -34,6 +34,7 @@ const Dashboard           = lazy(() => import("../individual/dashboard/pages/Das
 const Offers              = lazy(() => import("../individual/offers/pages/Offers"));
 const Profile             = lazy(() => import("../individual/dashboard/pages/Profile"));
 const CloseAccount        = lazy(() => import("../individual/account/pages/CloseAccount"));
+const YourAlerts          = lazy(() => import("../individual/account/pages/YourAlerts"));
 const Security            = lazy(() => import("../individual/account/pages/Security"));
 const Kyc                 = lazy(() => import("../individual/onboarding/pages/Kyc"));
 const KycPending          = lazy(() => import("../individual/onboarding/pages/KycPending"));
@@ -132,6 +133,7 @@ export const router = createBrowserRouter([
   { path: "/dashboard",              element: <ClientOnlyRoute><S><Dashboard /></S></ClientOnlyRoute> },
   { path: "/profile",                element: <ClientOnlyRoute><S><Profile /></S></ClientOnlyRoute> },
   { path: "/profile/close",          element: <ClientOnlyRoute><S><CloseAccount /></S></ClientOnlyRoute> },
+  { path: "/profile/alerts",         element: <ClientOnlyRoute><S><YourAlerts /></S></ClientOnlyRoute> },
   { path: "/security",               element: <ClientOnlyRoute><S><Security /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc",         element: <ClientOnlyRoute><S><Kyc /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc-pending", element: <ClientOnlyRoute><S><KycPending /></S></ClientOnlyRoute> },
