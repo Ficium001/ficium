@@ -18,8 +18,9 @@ supabase/baseline/ holds, all generated, never edited by hand:
   platform_pre.sql   extensions and Ficium's own roles (NOLOGIN), needed before the schema
   schema.sql         pg_dump --schema-only of the Ficium schemas (no rows, so no client data)
   platform_post.sql  what lives in Supabase-managed schemas but is ours: storage buckets and
-                     policies, triggers on auth.users, cron jobs, the realtime publication, and the
-                     names (never values) of the Vault secrets the cron jobs read
+                     policies, triggers on auth.users, cron jobs, the realtime publication, who may
+                     use the public address, and the names (never values) of the Vault secrets the
+                     cron jobs read
   BASELINE           through (last ledger migration included), taken, sha256 of each file
 
 The project URL inside cron commands is written as __PROJECT_REF__; `build` fills in the target's.
@@ -122,6 +123,11 @@ pub as (
   select string_agg(format('ALTER PUBLICATION supabase_realtime ADD TABLE %%I.%%I;', schemaname, tablename),
                     E'\n' order by schemaname, tablename) s
   from pg_publication_tables where pubname = 'supabase_realtime'),
+a as (
+  select string_agg(format('ALTER ROLE authenticator SET %%s = %%L;', split_part(c, '=', 1), substr(c, strpos(c, '=') + 1)),
+                    E'\n' order by c) s
+  from pg_db_role_setting rs join pg_roles r on r.oid = rs.setrole, unnest(rs.setconfig) c
+  where r.rolname = 'authenticator' and c like 'pgrst.%%'),
 v as (select string_agg(name, ', ' order by name) s from vault.secrets)
 select concat_ws(E'\n\n',
   '-- Storage buckets', coalesce(b.s, '-- none'),
@@ -129,9 +135,10 @@ select concat_ws(E'\n\n',
   '-- Triggers on Supabase-managed tables that call Ficium functions', coalesce(t.s, '-- none'),
   '-- Cron jobs (commands read their secrets from Vault by name)', coalesce(j.s, '-- none'),
   '-- Realtime', coalesce(pub.s, '-- none'),
+  '-- The public address (PostgREST)', coalesce(a.s, '-- none'),
   '-- Vault secrets this database needs (names only; values come from Doppler): ' || coalesce(v.s, 'none')
 ) || E'\n'
-from b, p, t, j, pub, v
+from b, p, t, j, pub, a, v
 """
 
 _DROP_LINE = re.compile(

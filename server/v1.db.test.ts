@@ -19,9 +19,9 @@ const { V1_DB = "", V1_REST = "", V1_JWT_SECRET = "" } = process.env;
 
 const sql = (query: string): string => execFileSync("psql", [V1_DB, "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" }).trim();
 
-function token(sub: string, { secret = V1_JWT_SECRET, expiresIn = 3600 } = {}): string {
+function token(sub: string, { secret = V1_JWT_SECRET, expiresIn = 3600, role = "authenticated" } = {}): string {
   const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const body = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + expiresIn })}`;
+  const body = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub, role, aud: "authenticated", exp: Math.floor(Date.now() / 1000) + expiresIn })}`;
   return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
 }
 
@@ -88,7 +88,7 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     const port = 20000 + Math.floor(Math.random() * 20000);
     base = `http://127.0.0.1:${port}`;
     api = spawn(process.execPath, ["dist-server/index.js"], {
-      env: { PATH: process.env.PATH, PORT: String(port), HOST: "127.0.0.1", SUPABASE_URL: `http://127.0.0.1:${(front.address() as AddressInfo).port}`, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" },
+      env: { PATH: process.env.PATH, PORT: String(port), HOST: "127.0.0.1", SUPABASE_URL: `http://127.0.0.1:${(front.address() as AddressInfo).port}`, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test", SUPABASE_SERVICE_ROLE_KEY: token(randomUUID(), { role: "service_role" }) },
       stdio: ["ignore", "ignore", "pipe"],
     });
     for (let i = 0; i < 50 && !(await fetch(`${base}/healthz`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 100));
@@ -309,6 +309,26 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(await theirs("GET", "/market-preferences")).toBeNull();
     expect((await theirs("GET", "/activity")).every((e: any) => !/financial|request/.test(e.event_label))).toBe(true);
     expect(await theirs("GET", "/profile")).toMatchObject({ user_id: ben, full_name: "Ben Other" });
+  });
+
+  it("the database itself answers nobody but this API", async () => {
+    const direct = async (path: string, headers: Record<string, string>, method = "GET") => {
+      const r = await fetch(`http://127.0.0.1:${(front.address() as AddressInfo).port}/rest/v1${path}`, { method, headers });
+      return { status: r.status, code: ((await r.json()) as { code?: string }).code };
+    };
+    const refused = { status: 403, code: "PT403" };
+    const session = { authorization: `Bearer ${token(ana)}` };
+    expect(await direct("/requests", session)).toEqual(refused);
+    expect(await direct("/requests", { ...session, "x-ficium-key": "a guess" })).toEqual(refused);
+    expect(await direct("/rpc/our_api_key", session, "POST")).toEqual(refused);
+    expect(await direct("/app_release_policy", {})).toEqual(refused);
+    expect((await direct("/requests", { authorization: `Bearer ${token(randomUUID(), { role: "service_role" })}` })).status).toBe(200);
+  });
+
+  it("a new key, made while the server runs, goes unnoticed", async () => {
+    sql("DELETE FROM private.our_api_key");
+    expect(await does("GET", "/requests")).toHaveLength(2);
+    expect(sql("SELECT count(*) FROM private.our_api_key")).toBe("1");
   });
 
   it("a deleted document is hidden, and kept", async () => {

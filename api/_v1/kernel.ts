@@ -4,8 +4,8 @@
  * The app talks to this API and never to the database. An operation names the rows and columns it
  * uses and checks what it is sent. It then asks the database AS THE BORROWER, with the token the app
  * sent: Postgres checks that token and applies its row rules as always. So there are two locks, and an
- * operation with a mistake in it still cannot show or change somebody else's data. Nothing in here
- * uses the service key.
+ * operation with a mistake in it still cannot show or change somebody else's data. The service key is
+ * used for one thing: to ask the database for the key that shows a call comes from this API.
  *
  *   GET    reads        POST   creates or does something
  *   PATCH  changes      DELETE removes
@@ -16,7 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 import { bearerToken } from "../_lib/auth.js";
 import { handleCors } from "../_lib/cors.js";
-import type { ServiceDb } from "../_lib/db.js";
+import { getServiceDb, type ServiceDb } from "../_lib/db.js";
 import { Env } from "../_lib/env.js";
 import { Response } from "../_lib/response.js";
 import { createFloodGuard } from "./flood.js";
@@ -70,13 +70,37 @@ export function operation<S extends z.ZodType>(
 
 /* ---------- The database, as the borrower ---------- */
 
+/** The database answers this API only (migration only_our_api): every call carries its key. Null when it asks for none. */
+let ourKey: Promise<string | null> | undefined;
+const readOurKey = async (): Promise<string | null> => {
+  const { data } = await getServiceDb().rpc("our_api_key");
+  return typeof data === "string" ? data : null;
+};
+
+/** fetch, with the key. Refused? Then the key is new: read it, and ask once more. */
+async function withOurKey(input: any, init: RequestInit = {}): Promise<globalThis.Response> {
+  if (!String(input).includes("/rest/v1/")) return fetch(input, init); // file links need none
+  const ask = async () => {
+    const headers = new Headers(init.headers);
+    const key = await (ourKey ??= readOurKey().catch(() => null));
+    if (key) headers.set("x-ficium-key", key);
+    return fetch(input, { ...init, headers });
+  };
+  const first = await ask();
+  if (first.status !== 403) return first;
+  const { code } = (await first.clone().json().catch(() => ({}))) as { code?: string };
+  if (code !== "PT403") return first;
+  ourKey = undefined;
+  return ask();
+}
+
 export function borrowerDb(token: string | null): Db {
   const url = Env.supabaseUrl();
   const key = Env.supabasePublishableKey();
   if (!url || !key) throw new Refusal(503, "NOT_CONFIGURED", SORRY);
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { "x-ficium-source": "borrower-api", ...(token && { Authorization: `Bearer ${token}` }) } },
+    global: { fetch: withOurKey, headers: { "x-ficium-source": "borrower-api", ...(token && { Authorization: `Bearer ${token}` }) } },
   }) as Db;
 }
 

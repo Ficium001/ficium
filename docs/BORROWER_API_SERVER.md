@@ -33,7 +33,11 @@ The app talks to this API and never to the database. Code: `api/v1.ts` and one f
 Rules:
 
 - **Two locks.** An operation names its columns and checks its input, and then asks the database *as the borrower*, with
-  the token the app sent. Postgres checks that token and applies its row rules. Never use the service key in `api/_v1/`.
+  the token the app sent. Postgres checks that token and applies its row rules. Never use the service key for that.
+- **One door.** The database's public address answers this API only: each call carries a key, which the server reads
+  from the database with its service key (`20261226090000_only_our_api.sql`). A browser with a borrower's session gets
+  403 there. New key: `DELETE FROM private.our_api_key`; the servers pick it up by themselves. Open the door again:
+  `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';`
 - **Words.** `error` is for the borrower to read. Our own database rules speak for themselves (`RAISE EXCEPTION`);
   Postgres's messages never leave the server.
 - **Compatible.** Phones keep an old app for months. Add to an operation; never take away. A change that would break an
