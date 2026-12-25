@@ -261,7 +261,7 @@ CREATE TRIGGER requests_income_new BEFORE INSERT ON public.requests
 
 REVOKE ALL ON FUNCTION integration.client_row(uuid), integration.example_rate(text), integration.instalment_types(),
   public.guard_request_income(), public.my_income(), public.save_my_income(text, numeric, numeric, jsonb),
-  public.income_preview(text, numeric, int) FROM PUBLIC, anon, authenticated;
+  public.income_preview(text, numeric, int) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.my_income(), public.save_my_income(text, numeric, numeric, jsonb),
   public.income_preview(text, numeric, int) TO authenticated;
 

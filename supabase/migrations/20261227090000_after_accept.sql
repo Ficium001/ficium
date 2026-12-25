@@ -273,7 +273,7 @@ END $mig$;
 REVOKE ALL ON FUNCTION integration.complete_acceptance(text, text, uuid, timestamptz, int), integration.release_acceptance(uuid, text, text),
   integration.answer_words(text), integration.apply_acceptance_answered_event(jsonb),
   public.integration_complete_acceptance(text, text, uuid, timestamptz, int), public.integration_apply_acceptance_answered_event(jsonb),
-  public.follow_acceptances(), public.after_accept(uuid, text, numeric), public.my_acceptance(uuid) FROM PUBLIC, anon, authenticated;
+  public.follow_acceptances(), public.after_accept(uuid, text, numeric), public.my_acceptance(uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.integration_complete_acceptance(text, text, uuid, timestamptz, int),
   public.integration_apply_acceptance_answered_event(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.after_accept(uuid, text, numeric), public.my_acceptance(uuid) TO authenticated;
