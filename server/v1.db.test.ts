@@ -206,11 +206,12 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     const ask = { productType: "personal_loan", amount: 250000, purpose: "a roof", preferredTermMonths: 48, maxRate: 9.5, productAnswers: { purpose: "home" } };
     expect(await call(ana, "POST", "/requests", ask)).toMatchObject({ status: 403, code: "KYC_REQUIRED", error: "Verify your identity before you post a request." });
     sql(`UPDATE public.clients SET kyc_status = 'verified' WHERE id IN ('${ana}', '${ben}')`);
-    // A loan needs an income; ana's profile was saved with one, ben's was not.
+    // A loan needs an income; ana gave hers with her profile, ben did not.
     expect(await call(ben, "POST", "/requests", ask)).toMatchObject({ status: 403, code: "INCOME_REQUIRED", error: "Tell us what you earn before you post this request." });
     expect(await does("GET", "/income")).toMatchObject({ work: "employed", current: true });
-    expect(await call(ana, "POST", "/income", { work: "employed", income: 0, years: 3, repayments: 0 })).toMatchObject({ status: 422, error: "Enter what you earn each month." });
-    expect(await does("POST", "/income", { work: "employed", income: 45000, years: 3, repayments: 5000 })).toMatchObject({ income: 45000, repayments: 5000, listed: 0, current: true });
+    expect(await call(ana, "POST", "/income", { work: "employed", income: 0, years: 3 })).toMatchObject({ status: 422, error: "Enter what you earn each month." });
+    expect(await does("POST", "/income", { work: "employed", income: 45000, years: 3, loans: [{ loanType: "personal", outstandingAmount: 90000, monthlyRepayment: 5000, bankName: "Blue Bay Bank" }] }))
+      .toMatchObject({ income: 45000, current: true, loans: [{ bank_name: "Blue Bay Bank", monthly_repayment: 5000 }] });
     expect(await does("POST", "/income/preview", { productType: "personal_loan", amount: 300000, termMonths: 36 }))
       .toMatchObject({ income_basis: "told", income_verified: false, gross_monthly_income: 45000, dsr_post_pct: 32.3, dsr_example_rate: 0.09 });
     ({ id: request } = await does("POST", "/requests", ask));
