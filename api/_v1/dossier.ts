@@ -20,7 +20,7 @@ const employment = z.object({
 }).partial();
 
 const profile = z.object({
-  employmentStatus: words,
+  employmentStatus: z.enum(["employed", "self_employed", "business_owner", "freelance", "retired", "student", "unemployed"]),
   monthlyIncome: money,
   additionalIncome: money,
   dependants: count.optional(),
@@ -30,8 +30,9 @@ const profile = z.object({
   }),
   hasExistingLoans: z.boolean(),
   loans: z.array(z.object({
-    loanType: words, outstandingAmount: money, monthlyRepayment: money, bankName: words, remainingMonths: count.optional(),
-  })).max(100),
+    loanType: z.enum(["personal", "mortgage", "vehicle", "business", "credit_card", "other"]),
+    outstandingAmount: money, monthlyRepayment: money, bankName: words, remainingMonths: count.optional(),
+  })).max(50),
   compliance: z.object({
     sourceOfWealth: words.optional(), sourceOfWealthOther: words.optional(), isPep: z.boolean(), pepDetails: z.string().max(2000).optional(),
     taxResidency: words, missedRepayments: z.boolean(), blacklisted: z.boolean(), bankruptcy: z.boolean(), legalDisputes: z.boolean(),

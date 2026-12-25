@@ -153,10 +153,14 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
       dossier: { employment_status: "employed", dependants: 2 }, employment: { employer_name: "Sugar Ltd" },
       loans: [{ loan_type: "vehicle", bank_name: "A Bank" }], compliance: { tax_residency: "MU" }, assets: { cash_savings: 100000 },
     });
+    // A loan the database refuses (too big for its column) leaves the loans that were there.
+    expect(await call(ana, "PATCH", "/dossier", { ...input, loans: [{ ...input.loans[0], outstandingAmount: 1e13 }] })).toMatchObject({ status: 422, code: "NOT_VALID" });
+    expect(await call(ana, "PATCH", "/dossier", { ...input, loans: [{ ...input.loans[0], loanType: "no_such_type" }] })).toMatchObject({ status: 422 });
+    expect((await does("GET", "/dossier")).loans).toMatchObject([{ loan_type: "vehicle" }]);
+    // Scores that are sent are ignored; the database's own formula is the only one.
+    expect(await does("PATCH", "/dossier", { ...input, health_score: 100, risk_score: 0, healthScore: 100 })).toEqual(scores);
     await does("PATCH", "/dossier", { ...input, hasExistingLoans: false, loans: [] });
     expect((await does("GET", "/dossier")).loans).toEqual([]);
-    // A score that is sent is ignored; the database's own formula is the only one.
-    expect(await call(ana, "PATCH", "/dossier", { ...input, health_score: 100 })).toMatchObject({ ok: true });
     expect((await does("POST", "/dossier/preview", { income: 60000, netWorth: 100000, totalAssets: 100000, monthlyRepayment: 0 })).health_score).toEqual(expect.any(Number));
     const log = await does("GET", "/activity?limit=10");
     expect(log.map((e: any) => e.event_label)).toEqual(["financial profile updated", "financial profile updated", "financial profile created"]);
@@ -181,7 +185,7 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
   });
 
   it("the identity check: the form, a place for each photo, and nobody else's photos", async () => {
-    expect(await does("GET", "/identity")).toMatchObject({ requirements: expect.objectContaining({ proof_of_address: expect.any(Boolean) }), fullName: "Anna Client" });
+    expect(await does("GET", "/identity")).toMatchObject({ requirements: expect.objectContaining({ proof_of_address: expect.any(Boolean) }), dateOfBirth: null });
     const file = await does("POST", "/identity/files", { kind: "id", type: "image/jpeg" });
     expect(file.path).toMatch(new RegExp(`^${ana}/id-\\d+\\.jpg$`));
     expect(file.uploadUrl).toContain(`/storage/v1/object/upload/sign/kyc-documents/${file.path}?token=`);

@@ -9,10 +9,9 @@ export const identity = [
     run: async ({ db, me }) => {
       const [requirements, person] = await Promise.all([
         db.rpc("kyc_form_requirements"),
-        db.from("clients").select("full_name, date_of_birth").eq("id", me).maybeSingle(),
+        db.from("clients").select("date_of_birth").eq("id", me).maybeSingle(),
       ]);
-      const p = got(person);
-      return { requirements: got(requirements), fullName: p?.full_name ?? null, dateOfBirth: p?.date_of_birth ?? null };
+      return { requirements: got(requirements), dateOfBirth: got(person)?.date_of_birth ?? null };
     },
   }),
   operation({
