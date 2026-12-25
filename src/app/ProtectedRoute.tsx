@@ -4,6 +4,7 @@ import { config } from "@/shared/platform/config";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "../features/auth/context/AuthContext";
+import { signupUnfinished } from "@/shared/lib/auth";
 
 /**
  * The Ficium Portal is the canonical home for institution (`bank`) and `admin`
@@ -48,6 +49,8 @@ export function ClientOnlyRoute({ children }: { children: ReactNode }) {
   if (isLoading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (role === "bank" || role === "admin") return <PortalRedirect />;
+  // A code proved the number, but there is no password and no agreement to the terms yet.
+  if (signupUnfinished(user)) return <Navigate to="/register/individual" replace />;
 
   return <>{children}</>;
 }

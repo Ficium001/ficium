@@ -5,6 +5,7 @@
  */
 import { supabase } from "@/shared/lib/supabase";
 import { apiUrl } from "@/shared/platform";
+import { credentialsFor } from "@/shared/lib/auth";
 
 export interface ClosureStatus {
   closureAvailable: boolean;
@@ -33,8 +34,10 @@ export async function getClosureStatus(): Promise<ClosureStatus> {
  * Proves the password again: the server only closes an account for a session
  * whose password was entered in the last few minutes.
  */
-export async function reauthenticate(email: string, password: string): Promise<boolean> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+export async function reauthenticate(identifier: string, password: string): Promise<boolean> {
+  const creds = credentialsFor(identifier);
+  if (!creds) return false;
+  const { error } = await supabase.auth.signInWithPassword({ ...creds, password });
   return !error;
 }
 

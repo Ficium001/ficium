@@ -119,7 +119,8 @@ export const router = createBrowserRouter([
   // The app is for individuals: no account-type choice (institutions apply on the web).
   { path: "/register",               element: NATIVE ? <Navigate to="/register/individual" replace /> : <S><RegisterTypeSelect /></S> },
   // Same step-by-step signup in the app and the browser.
-  { path: "/register/individual",    element: <S><PublicOnlyRoute><AppSignup /></PublicOnlyRoute></S> },
+  // Not "logged-out only": the code signs the person in before the password step.
+  { path: "/register/individual",    element: <S><AppSignup /></S> },
   // /register/business returns with the SME phase (the old page is in git history, commit 860628e).
 
   // Institutions APPLY here (public, no account): the portal is restrictive and has no
