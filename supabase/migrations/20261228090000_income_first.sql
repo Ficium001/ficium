@@ -6,6 +6,7 @@
 --    looked at. It is now false, and income_basis says who vouches: told, or payslip_provided.
 --  * "With this loan" left interest out. It now counts it, at an example rate the admin sets per product.
 --  * income_preview() shows the borrower exactly what banks get: it runs the same function.
+-- compat: the dropped constraint only stopped a second loan of the same kind; nothing upserts on it, and no phone app was released.
 BEGIN;
 
 ALTER TABLE public.client_dossier ADD COLUMN income_confirmed_at timestamptz;
