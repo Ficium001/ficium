@@ -147,7 +147,7 @@ Banks prefer DTI < 40%. Monthly repayments should not exceed 40% of net income.
 Deposit typically 10-20% for mortgage/vehicle.
 
 Return ONLY valid JSON (no markdown):
-{"affordability":<0-100>,"eligibility":<0-100>,"monthlyRepayment":<number|null>,"depositGap":<number|null>,"fundingGap":<number|null>,"projectedValue":<number|null>,"banksMatched":<1-6>,"summary":"<one sentence with real numbers>","actionPlan":["<step 1>","<step 2>","<step 3>"],"warnings":[]}`;
+{"affordability":<0-100>,"eligibility":<0-100>,"monthlyRepayment":<number|null>,"depositGap":<number|null>,"fundingGap":<number|null>,"projectedValue":<number|null>,"summary":"<one sentence with real numbers>","actionPlan":["<step 1>","<step 2>","<step 3>"],"warnings":[]}`;
 
   const anthropic  = new Anthropic({ apiKey, fetch: traffic.fetch("ai.advisor_out") });
   const completion = await anthropic.messages.create({

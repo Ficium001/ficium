@@ -52,7 +52,7 @@ export default function Requests() {
     { label: "Active requests",    value: openRequests.length },
     { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" },
     { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length },
-    { label: "Readiness",          value: readiness ?? 72, suffix: "%" },
+    readiness === null ? { label: "Readiness", display: "—" } : { label: "Readiness", value: readiness, suffix: "%" },
   ];
 
   const empty = !isLoading && requests.length === 0;
@@ -69,7 +69,7 @@ export default function Requests() {
               ? <>Providers are <GradText>competing for you.</GradText></>
               : <>Post a need.<br /><GradText>Let providers compete.</GradText></>
           }
-          subline="You post what you need — banks, fintechs and insurers come to you with their best rates."
+          subline="You post what you need, and providers come to you with their offers."
           actions={
             <>
               <HeroButton onClick={() => navigate("/requests/new")}>Post a need</HeroButton>
@@ -221,17 +221,17 @@ export default function Requests() {
               </Panel>
             </Reveal>
 
-            <Reveal delay={160}>
+            {readiness !== null && <Reveal delay={160}>
               <DarkCallout
-                title="Your profile is strong."
-                body="Based on your financial profile, you're likely to receive competitive offers within 24 hours of posting."
+                title="Profile readiness"
+                body="How complete your profile is, together with your financial health score. A fuller profile gives providers more to price an offer on."
                 action={
                   <div className="w-full">
                     <div className="flex items-center gap-3 mb-5">
                       <div className="flex-1 h-2 bg-white/10 rounded-pill overflow-hidden">
-                        <div className="h-2 rounded-pill" style={{ width: `${readiness ?? 72}%`, background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
+                        <div className="h-2 rounded-pill" style={{ width: `${readiness}%`, background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
                       </div>
-                      <span className="text-[13px] font-bold text-white">{readiness ?? 72}%</span>
+                      <span className="text-[13px] font-bold text-white">{readiness}%</span>
                     </div>
                     <Link
                       to="/advisor"
@@ -242,7 +242,7 @@ export default function Requests() {
                   </div>
                 }
               />
-            </Reveal>
+            </Reveal>}
 
             <Reveal delay={240}>
               <Panel className="p-5!">

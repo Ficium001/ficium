@@ -123,12 +123,14 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
       )}
 
       {/* Waiting / offers */}
-      {bidCount === 0 ? (
+      {bidCount === 0 ? request.status === "open" && (
         <div className="flex items-center gap-3 bg-warning-soft border border-warning-line rounded-2xl px-5 py-4">
           <Clock size={16} className="text-warning-strong shrink-0" />
           <div>
             <div className="text-[14px] font-bold text-warning-strong">Waiting for offers</div>
-            <div className="text-[12px] text-warning-strong mt-0.5">Providers typically respond within 24 hours.</div>
+            <div className="text-[12px] text-warning-strong mt-0.5">
+              {request.decisionDeadline ? `Providers can answer until ${fmtDate(request.decisionDeadline)}.` : "Each offer appears here as it arrives."}
+            </div>
           </div>
         </div>
       ) : (
@@ -225,7 +227,7 @@ function InsightsTab({ bids, request, profile }: {
     : null;
 
   const coachInsight = (() => {
-    if (bidCount === 0) return "Your request is live. Institutions typically review within 24 hours. Ensure your dossier is complete to attract better offers.";
+    if (bidCount === 0) return "Your request is open to providers, and each offer appears here as it arrives. A complete dossier gives them more to price on.";
     if (bidCount === 1) return "You have 1 offer so far. More may arrive before bidding closes.";
     return `You have ${bidCount} offers. The Bids tab shows them side by side, so you can choose what matters to you.`;
   })();
@@ -270,7 +272,7 @@ function InsightsTab({ bids, request, profile }: {
               healthScore >= 70 ? "bg-success-soft border-success-tint" : healthScore >= 50 ? "bg-warning-soft border-warning-tint" : "bg-danger-soft border-danger-tint"].join(" ")}>
               <span className="text-[13px] font-medium text-ink">
                 Credit health score: <strong>{healthScore}/100</strong>
-                {healthScore >= 70 ? " · Likely to attract competitive offers" : healthScore >= 50 ? " · Good — room to improve" : " · Consider building history first"}
+                {healthScore >= 70 ? " · Good" : healthScore >= 50 ? " · Fair, with room to improve" : " · Low for now"}
               </span>
             </div>
           )}

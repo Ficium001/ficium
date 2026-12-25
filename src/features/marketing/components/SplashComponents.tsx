@@ -227,7 +227,7 @@ export function Hero({ scene, sceneIndex, activeOffer, scrollY, reducedMotion }:
 // ── HowItWorks: pinned scroll story (lg) + static fallback ──────────────────────
 
 const STEPS = [
-  { n: "01", icon: Send,     t: "Tell us what you need",     d: "Pick a product — loan, deposit, business funding, investment. Set your terms. Takes 90 seconds." },
+  { n: "01", icon: Send,     t: "Tell us what you need",     d: "Pick a product: a loan, a deposit, business funding or an investment. Set your terms." },
   { n: "02", icon: Gavel,    t: "Banks bid on your request", d: "Banks compete for your request with their best offer. Your contact details stay private until you choose." },
   { n: "03", icon: Check,    t: "Pick the winner",           d: "Compare offers side by side. Accept with one tap. We handle the handover." },
 ];
@@ -394,7 +394,7 @@ export function Products() {
       </Reveal>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
         {[
-          { icon: <HandCoins size={28} />, tone: "gradient" as Tone, tag: "Personal", title: "Loans that compete for you", desc: "Personal loans, car loans, home loans. Banks across Mauritius bid against each other for your business.", metric: "You post once", metricValue: "Banks bid" },
+          { icon: <HandCoins size={28} />, tone: "gradient" as Tone, tag: "Personal", title: "Loans that compete for you", desc: "Personal loans, car loans, home loans. Providers on Ficium bid against each other for your business.", metric: "You post once", metricValue: "Banks bid" },
           { icon: <Building2 size={28} />, tone: "ink" as Tone, tag: "Business", title: "SME funding, on demand", desc: "Working capital, equipment finance, growth credit. Banks compete to fund your business.", metric: "One request", metricValue: "Banks compete" },
           { icon: <PiggyBank size={28} />, tone: "light" as Tone, tag: "Deposits", title: "Deposits with real yield", desc: "Lock in fixed-term deposits. Banks bid against each other to hold your money.", metric: "You set the terms", metricValue: "Banks bid" },
           { icon: <LineChart size={28} />, tone: "tint" as Tone, tag: "Wealth", title: "Investments that find you", desc: "Bank wealth desks pitch their best portfolios for your profile. Compare returns, fees, terms.", metric: "Your profile", metricValue: "Desks pitch" },
@@ -471,7 +471,7 @@ export function Trust() {
             <Shield size={56} className="sm:hidden relative" />
             <Shield size={64} className="hidden sm:block relative" />
             <div className="font-display text-4xl sm:text-5xl font-bold mt-10 relative tracking-display">Privacy<br />by design</div>
-            <div className="relative mt-5 opacity-85 text-sm sm:text-[15px]">Bank-grade encryption. Your contact details stay hidden from banks until you choose.</div>
+            <div className="relative mt-5 opacity-85 text-sm sm:text-[15px]">Encrypted in transit and at rest. Your contact details stay hidden from banks until you choose.</div>
           </div>
         </Reveal>
         <div>
@@ -482,7 +482,7 @@ export function Trust() {
           <div className="flex flex-col gap-5">
             {[
               { i: Lock,   t: "Private by default",     d: "Banks see your need. Your phone, email and ID number stay hidden until you choose." },
-              { i: Shield, t: "Built privacy-first",    d: "Compliance with FSC Mauritius guidelines underway. India next." },
+              { i: Shield, t: "Built privacy-first",    d: "We handle your data under the Mauritius Data Protection Act 2017." },
               { i: Globe,  t: "No selling, no sharing", d: "We make money when you accept an offer — never from your data." },
             ].map((f, i) => (
               <Reveal key={i} delay={i * 90}>
@@ -513,7 +513,7 @@ export function CTA() {
           <div className="absolute -top-20 -left-20 w-60 sm:w-80 h-60 sm:h-80 rounded-full bg-ink opacity-15 blur-[50px] pointer-events-none" />
           <div className="relative max-w-[720px]">
             <h2 className="font-display text-4xl sm:text-5xl md:text-6xl lg:text-[72px] xl:text-[88px] font-bold m-0 mb-5 sm:mb-6 leading-[0.95] tracking-display">Banks compete. You choose.</h2>
-            <p className="text-base sm:text-lg lg:text-xl opacity-85 mb-8 sm:mb-10 max-w-[540px] leading-snug">Post your first request in under a minute. See real offers from banks across Mauritius.</p>
+            <p className="text-base sm:text-lg lg:text-xl opacity-85 mb-8 sm:mb-10 max-w-[540px] leading-snug">Post what you need once. See the offers side by side.</p>
             <div className="flex flex-col sm:flex-row gap-3 flex-wrap">
               <Link to="/register" className="inline-flex items-center justify-center gap-2 bg-white text-ficium px-7 py-4 sm:py-5 rounded-pill text-base sm:text-[17px] font-bold no-underline hover:bg-paper transition-colors">Start free <ArrowRight size={18} /></Link>
               <a href="mailto:kishan.jeebun@ficium.net" className="inline-flex items-center justify-center bg-transparent text-white px-6 py-4 sm:py-5 rounded-pill text-base sm:text-[17px] font-semibold border-[1.5px] border-white/30 no-underline hover:border-white/60 transition-colors">Contact us</a>

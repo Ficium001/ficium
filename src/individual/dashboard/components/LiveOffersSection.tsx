@@ -134,7 +134,7 @@ function RequestBidPanel({
           Waiting for providers to bid
         </p>
         <p className="text-[12px] text-muted/70">
-          Usually within 24 hours of posting
+          Each offer appears here as it arrives
         </p>
       </div>
     );
@@ -259,10 +259,10 @@ export function LiveOffersSection() {
           <Clock size={18} className="text-warning-strong shrink-0" />
           <div>
             <p className="text-[13px] font-semibold text-warning-strong">
-              {openCount} request{openCount > 1 ? "s" : ""} live — providers are reviewing
+              {openCount} request{openCount > 1 ? "s" : ""} open to providers
             </p>
             <p className="text-[11px] text-warning-strong mt-0.5">
-              Bids typically arrive within 24 hours
+              Each offer appears here as it arrives
             </p>
           </div>
         </div>

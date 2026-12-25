@@ -107,8 +107,7 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
       {/* Help note */}
       {!isComplete && (
         <div className="bg-ink/3 rounded-2xl px-4 py-3 text-[12px] text-muted leading-relaxed">
-          Your lender will contact you directly if any action is needed from you.
-          Processing typically takes <strong className="text-ink">5–10 business days</strong>.
+          Your provider will contact you directly if it needs anything from you.
         </div>
       )}
     </div>

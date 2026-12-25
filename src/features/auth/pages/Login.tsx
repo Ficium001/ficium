@@ -4,7 +4,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowRight, Eye, EyeOff, Shield, Zap, Globe } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Shield, HandCoins, UserCheck } from "lucide-react";
 import { signIn } from "../../../shared/lib/auth";
 import { Button, Field } from "../../../shared/ui";
 import { GradText } from "@/shared/ui/dashboard";
@@ -107,13 +107,13 @@ export default function Login() {
               Banks compete.<br /><GradText>You choose.</GradText>
             </h2>
             <p className="text-[var(--color-on-night-muted)] text-[17px] leading-relaxed max-w-[320px]">
-              Post what you need once. Banks across Mauritius bid against each other with their best offer.
+              Post what you need once. Providers answer with their offers, and you compare them side by side.
             </p>
             <div className="flex flex-col gap-4 mt-12">
               {[
-                { icon: Shield, text: "Bank-grade security" },
-                { icon: Zap, text: "Bids in as little as 24 hours" },
-                { icon: Globe, text: "All major Mauritian banks" },
+                { icon: Shield, text: "Your data is encrypted" },
+                { icon: HandCoins, text: "Free for clients" },
+                { icon: UserCheck, text: "Your contact details stay private until you choose" },
               ].map((item) => (
                 <div key={item.text} className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-lg grid place-items-center shrink-0"
