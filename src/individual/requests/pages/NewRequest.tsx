@@ -18,6 +18,9 @@ import NamedBidderConsent from "../components/NamedBidderConsent";
 import SharingNotice from "../components/SharingNotice";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
+import { IncomeStep } from "../income/IncomeStep";
+import { WhatBanksSee } from "../income/WhatBanksSee";
+import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
@@ -367,6 +370,18 @@ export default function NewRequest() {
   const setAgreed = (v: boolean) => setAgreedTo(v ? posted.join() : "");
   const mustAgree = !anonymous && !agreed;
 
+  // Loans, cards and overdrafts: what the client earns comes before the review, and is part of it.
+  const credit = stage === "review" && !!product && needsIncome(product.type);
+  const income = useIncome(credit);
+  const [changeIncome, setChangeIncome] = useState(false);
+  const ask: Ask = {
+    productType: product?.type ?? "", amount: Number(answers["__amount"] || product?.defaultAmount || 0),
+    termMonths: Number(answers["__term"] || product?.defaultTerm || 0),
+  };
+  const askIncome = credit && !!income.data && (changeIncome || !income.data.current);
+  const seen = useSeen(ask, credit && !!income.data?.current);
+  const incomeReady = !credit || !!seen.data;
+
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
   const [quizStep,    setQuizStep]    = useState(0);
@@ -587,7 +602,7 @@ export default function NewRequest() {
       namedBidderFields: bid,
       shareOnPosting: agreed ? posted : [],
     });
-    if (!result.ok) { setError(result.error); setSubmitting(false); return; }
+    if (!result.ok) { setError(result.error); setSubmitting(false); if (credit) void income.refetch(); return; }
 
     if (isJoint && partnerEmail.trim()) {
       const inviteResult = await createInvitation({
@@ -1056,7 +1071,14 @@ export default function NewRequest() {
         )}
 
         {/* ── Review ── */}
-        {stage === "review" && product && (
+        {credit && !income.data && (income.isError
+          ? <div role="alert" className="py-10 text-center text-[14px] text-ink">{income.error.message}{" "}
+              <button type="button" onClick={() => void income.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></div>
+          : <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>)}
+        {askIncome && product && income.data && (
+          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={product.exampleRatePct ?? 9} editing={changeIncome} onDone={() => setChangeIncome(false)} />
+        )}
+        {stage === "review" && product && !askIncome && (!credit || income.data) && (
           <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-ink/6 shadow-xs overflow-hidden">
               <div className="bg-linear-to-r from-ficium to-ficium-deep px-6 py-5">
@@ -1074,6 +1096,15 @@ export default function NewRequest() {
                   .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
                 }
               </div>
+
+              {credit && (
+                <div className="px-6 pb-5">
+                  {seen.data ? <WhatBanksSee seen={seen.data} anonymous={anonymous && !namedConsent} onEdit={() => setChangeIncome(true)} />
+                    : seen.isError ? <p role="alert" className="text-[14px] text-ink">{seen.error.message}{" "}
+                        <button type="button" onClick={() => void seen.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></p>
+                      : <Loader2 size={20} className="text-ficium animate-spin" />}
+                </div>
+              )}
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden">
                 <button
@@ -1157,7 +1188,7 @@ export default function NewRequest() {
               )}
 
               <div className="px-6 pb-6 flex gap-3">
-                <button onClick={submit} disabled={submitting || mustAgree}
+                <button onClick={submit} disabled={submitting || mustAgree || !incomeReady}
                   className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep text-white font-bold py-3.5 rounded-2xl transition-colors text-[15px] disabled:opacity-60 shadow-ficium">
                   {submitting ? <><Loader2 size={16} className="animate-spin" /> Posting…</> : <><CheckCircle2 size={16} /> Post request</>}
                 </button>

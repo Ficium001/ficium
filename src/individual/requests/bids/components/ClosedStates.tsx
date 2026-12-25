@@ -3,7 +3,7 @@
  * What the offers tab says when there is nothing left to accept: the bank declined the deal, or bidding closed.
  */
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/shared/ui";
 import type { RequestStatus } from "@/individual/requests/api/requests";
 import { useRelistRequest } from "@/individual/requests/hooks/useRequests";
@@ -33,6 +33,9 @@ function RelistButton({ requestId }: { requestId: string }) {
   return (
     <>
       {error && <p role="alert" className="text-[13px] text-danger-strong mb-2">{error}</p>}
+      {data && !data.ok && data.code === "INCOME_REQUIRED" && (
+        <Link to="/requests/new" className="inline-flex items-center min-h-11 text-[14px] font-semibold text-ficium">Start a new request</Link>
+      )}
       <Button fullWidth disabled={isPending}
         onClick={() => relist(undefined, { onSuccess: (r) => { if (r.ok) navigate(`/requests/${r.requestId}`); } })}>
         {isPending ? "Relisting…" : "Relist this request"}

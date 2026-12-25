@@ -279,7 +279,9 @@ async function attestIncome(
   // database (trg_snapshot_derive), so only the verification is recorded there.
   await (db as any).from("client_dossier")
     .update({ monthly_income: income, updated_at: now })
-    .eq("client_id", clientId);
+    .eq("client_id", clientId)
+    // What the borrower confirmed stays: they saw that figure as the one banks get.
+    .is("income_confirmed_at", null);
 
   await (db as any).from("client_financial_snapshot")
     .update({

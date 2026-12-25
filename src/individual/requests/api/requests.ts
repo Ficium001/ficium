@@ -323,7 +323,7 @@ export async function cancelRequest(requestId: string): Promise<{ ok: true } | {
  */
 export async function relistRequest(
   requestId: string,
-): Promise<{ ok: true; requestId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; requestId: string } | { ok: false; error: string; code?: string }> {
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch(apiUrl("/api/request-actions"), {
     method: "POST",
@@ -331,10 +331,10 @@ export async function relistRequest(
     // The endpoint reads a POST's action from the body, not from the URL.
     body: JSON.stringify({ action: "relist", requestId }),
   });
-  const body = await res.json().catch(() => null) as { error?: unknown; data?: { request_id?: unknown } } | null;
+  const body = await res.json().catch(() => null) as { error?: unknown; code?: string; data?: { request_id?: unknown } } | null;
   const openId = body?.data?.request_id;
   if (res.ok && typeof openId === "string") return { ok: true, requestId: openId };
-  return { ok: false, error: typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again." };
+  return { ok: false, error: typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again.", code: body?.code };
 }
 
 

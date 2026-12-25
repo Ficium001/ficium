@@ -4,7 +4,7 @@
 -- Triggers are in integration_request_triggers.sql (applied after the portal receiver was deployed).
 --
 -- PROVEN EQUAL TO THE PYTHON ORIGINAL (ficium-portal-api marketplace._build_phase1, employer removed):
---   supabase/tests/phase1_golden.sql downloads the golden fixtures that ficium-portal-api scripts/gen_phase1_fixtures.py
+--   supabase/tests/phase1_golden.sql (removed with 20261228090000_income_first) downloaded the golden fixtures that ficium-portal-api scripts/gen_phase1_fixtures.py
 --   generated FROM THE REAL PYTHON BUILDER and checks this SQL against them: 340/340 builder cases identical and
 --   2748/2748 rounding cases identical (incl. Python's round-half-even on exact ties, which Postgres round() gets wrong).
 --   Sabotage checks: changing amount breaks 239/340, changing income breaks 340/340; an employer injected into the input

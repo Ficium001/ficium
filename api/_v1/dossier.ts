@@ -76,6 +76,8 @@ export const dossier = [
       got(await db.from("client_dossier").upsert({
         client_id: me, employment_status: input.employmentStatus, monthly_income: input.monthlyIncome,
         additional_income: input.additionalIncome, dependants: input.dependants ?? 0, updated_at: new Date().toISOString(),
+        // Saving the whole profile says the income in it is right (migration income_first).
+        income_confirmed_at: input.monthlyIncome > 0 ? new Date().toISOString() : null,
       }, { onConflict: "client_id" }));
 
       const e = input.employmentDetails;
@@ -119,6 +121,28 @@ export const dossier = [
       });
       return scores;
     },
+  }),
+
+  // The short version, asked before a loan request: work, income and repayments. Confirming sends the same figures again.
+  operation({ method: "GET", path: "/income", run: async ({ db }) => got(await db.rpc("my_income")) }),
+  operation({
+    method: "POST", path: "/income",
+    input: z.object({ work: words, income: money, years: money.nullable(), repayments: money }),
+    run: async ({ db, me, device, input }) => {
+      const saved = got(await db.rpc("save_my_income", {
+        p_work: input.work, p_income: input.income, p_years: input.years, p_repayments: input.repayments,
+      }));
+      await writeDown({ db, me, device }, { event: "financial_profile_updated", resource: { type: "client_dossier", id: me } });
+      return saved;
+    },
+  }),
+  // What banks would read about the borrower with this request: worked out by the function that sends it.
+  operation({
+    method: "POST", path: "/income/preview",
+    input: z.object({ productType: z.string().regex(/^[a-z_]{2,40}$/), amount: z.number().positive().max(1e12), termMonths: z.number().int().min(1).max(1200) }),
+    run: async ({ db, input }) => got(await db.rpc("income_preview", {
+      p_product_type: input.productType, p_amount: input.amount, p_term_months: input.termMonths,
+    })),
   }),
 
   // The live preview while the form is filled in: the formula the database stores with, on what was typed.

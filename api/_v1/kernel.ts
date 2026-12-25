@@ -131,6 +131,7 @@ export function answerFor(e: DbError): { status: number; code: string; error: st
   const code = e.code ?? "";
   if (/^PGRST30[0-3]$/.test(code) || /jwt|exp" claim/i.test(e.message)) return { status: 401, code: "SESSION_ENDED", error: SIGN_IN };
   if (e.hint === "kyc_required") return { status: 403, code: "KYC_REQUIRED", error: e.message };
+  if (e.hint === "income_required") return { status: 403, code: "INCOME_REQUIRED", error: e.message };
   // Raised by our own functions and triggers, in words meant for the borrower.
   if (code === "P0001" || code === "22023") return { status: 422, code: "REFUSED", error: e.message };
   if (code === "42501") return { status: 403, code: "NOT_ALLOWED", error: "You can't change this." };
