@@ -65,7 +65,8 @@ describe("acceptViaContract", () => {
     expect(out.reveal).toEqual({
       institution_id: RESPONSE.institution.institution_id, institution_name: "MCB", legal_name: "MCB",
       contact_person: "MCB Admin", contact_email: "mcbadmin@mcb.mu", contact_phone: "+23058610490", logo_url: null,
-      contact_within_business_days: 3, pipeline_id: RESPONSE.pipeline_id, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
+      contact_within_business_days: 3, pipeline_id: RESPONSE.pipeline_id,
+      answer_due_at: null, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
     });
     expect(toLegacyReveal(RESPONSE)).toEqual(out.reveal);
   });

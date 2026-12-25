@@ -594,7 +594,8 @@ export default function RequestDetail() {
           bankName={accepted.bankName}
           reveal={accepted.reveal}
           kind={bidKind(request.productType)}
-          onClose={() => { setAccepted(null); navigate("/requests"); }}
+          answerBy={request.acceptance?.dueAt ?? null}
+          onClose={() => { setAccepted(null); setTab("bids"); }}
         />
       )}
     </div>

@@ -118,7 +118,20 @@ export const requests = [
       const allocations = request.product_type === "mixed_portfolio"
         ? got(await db.from("request_allocations").select("product_type, amount").eq("request_id", params.id).order("sort_order"))
         : null;
-      return { ...request, allocations };
+      // Accepted, or refused by the bank it was accepted from: where that stands.
+      const acceptance = got(await db.rpc("my_acceptance", { p_request_id: params.id }));
+      return { ...request, allocations, acceptance };
+    },
+  }),
+  // After accepting: I changed my mind, I didn't sign, did the money arrive?
+  operation({
+    method: "POST", path: "/requests/:id/after-accept",
+    input: z.object({
+      outcome: z.enum(["withdrawn", "not_signed", "money_arrived", "money_not_yet", "money_different"]),
+      amount: amount.optional(),
+    }),
+    run: async ({ db, params, input }) => {
+      got(await db.rpc("after_accept", { p_request_id: params.id, p_outcome: input.outcome, p_amount: input.amount ?? null }));
     },
   }),
   operation({

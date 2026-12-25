@@ -19,7 +19,8 @@ export type ReleaseOutcome = "accepted" | "refused" | "failed";
 
 export interface AcceptanceDeps {
   prepare(clientId: string, requestId: string, bidId: string): Promise<Prepared>;
-  complete(consentRef: string, outcome: ReleaseOutcome, institutionId: string | null): Promise<void>;
+  /** `given`: when the bank must answer, and within how many business days it calls (contract 1.15.0, 1.14.0). */
+  complete(consentRef: string, outcome: ReleaseOutcome, institutionId: string | null, given?: { answerDueAt: string | null; contactDays: number | null }): Promise<void>;
   /** Contract 1.11.0: an anonymous bid's stored name and logo become the real ones once accepted. Best effort. */
   revealInstitution?(bidId: string, name: string, logoUrl: string | null): Promise<void>;
   fetchFn: typeof fetch;
@@ -52,6 +53,7 @@ export function toLegacyReveal(r: any): Record<string, unknown> {
     logo_url: r.institution.logo_url ?? null,
     contact_within_business_days: contactDays(r.institution.contact_within_business_days),
     pipeline_id: r.pipeline_id,
+    answer_due_at: r.answer_due_at ?? null,
     rate: r.deal.rate,
     rate_type: r.deal.rate_type ?? "fixed",
     amount_offered: r.deal.amount,
@@ -118,7 +120,9 @@ export async function acceptViaContract(
     await deps.complete(prep.consent_ref, "failed", null);
     return { status: 502, error: `portal answer outside the contract: ${msg(e)}` };
   }
-  await deps.complete(prep.consent_ref, "accepted", out.institution.institution_id);
+  await deps.complete(prep.consent_ref, "accepted", out.institution.institution_id, {
+    answerDueAt: out.answer_due_at ?? null, contactDays: contactDays(out.institution.contact_within_business_days),
+  });
   try {
     await deps.revealInstitution?.(bidId, out.institution.name, out.institution.logo_url ?? null);
   } catch (e) {

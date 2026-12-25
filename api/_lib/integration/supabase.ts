@@ -84,6 +84,12 @@ export function appliers(db: ServiceDb): Record<string, Applier> {
       if (error) throw new Error(`apply_request_declined_event: ${error.message}`);
       return data as InboxOutcome;
     },
+    // Contract 1.15: the bank said yes or no to the offer the borrower accepted.
+    "acceptance.answered": async (env) => {
+      const { data, error } = await db.rpc("integration_apply_acceptance_answered_event", { p_env: env });
+      if (error) throw new Error(`apply_acceptance_answered_event: ${error.message}`);
+      return data as InboxOutcome;
+    },
     // Contract 1.7: a deal's progress (the loan tracker), full state, accepted deals only.
     "deal.progress_updated": async (env) => {
       const { data, error } = await db.rpc("integration_apply_deal_progress_event", { p_env: env });

@@ -230,6 +230,18 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
   it("messages and alerts", async () => {
     sql(`INSERT INTO public.notifications (user_id, kind, title, metadata) VALUES
          ('${ana}', 'chat_message', 'A message', '{"request_id": "${request}", "institution_id": "${bank}"}'), ('${ana}', 'system', 'Hello', '{}'), ('${ben}', 'system', 'For Ben', '{}')`);
+    // After accepting (supabase/tests/after_accept.test.sql has every rule).
+    expect((await does("GET", `/requests/${request}`)).acceptance).toBeNull();
+    const nothing = { status: 422, error: "There is no accepted offer to change on this request." };
+    expect(await call(ana, "POST", `/requests/${request}/after-accept`, { outcome: "withdrawn" })).toMatchObject(nothing);
+    const bid = randomUUID();
+    sql(`UPDATE public.requests SET status = 'accepted', accepted_bid_id = '${bid}' WHERE id = '${request}';
+         INSERT INTO public.bid_acceptances (bid_id, request_id, client_id, institution_id, answer_due_at) VALUES ('${bid}', '${request}', '${ana}', '${bank}', now() + interval '5 days')`);
+    expect((await does("GET", `/requests/${request}`)).acceptance).toMatchObject({ bid_id: bid, institution_id: bank, answer: null });
+    expect(await call(ben, "POST", `/requests/${request}/after-accept`, { outcome: "withdrawn" })).toMatchObject(nothing);
+    await does("POST", `/requests/${request}/after-accept`, { outcome: "withdrawn" });
+    expect(await does("GET", `/requests/${request}`)).toMatchObject({ status: "open", acceptance: null });
+
     expect(await does("GET", `/requests/${request}/messages/${bank}`)).toEqual([]);
     const { count } = await does("GET", "/notifications/unread");
     await does("POST", `/requests/${request}/messages/${bank}/read`);

@@ -39,11 +39,10 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
   /* ── No pipeline yet ── */
   if (!tracker || tracker.status === "pending") {
     return (
-      <div className="py-8 text-center space-y-2">
-        <div className="text-[32px]">⏳</div>
-        <div className="font-semibold text-ink text-[14px]">Setting up your pipeline</div>
+      <div className="py-8 text-center space-y-1">
+        <div className="font-semibold text-ink text-[15px]">No steps to show</div>
         <div className="text-[13px] text-muted max-w-xs mx-auto leading-relaxed">
-          Your loan processing pipeline is being created. Check back shortly.
+          If the bank whose offer you accept shares its steps, you follow them here. Its answer is in the Bids tab.
         </div>
       </div>
     );

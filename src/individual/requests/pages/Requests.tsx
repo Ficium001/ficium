@@ -33,6 +33,9 @@ const KIND_TONE: Record<NotificationKind, "good" | "warn" | "bad" | "blue" | "vi
   bid_accepted:     "good",
   bid_expired:      "warn",
   chat_message:     "violet",
+  bank_answer:      "blue",
+  bank_answer_late: "warn",
+  money_question:   "blue",
   system:           "blue",
 };
 

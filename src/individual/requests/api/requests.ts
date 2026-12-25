@@ -77,7 +77,31 @@ export type RequestDetail = {
   namedBidderConsent: boolean;
   /** Identifying items every provider sees on this request. */
   sharedOnPosting: string[];
+  /** The offer I accepted, or the last one its bank said no to. */
+  acceptance: Acceptance | null;
 };
+
+export type Acceptance = {
+  /** The accepted offer, with the terms it was accepted on. */
+  bid: Bid;
+  /** When the bank must say yes or no. null: this bank gives no answer through Ficium. */
+  dueAt: string | null;
+  /** Business days within which it calls after a yes, or null: it promised no time. */
+  contactDays: number | null;
+  answer: "confirmed" | "declined" | null;
+  reason: string | null;
+  money: "arrived" | "not_yet" | "different" | null;
+  /** Time to ask whether the money arrived. */
+  askMoney: boolean;
+};
+
+export type AfterAcceptOutcome = "withdrawn" | "not_signed" | "money_arrived" | "money_not_yet" | "money_different";
+
+/** I changed my mind, I didn't sign, or did the money arrive. */
+export async function afterAccept(requestId: string, outcome: AfterAcceptOutcome, amount?: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await api.post(`/requests/${requestId}/after-accept`, { outcome, amount });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
 
 export type BidBenefit = {
   title:        string;
@@ -321,7 +345,23 @@ type DetailRow = {
   decision_deadline: string | null; anonymized_brief: string; status: RequestStatus; created_at: string;
   named_bidder_consent: boolean | null; shared_on_posting: string[] | null;
   allocations: { product_type: ProductType; amount: number | null }[] | null;
+  acceptance?: Record<string, unknown> | null;
 };
+
+function mapAcceptance(a: Record<string, unknown>, requestId: string): Acceptance {
+  return {
+    bid: mapApiBid({
+      id: a.bid_id, request_id: requestId, institution_id: a.institution_id, institution_name: a.institution_name, rate: a.rate,
+      rate_type: a.rate_type, amount_offered: a.amount, term_months: a.term_months, fee_structure: a.terms, submitted_at: a.accepted_at,
+    }),
+    dueAt:       (a.answer_due_at as string | null) ?? null,
+    contactDays: (a.contact_days as number | null) ?? null,
+    answer:      (a.answer as Acceptance["answer"]) ?? null,
+    reason:      (a.answer_reason as string | null) ?? null,
+    money:       (a.money as Acceptance["money"]) ?? null,
+    askMoney:    a.ask_money === true,
+  };
+}
 
 export async function getRequest(id: string): Promise<RequestDetail | null> {
   const { data } = await api.get<DetailRow>(`/requests/${id}`);
@@ -341,6 +381,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     allocations:         data.allocations?.map((a) => ({ productType: a.product_type, amount: a.amount })) ?? null,
     namedBidderConsent:  data.named_bidder_consent === true,
     sharedOnPosting:     data.shared_on_posting ?? [],
+    acceptance:          data.acceptance ? mapAcceptance(data.acceptance, data.id) : null,
   };
 }
 
