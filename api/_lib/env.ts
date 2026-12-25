@@ -95,6 +95,8 @@ function faceCollectionId(): string {
 export const Env = {
   anthropicApiKey:    () => getEnv("ANTHROPIC_API_KEY"),
   supabaseUrl:        () => getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
+  /** Public by design (it is in the web page too). What the borrower API uses, with the borrower's own token. */
+  supabasePublishableKey: () => getEnv("SUPABASE_PUBLISHABLE_KEY") || getEnv("VITE_SUPABASE_PUBLISHABLE_KEY"),
   supabaseServiceKey: () => serviceKeyFor(
     getEnv("VERCEL_ENV"),
     getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),

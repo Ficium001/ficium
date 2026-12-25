@@ -1,0 +1,51 @@
+/**
+ * What is the same for everybody, signed in or not: settings, the product list, the markets page and
+ * the oldest phone app still allowed. Kept for a minute, so a busy moment asks the database once.
+ */
+import { ServerCache } from "../_lib/cache.js";
+import { borrowerDb, got, operation, type Db } from "./kernel.js";
+
+const KEEP_S = 60;
+const kept = (name: string, read: (db: Db) => Promise<unknown>) =>
+  ServerCache.get(`v1:${name}`, KEEP_S, () => read(borrowerDb(null)));
+
+export const everyone = [
+  operation({
+    method: "GET", path: "/settings", open: true,
+    run: () => kept("settings", async (db) => got(await db.rpc("app_settings"))),
+  }),
+  operation({
+    method: "GET", path: "/catalogue", open: true,
+    run: () => kept("catalogue", async (db) => got(await db.rpc("product_catalog"))),
+  }),
+  operation({
+    method: "GET", path: "/release-policy", open: true,
+    run: () => kept("release-policy", async (db) =>
+      got(await db.from("app_release_policy").select("platform, min_version, store_url"))),
+  }),
+  operation({
+    method: "GET", path: "/markets", open: true,
+    run: () => kept("markets", async (db) => {
+      const [tickers, fx] = await Promise.all([
+        db.from("market_data").select("ticker_id, value, display_value, change_pct, direction, history, fetched_at"),
+        // Only what a bank really quoted: worked-out rates must never name a "best bank".
+        db.from("market_fx_rates").select("currency_code, bank_name, buy_rate, sell_rate, rate_basis").eq("rate_basis", "live"),
+      ]);
+      return { tickers: got(tickers), fx: got(fx) };
+    }),
+  }),
+  operation({
+    method: "GET", path: "/markets/news", open: true,
+    run: () => kept("markets-news", async (db) => {
+      const [news, stories] = await Promise.all([
+        db.from("market_news")
+          .select("id, headline, category, emoji, plain_english, body, scope, source_name, source_url, published_at, related_ticker_id")
+          .order("published_at", { ascending: false }).limit(20),
+        db.from("market_stories")
+          .select("id, emoji, category, related_cta, generated_at, headline_everyday, plain_everyday, detail_everyday, headline_finance, plain_finance, detail_finance")
+          .order("generated_at", { ascending: false }).limit(6),
+      ]);
+      return { news: got(news), stories: got(stories) };
+    }),
+  }),
+];
