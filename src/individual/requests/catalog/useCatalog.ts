@@ -1,22 +1,16 @@
 /**
  * @module requests/catalog/useCatalog
- * The product catalogue as set in the admin site (public.product_catalog()),
- * or the built-in one when it can't be read or isn't valid. Never throws, never
+ * The product catalogue as set in the admin site, or the built-in one when it
+ * can't be read or isn't valid. Never throws, never
  * leaves the borrower without products.
  */
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import { DEFAULT_CATALOG } from "./defaults";
 import { parseCatalog, type Catalog, type CatalogProduct } from "./types";
 
 async function fetchCatalog(): Promise<Catalog> {
-  try {
-    const { data, error } = await supabase.rpc("product_catalog");
-    if (error) return DEFAULT_CATALOG;
-    return parseCatalog(data) ?? DEFAULT_CATALOG;
-  } catch {
-    return DEFAULT_CATALOG;
-  }
+  return parseCatalog((await api.get("/catalogue")).data) ?? DEFAULT_CATALOG;
 }
 
 export function useCatalog(): { catalog: Catalog; loading: boolean } {

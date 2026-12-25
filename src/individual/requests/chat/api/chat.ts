@@ -1,13 +1,12 @@
 /**
  * Chat with a provider about a request: one conversation per provider.
  *
- * Which conversations there are, who has the client's details and which questions fit the product
- * come from our server. The messages are read from the database under the client's own session.
- * Who can be written to, and set questions until an offer is accepted, are decided there too; the
- * screens only follow.
+ * Everything comes from our server: which conversations there are, who has the client's details,
+ * which questions fit the product, and the messages. Who can be written to, and set questions until
+ * an offer is accepted, are decided there too; the screens only follow.
  */
+import { api } from "@/shared/lib/api";
 import { apiFetch } from "@/shared/lib/apiClient";
-import { supabase } from "@/shared/lib/supabase";
 
 export interface ChatMessage {
   id: string;
@@ -58,24 +57,13 @@ export const sendMessage = (requestId: string, institutionId: string, message: N
   });
 
 export async function getMessages(requestId: string, institutionId: string): Promise<ChatMessage[]> {
-  const { data, error } = await supabase
-    .from("request_messages")
-    .select("id, sender_type, body, template_code, created_at")
-    .eq("request_id", requestId)
-    .eq("institution_id", institutionId)
-    .order("created_at", { ascending: true });
-  if (error) throw error;
-  return data as ChatMessage[];
+  const { data, error } = await api.get<ChatMessage[]>(`/requests/${requestId}/messages/${institutionId}`);
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /** The alert for this conversation is done with once the client has it on screen. */
 export async function markThreadRead(requestId: string, institutionId: string): Promise<void> {
-  const { error } = await supabase
-    .from("notifications")
-    .update({ read_at: new Date().toISOString() })
-    .eq("kind", "chat_message")
-    .is("read_at", null)
-    .eq("metadata->>request_id", requestId)
-    .eq("metadata->>institution_id", institutionId);
-  if (error) throw error;
+  const { error } = await api.post(`/requests/${requestId}/messages/${institutionId}/read`);
+  if (error) throw new Error(error.message);
 }

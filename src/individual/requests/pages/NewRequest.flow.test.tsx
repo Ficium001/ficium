@@ -9,8 +9,8 @@ vi.mock("../../../shared/ui", async (o) => ({ ...(await o<object>()), BottomNav:
 vi.mock("../api/draft", async (o) => ({ ...(await o<object>()), loadDraft: vi.fn().mockResolvedValue(null), saveDraft: vi.fn().mockResolvedValue(true), deleteDraft: vi.fn() }));
 vi.mock("../api/requests", async (o) => ({ ...(await o<object>()), createRequest: vi.fn() }));
 vi.mock("@/individual/couple/api/couple", () => ({ createInvitation: vi.fn() }));
-const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/shared/lib/supabase", async (o) => ({ ...(await o<object>()), supabase: { rpc } }));
+const get = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/lib/api", () => ({ api: { get } }));
 
 const settings = vi.hoisted(() => ({ value: null as object | null }));
 vi.mock("@/shared/settings/appSettings", async (o) => {
@@ -36,7 +36,7 @@ describe("items visible from posting", () => {
     const { mergeAppSettings } = await import("@/shared/settings/appSettings");
     settings.value = mergeAppSettings({ "client_info.full_name": "posted", "client_info.phone": "posted", "client_info.document_number": "accepted" });
     try {
-      rpc.mockResolvedValue({ data: null, error: { message: "not there" } });
+      get.mockResolvedValue({ data: null, error: { message: "not there" } });
       vi.mocked(createRequest).mockResolvedValue({ ok: true, requestId: "r1" });
       await open("/requests/new?type=mortgage");
       expect(screen.getByText("Providers see your name and phone")).toBeTruthy();
@@ -61,7 +61,7 @@ describe("items visible from posting", () => {
 
 describe("home loan flow", () => {
   it("walks through without crashing (built-in catalogue when the server has none)", async () => {
-    rpc.mockResolvedValue({ data: null, error: { message: "not there" } });
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
     await open("/requests/new?type=mortgage");
     await screen.findByText("What do you want to do?");
     await tap("Purchase"); await tap("House");
@@ -84,7 +84,7 @@ describe("home loan flow", () => {
     const home = c.products.find(p => p.code === "mortgage")!;
     home.questions[1] = { ...home.questions[1], question: "Which town is the property in?" };
     home.questions.push({ key: "first_home", question: "Is this your first home?", type: "select", options: ["Yes", "No"], required: true });
-    rpc.mockResolvedValue({ data: c, error: null });
+    get.mockResolvedValue({ data: c, error: null });
     await open("/requests/new?type=mortgage");
     await tap("Purchase"); await tap("House"); await tap(/Continue/);
     expect(await screen.findByText("Which town is the property in?")).toBeTruthy();
@@ -100,7 +100,7 @@ describe("home loan flow", () => {
     const { DEFAULT_CATALOG } = await import("../catalog/defaults");
     const c = structuredClone(DEFAULT_CATALOG);
     c.products.find(p => p.code === "leasing")!.active = false;
-    rpc.mockResolvedValue({ data: c, error: null });
+    get.mockResolvedValue({ data: c, error: null });
     await open("/requests/new");
     await screen.findByText("Home Loan");
     expect(screen.queryByText("Vehicle Loan")).toBeNull();

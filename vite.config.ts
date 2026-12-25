@@ -26,7 +26,6 @@ function nativeCsp(env: Record<string, string>): string {
   const api = httpsOrigin("VITE_API_BASE_URL", env.VITE_API_BASE_URL);
   httpsOrigin("VITE_PUBLIC_APP_URL", env.VITE_PUBLIC_APP_URL);
   const supabase = httpsOrigin("VITE_SUPABASE_URL", env.VITE_SUPABASE_URL);
-  const supabaseWs = supabase.replace(/^https:/, "wss:");
 
   // Mirrors the web CSP in public/_headers; connect-src adds the API origin
   // because the app shell is not same-origin with it.
@@ -36,7 +35,7 @@ function nativeCsp(env: Record<string, string>): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     `img-src 'self' data: blob: ${supabase} https://media.ficium.net https://media-uat.ficium.net`,
-    `connect-src 'self' ${api} ${supabase} ${supabaseWs}`,
+    `connect-src 'self' ${api} ${supabase}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -34,7 +34,7 @@ src/
 ├── business/         # Business user flows (future)
 ├── admin/            # Internal admin panel
 └── shared/
-    ├── lib/          # supabase.ts, apiClient.ts, format.ts, audit.ts
+    ├── lib/          # api.ts (our API), supabase.ts (sign-in only), format.ts, audit.ts
     └── ui/           # Button, Card, Input, Select, Field, PageShell,
                       # BottomNav, FiciumLogo, CardScroller
 ```
@@ -47,7 +47,7 @@ Consumers authenticate via **Supabase Auth** (email/password). The Supabase sess
 
 `AuthContext` (`src/features/auth/context/AuthContext.tsx`):
 - Initialises from the Supabase session on mount
-- Resolves `role` via `get_my_role()` RPC (async, non-blocking)
+- Reads `role` from our API (async, non-blocking)
 - Pre-fetches dashboard data the moment role is confirmed
 - `useAuth()` is the single hook for all auth state
 
@@ -63,11 +63,11 @@ All server state is managed by **TanStack Query v5**:
 - Mutations always `invalidateQueries` on the relevant key namespace
 - Dashboard data is prefetched in `AuthContext` before the router renders
 
-Direct Supabase calls (`src/shared/lib/supabase.ts` client) are used for:
-- All consumer data reads (requests, notifications, vault documents, profile)
-- Writes that don't need server-side orchestration
+The app never talks to the database: it has no client for it, and eslint refuses one. Everything a
+screen reads or changes goes through `/api/v1` with `api` from `src/shared/lib/api.ts`
+(operations in `api/_v1/`, rules in `docs/BORROWER_API_SERVER.md`).
 
-Vercel API routes (`/api/*`) are used for:
+Other API routes (`/api/*`) are used for:
 - KYC (needs server-side AWS Rekognition + Claude)
 - Bid operations (need to call portal-api server-side)
 - Claude AI features (chat, request builder, market intelligence)
@@ -149,8 +149,9 @@ v2-phase2/
 
 ```
 Upload (browser)
-  → supabase.from('client_vault_document').insert(...)     # DB record first
-  → supabase.storage.from('documents').upload(...)         # then file
+  → POST /api/v1/vault/documents                           # DB record first, and a link for the file
+  → PUT the file to that link                              # straight to storage
+  → POST /api/v1/vault/documents/:id/uploaded              # written in the access log
   → trg_vault_extract fires on INSERT
   → vault_extract.dispatch(document_id) via pg_net
   → POST ficium.vercel.app/api/internal { action: 'vault-extract' }

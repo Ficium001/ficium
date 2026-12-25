@@ -132,6 +132,21 @@ describe("after accepting an offer", () => {
 });
 
 describe("reading", () => {
+  it("shows an answer within seconds, and marks it read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show([thread({})]);
+      await provider("Harbour Bank");
+      api.getMessages.mockResolvedValue([said("institution", "The offered rate is final.")]);
+      api.getChatOverview.mockResolvedValue({ identity_shared: false, threads: [thread({ unread: 1 })], questions: QUESTIONS });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await screen.findByText("The offered rate is final.")).toBeTruthy();
+      await waitFor(() => expect(api.markThreadRead).toHaveBeenCalledWith("r1", "a"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not mark messages read while the app is in the background", async () => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     show([thread({ unread: 1 })]);

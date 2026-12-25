@@ -14,7 +14,7 @@
  */
 import { useEffect } from "react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import { describeError, type ErrorKind, type ErrorReport } from "@/shared/lib/errorReport";
 import { getAppInfo, isNativeApp } from "@/shared/platform";
 
@@ -34,10 +34,7 @@ async function flush(): Promise<void> {
     queue = [];
     if (!app) return;
     for (const r of batch) {
-      await supabase.rpc("report_app_error", {
-        p_platform: app.platform, p_version: app.version, p_kind: r.kind, p_fingerprint: r.fingerprint,
-        p_message: r.message, p_location: r.location, p_route: r.route,
-      });
+      await api.post("/app/error", { platform: app.platform, version: app.version, ...r });
     }
   } catch {
     /* offline or refused: dropped. The next occurrence after a restart is reported again. */

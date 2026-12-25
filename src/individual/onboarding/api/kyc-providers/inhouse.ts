@@ -1,10 +1,10 @@
 // =============================================================
 // Ficium KYC — In-House Provider (AWS Rekognition + Textract)
 //
-// Pipeline (server-side via /api/kyc-verify):
-//   1. Fetch signed URLs for all 3 uploaded files
+// Pipeline (server-side via /api/kyc):
+//   1. Ask our API for a link to each uploaded file
 //   2. Convert images to base64 in browser
-//   3. POST to /api/kyc-verify (Vercel serverless function)
+//   3. POST to /api/kyc?action=verify
 //   4. Server runs Textract OCR + Rekognition face/liveness
 //   5. Returns scored result → DB write handled by orchestrator
 //
@@ -12,18 +12,11 @@
 // =============================================================
 
 import { apiFetch } from "@/shared/lib/apiClient";
-import { supabase } from "../../../../shared/lib/supabase";
+import { api } from "../../../../shared/lib/api";
 import { compressBlobToBase64 } from "../../../../shared/lib/imageCompress";
 import type { KycProvider, KycVerifyInput, KycVerifyResult } from "./types";
 
 /* ---------- Helpers ---------- */
-
-async function getSignedUrl(path: string): Promise<string | null> {
-  const { data } = await supabase.storage
-    .from("kyc-documents")
-    .createSignedUrl(path, 600);
-  return data?.signedUrl ?? null;
-}
 
 /**
  * Fetch image from URL, compress it to fit within Vercel's 4.5MB body limit,
@@ -55,25 +48,21 @@ export const inhouseProvider: KycProvider = {
     const referenceId = `aws-${Date.now()}`;
 
     try {
-      // 1. Get signed URLs
-      const [idUrl, selfieUrl, poaUrl, permitUrl] = await Promise.all([
-        getSignedUrl(input.idDocumentPath),
-        getSignedUrl(input.selfiePath),
-        input.proofOfAddressPath ? getSignedUrl(input.proofOfAddressPath) : Promise.resolve(null),
-        input.permitPath ? getSignedUrl(input.permitPath) : Promise.resolve(null),
-      ]);
-
-      if (!idUrl || !selfieUrl || (input.proofOfAddressPath && !poaUrl)) {
-        return { ok: false, reason: "Could not access uploaded documents. Please try again.", referenceId };
-      }
+      // 1. A link to each file, in the order asked
+      const paths = [input.idDocumentPath, input.selfiePath, input.proofOfAddressPath, input.permitPath].filter((p) => p !== undefined);
+      const { data } = await api.post<{ links: string[] }>("/identity/files/links", { paths });
+      if (!data) return { ok: false, reason: "Could not access uploaded documents. Please try again.", referenceId };
+      const linkTo = (path: string | undefined) => (path ? data.links[paths.indexOf(path)] : null);
+      const poaUrl = linkTo(input.proofOfAddressPath);
+      const permitUrl = linkTo(input.permitPath);
 
       // 2. Fetch images as base64 (with compression for images, passthrough for PDF)
       const poaFileName = input.proofOfAddressPath?.split("/").pop() ?? "";
       const poaIsPdf    = poaFileName.toLowerCase().endsWith(".pdf");
       const permitIsPdf = (input.permitPath ?? "").toLowerCase().endsWith(".pdf");
       const [idB64, selfieB64, poaB64, permitB64] = await Promise.all([
-        fetchAsBase64(idUrl),
-        fetchAsBase64(selfieUrl),
+        fetchAsBase64(linkTo(input.idDocumentPath)!),
+        fetchAsBase64(linkTo(input.selfiePath)!),
         poaUrl ? fetchAsBase64(poaUrl, poaIsPdf) : Promise.resolve(null),
         permitUrl ? fetchAsBase64(permitUrl, permitIsPdf) : Promise.resolve(null),
       ]);

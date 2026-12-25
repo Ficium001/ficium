@@ -38,16 +38,3 @@ export function publicUrl(path: string): string {
 export function trustedLinkOrigin(): string | null {
   return PUBLIC_APP_URL;
 }
-
-/**
- * Where the native app reads its release policy (minimum supported version):
- * the public, read-only app_release_policy table, over the database's REST
- * endpoint. It is set by Ficium staff in the admin site and readable before
- * sign-in. The app's CSP already allows this origin.
- */
-export function releasePolicySource(): { url: string; apiKey: string } | null {
-  const base = origin(config.supabaseUrl);
-  const apiKey = config.supabasePublishableKey;
-  if (!base || !apiKey) return null;
-  return { url: `${base}/rest/v1/app_release_policy?select=platform,min_version,store_url`, apiKey };
-}

@@ -121,21 +121,14 @@ Full type definitions: `src/individual/markets/types/index.ts`
 The API surface (`api/index.ts`) is a single import swap:
 
 ```typescript
-// Current (mock)
-export { fetchMarketData, fetchMarketNews } from "./mock";
-
-// Switch to live data (change this one line):
-export { fetchMarketData, fetchMarketNews } from "./supabase";
-// or:
-export { fetchMarketData, fetchMarketNews } from "./bom";
+export { fetchMarketData, fetchMarketNews } from "./live";
 ```
 
 ### Planned adapters
 
 | File | Status | Description |
 |---|---|---|
-| `mock.ts` | ✅ Live | Static data with simulated latency |
-| `supabase.ts` | ⏳ Planned | Reads from `market_data` and `market_stories` tables |
+| `live.ts` | ✅ Live | What our API gives of `market_data`, `market_news` and `market_stories` |
 | `bom.ts` | ⏳ Planned | Direct BOM + SEM + bank scraping (via Edge Function) |
 
 ---
@@ -155,7 +148,7 @@ Supabase Edge Function (cron: every 30 min)
 │       (cached in Supabase — only regenerated when data changes)
 └── Upsert → market_data + market_stories tables
 
-Frontend adapter (supabase.ts)
+Frontend adapter (live.ts)
 └── Single read from market_data + market_stories
     → Same MarketDataResult / NewsResult shape as mock
     → Zero changes to hooks, components, or page

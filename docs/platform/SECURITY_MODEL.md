@@ -1,6 +1,6 @@
 # Ficium — Security Model
 
-_Last verified 1 August 2026. Companion to `ARCHITECTURE.md`._
+_Last verified 1 August 2026; borrower access updated 25 December 2026. Companion to `ARCHITECTURE.md`._
 
 This document states the controls that exist and, equally, the ones that do not.
 It is written to be handed to a penetration tester or a bank's third-party risk
@@ -10,8 +10,9 @@ team without further translation.
 
 | Boundary | Crossed by | Control |
 |---|---|---|
-| Borrower browser → App DB | `supabase-js` with the user's JWT | RLS on every table |
-| Borrower browser → Vercel functions | HTTPS | Supabase JWT verified server-side |
+| Borrower app → borrower API | HTTPS, the borrower's JWT | Named operations with checked input; no database client in the app |
+| Borrower API → App DB | The same JWT, passed on | Postgres verifies it; RLS on every table |
+| Borrower app → file storage | HTTPS, a signed link | Made by the borrower API: one place, a few minutes |
 | Vercel functions → portal API | HTTPS, server-to-server | Shared secret, `/public/*` routes |
 | Bank browser → portal API | HTTPS | RS256 JWT from `ficium-auth` |
 | Portal API → either DB | Service session | **Bypasses RLS** — see §4 |

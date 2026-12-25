@@ -35,7 +35,7 @@ src/ (React SPA)  ──vite build --mode native──►  dist/  ──cap sync
 
 App (client):
 - Session tokens live in the Keychain/Keystore. On iOS they are accessible only while the device is unlocked, never synced to iCloud, and never migrated to another device.
-- A strict CSP is injected into the bundled `index.html`, and `connect-src` covers only the API and Supabase.
+- A strict CSP is injected into the bundled `index.html`, and `connect-src` covers only the API and Supabase (sign-in and files).
 - Deep links are accepted only as `https` from the configured app origin. Custom schemes and look-alike hosts are ignored, and auth tokens are stripped before routing.
 - Foreign sites open in the system browser and never inside the app's WebView.
 - Android: `FLAG_SECURE` (no screenshots, screen recording or recents thumbnail), backups and device-transfer disabled, cleartext disabled, system CAs only (user-installed CAs rejected), App Links `autoVerify`.

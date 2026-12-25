@@ -1,7 +1,7 @@
 import { useState }          from "react";
 import { useQueryClient }     from "@tanstack/react-query";
 import { Edit3, X, AlertCircle, Eye, EyeOff, Save } from "lucide-react";
-import { supabase , getCachedUser }           from "@/shared/lib/supabase";
+import { api }               from "@/shared/lib/api";
 import type { ProfileSummary } from "@/individual/dashboard/api/profile";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -146,19 +146,8 @@ export function IdentityEditForm({ profile, onClose }: { profile: ProfileSummary
 
   const handleSave = async () => {
     setSaving(true);
-    const { data: { user } } = await getCachedUser();
-    if (user) {
-      // Write to public.clients (v2 schema) — the old public.users was dropped,
-      // which is why this previously 404'd. Reads come from client_profile_view,
-      // which is backed by clients.
-      // full_name is a separate stored column (not derived), and it's what
-      // the header / "Full name" row actually display — keep it in sync too.
-      const fullName = `${form.firstName} ${form.lastName}`.trim();
-      const { error } = await supabase.from("clients")
-        .update({ first_name: form.firstName, last_name: form.lastName, full_name: fullName, country: form.country })
-        .eq("id", user.id);
-      if (error) { console.error("Profile update failed:", error.message); setSaving(false); return; }
-    }
+    const { error } = await api.patch("/profile", { name: { first: form.firstName, last: form.lastName }, country: form.country });
+    if (error) { console.error("Profile update failed:", error.message); setSaving(false); return; }
     await queryClient.invalidateQueries({ queryKey: ["profile"] });
     setSaving(false); onClose();
   };
@@ -196,9 +185,8 @@ export function LockedIdentityNote({ inReview, onReopened }: { inReview: boolean
 
   const reopen = async () => {
     setBusy(true); setError(null);
-    const { data, error: failed } = await supabase.rpc("reopen_identity");
-    const result = data as { ok: boolean; error?: string } | null;
-    if (failed || !result?.ok) {
+    const { data: result } = await api.post<{ ok: boolean; error?: string }>("/identity/reopen");
+    if (!result?.ok) {
       setError(REOPEN_ERROR[result?.error ?? ""] ?? "That didn't work. Nothing was changed. Please try again.");
       setBusy(false);
       return;
@@ -243,13 +231,8 @@ export function AddressEditForm({ profile, onClose }: { profile: ProfileSummary 
 
   const handleSave = async () => {
     setSaving(true);
-    const { data: { user } } = await getCachedUser();
-    if (user) {
-      const { error } = await supabase.from("clients")
-        .update({ address_line_1: form.addressLine1, city: form.city, country: form.country })
-        .eq("id", user.id);
-      if (error) { console.error("Address update failed:", error.message); setSaving(false); return; }
-    }
+    const { error } = await api.patch("/profile", { addressLine1: form.addressLine1, city: form.city, country: form.country });
+    if (error) { console.error("Address update failed:", error.message); setSaving(false); return; }
     await queryClient.invalidateQueries({ queryKey: ["profile"] });
     setSaving(false); onClose();
   };

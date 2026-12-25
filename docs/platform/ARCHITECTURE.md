@@ -25,10 +25,10 @@ Everything below follows from two commitments:
 
 ```
                             ┌───────────────────────────┐
-   Borrower (mobile-first)  │  ficium                   │  React/TS/Vite → Vercel
-                            │  + 12 serverless functions│
+   Borrower (mobile-first)  │  ficium                   │  React/TS/Vite → Cloudflare
+                            │  + its own API, /api      │  Node → Railway
                             └─────────┬─────────────────┘
-                                      │ supabase-js (RLS)      ┌──────────────┐
+                                      │ API, as the borrower   ┌──────────────┐
                                       ├───────────────────────►│   App DB     │
                                       │                        │ Supabase PG  │
                                       │ /api/* → portal-api    │ 47 tables    │
@@ -154,14 +154,13 @@ Two entirely separate systems that never interact.
 
 **Borrower (`ficium`)** — Supabase Auth, email + password, session in
 `localStorage` under `ficium-auth`. `AuthContext` initialises from the session,
-resolves role via the `get_my_role()` RPC, and prefetches dashboard data before
+reads the role from the borrower API, and prefetches dashboard data before
 the router renders.
 
 Use `getCachedUser()` from `shared/lib/supabase.ts` for identity, not
 `supabase.auth.getUser()`. The latter issues a `GET /auth/v1/user` round-trip on
-**every** call; 22 call sites were using it purely to obtain `user.id` for a
-query that RLS already scopes. Reserve the real `getUser()` for server-verified
-identity ahead of a privileged, non-RLS-guarded action.
+**every** call. The app needs to know only whether somebody is signed in: the
+borrower API and the database each check the token themselves.
 
 **Institution (`ficium-portal`)** — `ficium-auth` issues RS256 JWTs against
 `auth_portal.auth_users`, keyed on username rather than email, with a forced

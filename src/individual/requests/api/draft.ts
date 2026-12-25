@@ -1,10 +1,10 @@
 /**
  * @module requests/api/draft
- * The borrower's unfinished request application (public.request_draft, one per
- * borrower, owner-only by RLS, purged 30 days after the last change). Saved as
- * they go, so leaving the flow by mistake, or the app closing, loses nothing.
+ * The borrower's unfinished request application (one per borrower, purged 30
+ * days after the last change). Saved as they go, so leaving the flow by mistake,
+ * or the app closing, loses nothing.
  */
-import { supabase, getCachedUser } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 export const DRAFT_VERSION = 1;
 
@@ -46,22 +46,15 @@ export function parseDraft(raw: unknown): RequestDraft | null {
 }
 
 export async function loadDraft(): Promise<SavedDraft | null> {
-  const { data, error } = await supabase.from("request_draft").select("payload, updated_at").maybeSingle();
-  if (error || !data) return null;
-  const draft = parseDraft(data.payload);
-  return draft ? { draft, updatedAt: data.updated_at as string } : null;
+  const { data } = await api.get<{ payload: unknown; updated_at: string } | null>("/request-draft");
+  const draft = parseDraft(data?.payload);
+  return data && draft ? { draft, updatedAt: data.updated_at } : null;
 }
 
 export async function saveDraft(draft: RequestDraft): Promise<boolean> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return false;
-  const { error } = await supabase.from("request_draft")
-    .upsert({ client_id: user.id, payload: draft }, { onConflict: "client_id" });
-  return !error;
+  return !(await api.patch("/request-draft", { payload: draft })).error;
 }
 
 export async function deleteDraft(): Promise<void> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return;
-  await supabase.from("request_draft").delete().eq("client_id", user.id);
+  await api.delete("/request-draft");
 }

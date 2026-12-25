@@ -4,11 +4,11 @@ import { act, render } from "@testing-library/react";
 const env = vi.hoisted(() => ({
   native: true,
   user: null as { id: string } | null,
-  rpc: vi.fn(),
+  post: vi.fn(),
 }));
 
 vi.mock("@/features/auth/context/AuthContext", () => ({ useAuth: () => ({ user: env.user }) }));
-vi.mock("@/shared/lib/supabase", () => ({ supabase: { rpc: env.rpc } }));
+vi.mock("@/shared/lib/api", () => ({ api: { post: env.post } }));
 vi.mock("@/shared/platform", () => ({
   isNativeApp: () => env.native,
   getAppInfo: async () => ({ platform: "android", version: "1.2.0", build: "42" }),
@@ -23,7 +23,7 @@ describe("ErrorReporter", () => {
   beforeEach(() => {
     env.native = true;
     env.user = { id: "u1" };
-    env.rpc.mockReset().mockResolvedValue({ error: null });
+    env.post.mockReset().mockResolvedValue({ error: null });
     resetErrorReporter();
   });
 
@@ -31,10 +31,10 @@ describe("ErrorReporter", () => {
     await mount();
     captureError("error", new TypeError("Bad amount for jane@example.com"));
     await settle();
-    expect(env.rpc).toHaveBeenCalledTimes(1);
-    expect(env.rpc).toHaveBeenCalledWith("report_app_error", expect.objectContaining({
-      p_platform: "android", p_version: "1.2.0", p_kind: "error",
-      p_message: "TypeError: Bad amount for [email]", p_fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/),
+    expect(env.post).toHaveBeenCalledTimes(1);
+    expect(env.post).toHaveBeenCalledWith("/app/error", expect.objectContaining({
+      platform: "android", version: "1.2.0", kind: "error",
+      message: "TypeError: Bad amount for [email]", fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/),
     }));
   });
 
@@ -43,10 +43,10 @@ describe("ErrorReporter", () => {
     captureError("error", new Error("same"));
     captureError("error", new Error("same"));
     await settle();
-    expect(env.rpc).toHaveBeenCalledTimes(1);
+    expect(env.post).toHaveBeenCalledTimes(1);
     for (const word of ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]) captureError("error", new Error(`distinct ${word}`));
     await settle(); await settle();
-    expect(env.rpc).toHaveBeenCalledTimes(10);
+    expect(env.post).toHaveBeenCalledTimes(10);
   });
 
   it("holds errors from before sign-in and sends them once someone signs in", async () => {
@@ -54,11 +54,11 @@ describe("ErrorReporter", () => {
     const view = await mount();
     captureError("rejection", new Error("early"));
     await settle();
-    expect(env.rpc).not.toHaveBeenCalled();
+    expect(env.post).not.toHaveBeenCalled();
     env.user = { id: "u1" };
     await act(async () => { view.rerender(<ErrorReporter />); });
     await settle();
-    expect(env.rpc).toHaveBeenCalledTimes(1);
+    expect(env.post).toHaveBeenCalledTimes(1);
   });
 
   it("picks up uncaught errors and unhandled rejections from the window", async () => {
@@ -68,21 +68,21 @@ describe("ErrorReporter", () => {
     rejection.reason = new Error("from promise");
     window.dispatchEvent(rejection);
     await settle();
-    expect(env.rpc.mock.calls.map((c) => c[1].p_kind)).toEqual(["error", "rejection"]);
+    expect(env.post.mock.calls.map((c) => c[1].kind)).toEqual(["error", "rejection"]);
   });
 
   it("never throws into the app when sending fails, and does nothing in a browser", async () => {
-    env.rpc.mockRejectedValue(new Error("offline"));
+    env.post.mockRejectedValue(new Error("offline"));
     await mount();
     expect(() => captureError("error", new Error("boom"))).not.toThrow();
     await settle();
 
     resetErrorReporter();
     env.native = false;
-    env.rpc.mockReset();
+    env.post.mockReset();
     await mount();
     captureError("error", new Error("on the web"));
     await settle();
-    expect(env.rpc).not.toHaveBeenCalled();
+    expect(env.post).not.toHaveBeenCalled();
   });
 });

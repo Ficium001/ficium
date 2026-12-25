@@ -1,5 +1,5 @@
 // src/individual/money/finance/api/history.ts
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import type { Currency, NetWorthHistoryPoint } from "@/individual/money/finance/types";
 
 function mapRow(row: Record<string, unknown>): NetWorthHistoryPoint {
@@ -16,29 +16,17 @@ function mapRow(row: Record<string, unknown>): NetWorthHistoryPoint {
 }
 
 export async function getNetWorthHistory(days = 180): Promise<NetWorthHistoryPoint[]> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return [];
-
-  const { data, error } = await supabase.rpc("finance_get_net_worth_history", { p_days: days });
+  const { data, error } = await api.get<Record<string, unknown>[] | null>(`/finance/history?days=${days}`);
   if (error) throw new Error(error.message);
-  return ((data as Record<string, unknown>[]) ?? []).map(mapRow);
+  return (data ?? []).map(mapRow);
 }
 
 export async function setReportingCurrency(currency: Currency): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase.rpc("set_reporting_currency", { p_currency: currency });
+  const { error } = await api.patch("/finance/currency", { currency });
   return { ok: !error, error: error?.message };
 }
 
 export async function getReportingCurrency(): Promise<Currency> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return "MUR";
-
-  const { data, error } = await supabase
-    .from("client_financial_snapshot")
-    .select("currency")
-    .eq("client_id", user.id)
-    .maybeSingle();
-
-  if (error || !data) return "MUR";
-  return (data.currency as Currency) ?? "MUR";
+  const { data } = await api.get<{ currency: Currency | null } | null>("/finance/snapshot");
+  return data?.currency ?? "MUR";
 }

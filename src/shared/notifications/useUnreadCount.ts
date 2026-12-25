@@ -8,20 +8,13 @@
 // =============================================================
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 const UnreadCountQueryKey = (userId: string) =>
   ["notifications", "unread", userId] as const;
 
-/** Count of unread notifications for the current user (RLS-scoped). */
 async function getUnreadCount(): Promise<number> {
-  const { count, error } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .is("read_at", null);
-
-  if (error) return 0;
-  return count ?? 0;
+  return (await api.get<{ count: number }>("/notifications/unread")).data?.count ?? 0;
 }
 
 // Smart polling: 30s when the tab is visible, 5 min when hidden.

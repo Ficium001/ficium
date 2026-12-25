@@ -1,7 +1,7 @@
 /**
  * @module shared/settings/appSettings
  * The few app settings the borrower app shows or enforces on screen, set in
- * the app admin site (public.app_settings()). Read once per launch and kept
+ * the app admin site. Read once per launch and kept
  * for 10 minutes; the defaults are the values the app used before these were
  * settings, so if they can't be read nothing gets looser.
  *
@@ -9,7 +9,7 @@
  * shape the screen.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 export const APP_SETTING_DEFAULTS = {
   "app.fia_enabled": true,
@@ -62,14 +62,8 @@ const listeners = new Set<() => void>();
 /** Read once, then again at most every 10 minutes. Never throws. */
 export function fetchAppSettings(): Promise<AppSettings> {
   pending ??= (async () => {
-    try {
-      const { data, error } = await supabase.rpc("app_settings");
-      current = mergeAppSettings(error ? null : data);
-    } catch {
-      current = mergeAppSettings(null);
-    } finally {
-      setTimeout(() => { pending = null; }, 10 * 60_000);
-    }
+    current = mergeAppSettings((await api.get("/settings")).data);
+    setTimeout(() => { pending = null; }, 10 * 60_000);
     listeners.forEach((l) => l());
     return current;
   })();

@@ -63,11 +63,11 @@ Use path aliases everywhere — never relative `../../../`:
 
 ```typescript
 // ✓ correct
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import { formatMUR } from "@/shared/lib/format";
 
 // ✗ wrong
-import { supabase } from "../../../shared/lib/supabase";
+import { api } from "../../../shared/lib/api";
 ```
 
 ### 3.3 Query keys
@@ -106,30 +106,23 @@ All display formatting lives in `@/shared/lib/format`. Never define `formatMUR`,
 import { formatMUR, formatProductType, formatRate, formatDistanceToNow } from "@/shared/lib/format";
 ```
 
-### 3.6 Supabase clients
+### 3.6 Reading and changing data
 
-Use the right client for each schema. Never call `createClient` directly outside `shared/lib/supabase.ts`:
+Through our API, and nothing else. There is no database client in the app, and eslint refuses one:
 
 ```typescript
-import { supabase }      from "@/shared/lib/supabase"; // public schema
-import { institutionDb } from "@/shared/lib/supabase"; // institution schema
-import { adminDb }       from "@/shared/lib/supabase"; // admin schema
-import { db }            from "@/shared/lib/supabase"; // db("institution")
+import { api } from "@/shared/lib/api";
+
+const { data, error } = await api.get<Row[]>("/requests"); // never throws; error.message is for the borrower
 ```
+
+Something missing? Add an operation in `api/_v1/` (see `docs/BORROWER_API_SERVER.md`).
+`supabase` from `@/shared/lib/supabase` only signs people in and out.
 
 ### 3.7 Audit logging
 
-Call `audit.*` for every material user action. Never skip audit calls:
-
-```typescript
-import { audit } from "@/shared/lib/audit";
-
-// After creating a request:
-await audit.requestCreated(data.id, input.amount, input.productType);
-
-// After accepting a bid:
-await audit.bidAccepted(bidId, requestId);
-```
+The server writes down what it does (`writeDown` in `api/_v1/audit.ts`), so a new operation that matters
+calls it there. `audit.*` in the app is only for what the server can't see, such as signing in.
 
 ---
 
@@ -140,7 +133,7 @@ Every feature follows this structure:
 ```
 src/individual/requests/
 ├── api/
-│   └── requests.ts        # Supabase queries — no React, pure async functions
+│   └── requests.ts        # Calls to our API — no React, pure async functions
 ├── hooks/
 │   └── useRequests.ts     # React Query wrappers — useQuery, useMutation
 ├── pages/
@@ -168,15 +161,12 @@ mkdir -p src/individual/notifications/{api,hooks,pages}
 
 **`api/notifications.ts`:**
 ```typescript
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 
 export async function getNotifications() {
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  const { data, error } = await api.get<Row[]>("/notifications");
+  if (error) throw new Error(error.message);
+  return data;
 }
 ```
 

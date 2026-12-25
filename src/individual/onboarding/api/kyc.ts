@@ -1,11 +1,10 @@
 // =============================================================
 // Ficium KYC — Orchestrator
 //
-// Handles: upload → provider.verify() → DB write → audit log.
-// Writes full KYC detail to kyc_submissions table.
+// Handles: upload → provider.verify() → activity log.
 // The server records the submission and kyc_status (see api/_kyc/verify.ts).
 // =============================================================
-import { supabase , getCachedUser } from "../../../shared/lib/supabase";
+import { api, sendFile } from "../../../shared/lib/api";
 import { audit }    from "../../../shared/lib/audit";
 import { activeProvider } from "./kyc-providers";
 import { appSettingsNow, tooBig } from "@/shared/settings/appSettings";
@@ -48,10 +47,10 @@ export const STRICT_REQUIREMENTS: KycRequirements = {
   proof_of_address: true, address_line1: true, city: true, postal_code: false, permit: true,
 };
 
-export async function getKycRequirements(): Promise<KycRequirements> {
-  const { data, error } = await supabase.rpc("kyc_form_requirements");
-  if (error || !data || typeof data !== "object") return STRICT_REQUIREMENTS;
-  return { ...STRICT_REQUIREMENTS, ...(data as Partial<KycRequirements>) };
+/** What the identity form asks for, and the date of birth when signup already captured it. */
+export async function getIdentityForm(): Promise<{ requirements: KycRequirements; dateOfBirth: string | null }> {
+  const { data } = await api.get<{ requirements: Partial<KycRequirements> | null; dateOfBirth: string | null }>("/identity");
+  return { requirements: { ...STRICT_REQUIREMENTS, ...data?.requirements }, dateOfBirth: data?.dateOfBirth ?? null };
 }
 
 export type KycResult =
@@ -61,44 +60,26 @@ export type KycResult =
 /* ---------- Upload helper ---------- */
 
 async function uploadKycFile(
-  userId: string,
-  file:   File,
-  label:  "id" | "selfie" | "proof_of_address"
+  file: File,
+  kind: "id" | "selfie" | "proof_of_address" | "permit",
 ): Promise<{ path: string } | { error: string }> {
   const big = tooBig(file, appSettingsNow()["kyc.upload_max_mb"]);
   if (big) return { error: big };
-  const ext  = file.name.split(".").pop() ?? "jpg";
-  const path = `${userId}/${label}-${Date.now()}.${ext}`;
-
-  const { error } = await supabase.storage
-    .from("kyc-documents")
-    .upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type }); // evidence is never overwritten
-
+  const { data: place, error } = await api.post<{ path: string; uploadUrl: string }>("/identity/files", { kind, type: file.type });
   if (error) return { error: error.message };
-  return { path };
+  if (!(await sendFile(place.uploadUrl, file))) return { error: "The file didn't arrive. Check your connection and try again." };
+  return { path: place.path };
 }
 
 /* ---------- Public API ---------- */
 
 export async function submitKyc(input: KycInput): Promise<KycResult> {
-  const { data: authData } = await getCachedUser();
-  const userId = authData.user?.id;
-  if (!userId) return { ok: false, error: "Not signed in." };
-
-  // Fetch client's full name for name matching
-  const { data: clientData } = await supabase
-    .from("clients")
-    .select("full_name")
-    .eq("id", userId)
-    .single();
-  const fullName = clientData?.full_name ?? undefined;
-
   // 1. Upload the documents in parallel (the signup ID photo is already stored)
   if (!input.idFile && !input.idPath) return { ok: false, error: "Please upload an image of your ID document." };
   const [idUpload, selfieUpload, proofUpload] = await Promise.all([
-    input.idFile ? uploadKycFile(userId, input.idFile, "id") : Promise.resolve({ path: input.idPath! }),
-    uploadKycFile(userId, input.selfieFile, "selfie"),
-    input.proofOfAddressFile ? uploadKycFile(userId, input.proofOfAddressFile, "proof_of_address") : Promise.resolve(null),
+    input.idFile ? uploadKycFile(input.idFile, "id") : Promise.resolve({ path: input.idPath! }),
+    uploadKycFile(input.selfieFile, "selfie"),
+    input.proofOfAddressFile ? uploadKycFile(input.proofOfAddressFile, "proof_of_address") : Promise.resolve(null),
   ]);
 
   if ("error" in idUpload)    return { ok: false, error: `ID upload failed: ${idUpload.error}` };
@@ -108,15 +89,13 @@ export async function submitKyc(input: KycInput): Promise<KycResult> {
   // Upload permit if provided
   let permitUpload: { path: string } | null = null;
   if (input.permitFile) {
-    const r = await uploadKycFile(userId, input.permitFile, "permit" as "id");
+    const r = await uploadKycFile(input.permitFile, "permit");
     if ("error" in r) return { ok: false, error: `Permit upload failed: ${r.error}` };
     permitUpload = r;
   }
 
   // 2. Run provider verification
   const verification = await activeProvider.verify({
-    userId,
-    fullName,
     documentType:      input.documentType,
     documentNumber:    input.documentNumber,
     dateOfBirth:       input.dateOfBirth,
@@ -140,6 +119,6 @@ export async function submitKyc(input: KycInput): Promise<KycResult> {
 
   // The server has already recorded the submission and set the KYC status
   // (borrowers can't write either). Nothing to save from the browser.
-  await audit.kycSubmitted(userId);
+  await audit.kycSubmitted();
   return { ok: true, needsReview: verification.needsReview ?? false };
 }
