@@ -27,7 +27,7 @@ import {
   decorateResponse,
   readBody,
 } from "./vercel-adapter.js";
-import { ROUTES } from "./routes.js";
+import { ROUTES, handlerFor } from "./routes.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? "::";
@@ -73,7 +73,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     return sendJson(res, draining ? 503 : 200, { ok: !draining });
   }
 
-  const handler = ROUTES[path];
+  const handler = handlerFor(path);
   if (!handler) return sendJson(res, 404, { ok: false, error: "Not found" });
 
   normaliseClientIp(req);

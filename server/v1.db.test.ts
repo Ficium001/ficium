@@ -1,0 +1,318 @@
+// @vitest-environment node
+/**
+ * /api/v1 for real: the built server, PostgREST, and Postgres with the App DB made from supabase/.
+ * One borrower does everything the app can do. Then another one tries it on the first one's things.
+ *
+ * It needs a database, so `npm test` skips it. CI runs it in its own job, with:
+ *   V1_DB          psql connection (superuser) to a database built by scripts/app_schema_baseline.py
+ *   V1_REST        PostgREST in front of that database
+ *   V1_JWT_SECRET  what PostgREST checks tokens with
+ */
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { OPERATIONS } from "../api/v1.js";
+
+const { V1_DB = "", V1_REST = "", V1_JWT_SECRET = "" } = process.env;
+
+const sql = (query: string): string => execFileSync("psql", [V1_DB, "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" }).trim();
+
+function token(sub: string, { secret = V1_JWT_SECRET, expiresIn = 3600 } = {}): string {
+  const part = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const body = `${part({ alg: "HS256", typ: "JWT" })}.${part({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + expiresIn })}`;
+  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+}
+
+/** Supabase's front door: /rest/v1 goes to PostgREST; /storage/v1 signs links, for the token's own folder only. */
+function supabase(): Promise<Server> {
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const url = req.url ?? "";
+    if (url.startsWith("/rest/v1/")) {
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !["host", "connection", "content-length", "apikey"].includes(k))) as Record<string, string>;
+      if (!headers.authorization?.startsWith("Bearer ey")) delete headers.authorization; // the publishable key: nobody
+      const r = await fetch(V1_REST + url.slice("/rest/v1".length), { method: req.method, headers, ...(chunks.length && { body: Buffer.concat(chunks) }) });
+      res.writeHead(r.status, Object.fromEntries([...r.headers].filter(([k]) => !["content-encoding", "transfer-encoding", "content-length", "connection"].includes(k))));
+      return res.end(Buffer.from(await r.arrayBuffer()));
+    }
+    const link = /^\/storage\/v1\/object\/(upload\/sign|sign)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url);
+    const claims = JSON.parse(Buffer.from((req.headers.authorization ?? "..").split(".")[1], "base64url").toString() || "{}") as { sub?: string };
+    res.setHeader("content-type", "application/json");
+    if (!link || link[3] !== claims.sub) {
+      res.statusCode = 400;
+      return res.end(JSON.stringify({ statusCode: "403", error: "Unauthorized", message: "new row violates row-level security policy" }));
+    }
+    const signed = `/object/${link[1]}/${link[2]}/${link[3]}/${link[4]}?token=t`;
+    return res.end(JSON.stringify(link[1] === "sign" ? { signedURL: signed } : { url: signed }));
+  });
+  return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
+}
+
+describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
+  const ana = randomUUID();
+  const ben = randomUUID();
+  const bank = randomUUID();
+  let front: Server;
+  let api: ChildProcess;
+  let base = "";
+  const tried = new Set<string>();
+
+  type Answer = { status: number; ok: boolean; data: any; error?: string; code?: string };
+  async function call(who: string | null, method: string, path: string, body?: unknown): Promise<Answer> {
+    const route = path.split("?")[0].replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, ":id");
+    const r = await fetch(`${base}/api/v1${path}`, {
+      method,
+      headers: { ...(who && { Authorization: `Bearer ${who.startsWith("ey") ? who : token(who)}` }), ...(body !== undefined && { "Content-Type": "application/json" }) },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    const json = (await r.json()) as Omit<Answer, "status">;
+    if (r.ok) tried.add(`${method} ${route}`);
+    return { status: r.status, ...json };
+  }
+  /** Does it as Ana, and expects it to work. */
+  const does = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const a = await call(ana, method, path, body);
+    expect(a, `${method} ${path}`).toMatchObject({ status: 200, ok: true });
+    return a.data;
+  };
+
+  beforeAll(async () => {
+    for (const [id, name] of [[ana, "Ana Client"], [ben, "Ben Other"]]) {
+      sql(`INSERT INTO auth.users (id, aud, role, email, raw_user_meta_data) VALUES ('${id}', 'authenticated', 'authenticated', '${id}@example.test',
+           '{"full_name": "${name}", "first_name": "${name.split(" ")[0]}", "last_name": "${name.split(" ")[1]}", "country": "Mauritius"}')`);
+    }
+    front = await supabase();
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    base = `http://127.0.0.1:${port}`;
+    api = spawn(process.execPath, ["dist-server/index.js"], {
+      env: { PATH: process.env.PATH, PORT: String(port), HOST: "127.0.0.1", SUPABASE_URL: `http://127.0.0.1:${(front.address() as AddressInfo).port}`, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    for (let i = 0; i < 50 && !(await fetch(`${base}/healthz`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 100));
+  }, 30_000);
+
+  afterAll(() => {
+    api?.kill();
+    front?.close();
+  });
+
+  it("tells everybody what is the same for everybody, signed in or not", async () => {
+    expect((await call(null, "GET", "/settings")).data).toHaveProperty(["kyc.upload_max_mb"]);
+    expect((await call(null, "GET", "/catalogue")).data).toBeTruthy();
+    expect((await call(null, "GET", "/release-policy")).data).toEqual(expect.arrayContaining([expect.objectContaining({ platform: "android" })]));
+    expect((await call(null, "GET", "/markets")).data).toMatchObject({ tickers: expect.any(Array), fx: expect.any(Array) });
+    expect((await call(null, "GET", "/markets/news")).data).toMatchObject({ news: expect.any(Array), stories: expect.any(Array) });
+    // Even with a session that ended: it is not about them.
+    expect((await call(token(ana, { expiresIn: -60 }), "GET", "/settings")).status).toBe(200);
+  });
+
+  it("turns away whoever is not signed in", async () => {
+    for (const o of OPERATIONS.filter((x) => !x.open)) {
+      const path = o.path.replace(/:[a-z]+/g, () => randomUUID());
+      expect(await call(null, o.method, path, o.method === "GET" || o.method === "DELETE" ? undefined : {}), `${o.method} ${o.path}`).toMatchObject({ status: 401, ok: false });
+    }
+    expect(await call(token(ana, { expiresIn: -60 }), "GET", "/profile")).toMatchObject({ status: 401, code: "SESSION_ENDED" });
+    expect(await call(token(ana, { secret: "somebody-else's-secret-of-32-characters" }), "GET", "/profile")).toMatchObject({ status: 401, code: "SESSION_ENDED" });
+    expect(await call("ey.not.a-token", "GET", "/profile")).toMatchObject({ status: 401 });
+  });
+
+  it("refuses what it doesn't know, without a word about the database", async () => {
+    expect(await call(ana, "GET", "/clients")).toMatchObject({ status: 404 });
+    expect(await call(ana, "GET", "/requests/1%20or%201=1")).toMatchObject({ status: 404 });
+    expect(await call(ana, "DELETE", "/profile")).toMatchObject({ status: 405 });
+    expect(await call(ana, "PATCH", "/profile", { kyc_status: "verified" })).toMatchObject({ status: 422 });
+    expect(await call(ana, "PATCH", "/profile", {})).toMatchObject({ status: 422 });
+    const wrong = await call(ana, "POST", "/vault/documents", { docType: "no_such_type", fileName: "a.pdf", type: "application/pdf", size: 10 });
+    expect(wrong).toMatchObject({ status: 422, code: "NOT_VALID" });
+    expect(wrong.error).not.toMatch(/enum|syntax|vault_doc_type/);
+  });
+
+  it("role and profile", async () => {
+    expect(await does("GET", "/role")).toEqual({ role: "client" });
+    expect(await does("GET", "/profile")).toMatchObject({ user_id: ana, full_name: "Ana Client", kyc_status: "pending", completion_percent: 20 });
+    await does("PATCH", "/profile", { name: { first: "Anna", last: "Client" }, country: "Mauritius" });
+    await does("PATCH", "/profile", { addressLine1: "1 Royal Road", city: "Curepipe", country: "Mauritius" });
+    expect(await does("GET", "/profile")).toMatchObject({ full_name: "Anna Client", first_name: "Anna", address_line_1: "1 Royal Road", city: "Curepipe" });
+  });
+
+  it("the financial profile: saved, scored by the database, and written down", async () => {
+    expect(await does("GET", "/dossier")).toMatchObject({ dossier: null, employment: null, loans: [], compliance: null });
+    const input = {
+      employmentStatus: "employed", monthlyIncome: 60000, additionalIncome: 0, dependants: 2,
+      employmentDetails: { employerName: "Sugar Ltd", employmentType: "permanent", yearsOfEmployment: 4 },
+      assets: { savings: 100000, investments: 0, propertyValue: 0, vehicleValue: 0, businessAssets: 0, otherAssets: 0 },
+      hasExistingLoans: true, loans: [{ loanType: "vehicle", outstandingAmount: 200000, monthlyRepayment: 8000, bankName: "A Bank" }],
+      compliance: { sourceOfWealth: "salary", isPep: false, taxResidency: "MU", missedRepayments: false, blacklisted: false, bankruptcy: false, legalDisputes: false },
+    };
+    const scores = await does("PATCH", "/dossier", input);
+    expect(scores.health_score).toEqual(expect.any(Number));
+    expect(await does("GET", "/dossier")).toMatchObject({
+      dossier: { employment_status: "employed", dependants: 2 }, employment: { employer_name: "Sugar Ltd" },
+      loans: [{ loan_type: "vehicle", bank_name: "A Bank" }], compliance: { tax_residency: "MU" }, assets: { cash_savings: 100000 },
+    });
+    await does("PATCH", "/dossier", { ...input, hasExistingLoans: false, loans: [] });
+    expect((await does("GET", "/dossier")).loans).toEqual([]);
+    // A score that is sent is ignored; the database's own formula is the only one.
+    expect(await call(ana, "PATCH", "/dossier", { ...input, health_score: 100 })).toMatchObject({ ok: true });
+    expect((await does("POST", "/dossier/preview", { income: 60000, netWorth: 100000, totalAssets: 100000, monthlyRepayment: 0 })).health_score).toEqual(expect.any(Number));
+    const log = await does("GET", "/activity?limit=10");
+    expect(log.map((e: any) => e.event_label)).toEqual(["financial profile updated", "financial profile updated", "financial profile created"]);
+  });
+
+  it("money: accounts, holdings, currency, history and the yearly picture", async () => {
+    const { id } = await does("POST", "/finance/accounts", { institutionName: "A Bank", accountType: "savings", currency: "MUR", balance: 5000 });
+    await does("PATCH", `/finance/accounts/${id}`, { institutionName: "A Bank", accountType: "savings", currency: "MUR", balance: 7000, notes: "rainy days" });
+    expect(await does("GET", "/finance/accounts")).toMatchObject([{ id, balance: 7000, notes: "rainy days" }]);
+    const holding = await does("POST", "/finance/holdings", { assetType: "stock", symbol: "MCBG", exchange: "SEM", quantity: 10, currency: "MUR", costBasis: 300 });
+    await does("PATCH", `/finance/holdings/${holding.id}`, { assetType: "stock", symbol: "MCBG", exchange: "SEM", quantity: 12, currency: "MUR", costBasis: 300 });
+    expect(await does("GET", "/finance/holdings")).toMatchObject([{ id: holding.id, quantity: 12 }]);
+    await does("PATCH", "/finance/currency", { currency: "MUR" });
+    expect(await does("GET", "/finance/history?days=30")).toEqual(expect.any(Array));
+    await does("PATCH", "/finance/snapshot", {
+      cashSavings: 1, fixedDeposits: 2, investmentsValue: 3, propertyValue: 4000, vehicleValue: 5, businessAssets: 6, otherAssets: 7, monthlyExpenses: 8, monthlySavings: 9,
+    });
+    expect(await does("GET", "/finance/snapshot")).toMatchObject({ property_value: 4000, monthly_expenses: 8, currency: "MUR" });
+    await does("DELETE", `/finance/holdings/${holding.id}`);
+    await does("DELETE", `/finance/accounts/${id}`);
+    expect(await does("GET", "/finance/accounts")).toEqual([]);
+  });
+
+  it("the identity check: the form, a place for each photo, and nobody else's photos", async () => {
+    expect(await does("GET", "/identity")).toMatchObject({ requirements: expect.objectContaining({ proof_of_address: expect.any(Boolean) }), fullName: "Anna Client" });
+    const file = await does("POST", "/identity/files", { kind: "id", type: "image/jpeg" });
+    expect(file.path).toMatch(new RegExp(`^${ana}/id-\\d+\\.jpg$`));
+    expect(file.uploadUrl).toContain(`/storage/v1/object/upload/sign/kyc-documents/${file.path}?token=`);
+    expect(await call(ana, "POST", "/identity/files", { kind: "id", type: "text/html" })).toMatchObject({ status: 422, code: "FILE_TYPE" });
+    expect((await does("POST", "/identity/files/links", { paths: [file.path] })).links).toHaveLength(1);
+    expect(await call(ana, "POST", "/identity/files/links", { paths: [`${ben}/id-1.jpg`] })).toMatchObject({ status: 403 });
+    expect(await call(ana, "POST", "/identity/files/links", { paths: [`${ana}/../${ben}/id-1.jpg`] })).toMatchObject({ status: 403 });
+    expect(await does("POST", "/identity/reopen")).toMatchObject({ ok: false, error: "not_verified" });
+  });
+
+  let request = "";
+  it("requests: only once verified, with a brief that says nothing about who asks", async () => {
+    await does("PATCH", "/request-draft", { payload: { v: 1, stage: "amount", answers: {} } });
+    expect(await does("GET", "/request-draft")).toMatchObject({ payload: { stage: "amount" } });
+    await does("DELETE", "/request-draft");
+    expect(await does("GET", "/request-draft")).toBeNull();
+
+    const ask = { productType: "personal_loan", amount: 250000, purpose: "a roof", preferredTermMonths: 48, maxRate: 9.5, productAnswers: { purpose: "home" } };
+    expect(await call(ana, "POST", "/requests", ask)).toMatchObject({ status: 403, code: "KYC_REQUIRED", error: "Verify your identity before you post a request." });
+    sql(`UPDATE public.clients SET kyc_status = 'verified' WHERE id IN ('${ana}', '${ben}')`);
+    ({ id: request } = await does("POST", "/requests", ask));
+
+    const seen = await does("GET", `/requests/${request}`);
+    expect(seen).toMatchObject({ id: request, amount: 250000, status: "open", allocations: null, named_bidder_consent: false });
+    expect(seen.anonymized_brief).toMatch(/^Mauritius client seeking Personal Loan of (Rs|MUR)\s250,000\. Preferred term: 48 months\. Max rate: 9\.5% a year\. Purpose: a roof\.$/);
+    expect(await does("GET", "/requests")).toMatchObject([{ id: request, product_type: "personal_loan" }]);
+
+    const both = await does("POST", "/requests/portfolio", {
+      amount: 300000, purpose: "growth", preferredTermMonths: 60, allocationMode: "client_specified", namedBidderConsent: true, namedBidderFields: ["full_name"],
+      allocations: [{ productType: "fixed_deposit", amount: 100000 }, { productType: "unit_trust", amount: 200000 }],
+    });
+    expect(await does("GET", `/requests/${both.id}`)).toMatchObject({ product_type: "mixed_portfolio", named_bidder_consent: true, allocations: [{ product_type: "fixed_deposit", amount: 100000 }, { product_type: "unit_trust", amount: 200000 }] });
+    expect(await call(ana, "POST", "/requests/portfolio", { amount: 1, purpose: "", preferredTermMonths: 1, allocationMode: "client_specified", allocations: [] })).toMatchObject({ status: 422 });
+
+    expect(await does("PATCH", `/requests/${request}/sharing`, { consent: true, fields: ["full_name"] })).toMatchObject({ ok: true });
+    expect(await does("POST", `/requests/${both.id}/cancel`)).toMatchObject({ ok: true });
+    expect(await does("GET", `/requests/${both.id}`)).toMatchObject({ status: "closed" });
+    // Our own limits, in our own words.
+    expect(await call(ana, "POST", "/requests", { ...ask, amount: 1 })).toMatchObject({ status: 422, code: "REFUSED", error: expect.stringMatching(/amount must be between/) });
+  });
+
+  it("messages and alerts", async () => {
+    sql(`INSERT INTO public.notifications (user_id, kind, title, metadata) VALUES
+         ('${ana}', 'chat_message', 'A message', '{"request_id": "${request}", "institution_id": "${bank}"}'), ('${ana}', 'system', 'Hello', '{}'), ('${ben}', 'system', 'For Ben', '{}')`);
+    expect(await does("GET", `/requests/${request}/messages/${bank}`)).toEqual([]);
+    const { count } = await does("GET", "/notifications/unread");
+    await does("POST", `/requests/${request}/messages/${bank}/read`);
+    expect((await does("GET", "/notifications/unread")).count).toBe(count - 1);
+    const all = await does("GET", "/notifications?limit=200");
+    await does("POST", `/notifications/${all.find((n: any) => n.kind === "system").id}/read`);
+    expect((await does("GET", "/notifications/unread")).count).toBe(count - 2);
+    await does("POST", "/notifications/read");
+    expect((await does("GET", "/notifications/unread")).count).toBe(0);
+    await does("DELETE", "/notifications");
+    expect(await does("GET", "/notifications")).toEqual([]);
+    expect(sql(`SELECT count(*) FROM public.notifications WHERE user_id = '${ben}' AND read_at IS NULL AND title = 'For Ben'`)).toBe("1");
+  });
+
+  let document = "";
+  it("the vault: every upload and every view is in the access log", async () => {
+    const added = await does("POST", "/vault/documents", { docType: "payslip", fileName: "march.pdf", type: "application/pdf", size: 1234 });
+    document = added.document.id;
+    expect(added.uploadUrl).toMatch(new RegExp(`/upload/sign/documents/${ana}/payslip/\\d+\\.pdf`));
+    await does("POST", `/vault/documents/${document}/uploaded`);
+    expect(await does("GET", "/vault/documents")).toMatchObject([{ id: document, doc_type: "payslip", file_name: "march.pdf" }]);
+    expect(await does("GET", `/vault/documents/${document}`)).toMatchObject({ id: document, extract_status: expect.any(String) });
+    expect((await does("GET", `/vault/documents/${document}/link`)).url).toContain(`/object/sign/documents/${ana}/payslip/`);
+    expect(sql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM public.client_vault_access_log WHERE document_id = '${document}'`)).toBe("upload,view");
+    expect(await does("GET", "/vault/properties")).toEqual([]);
+
+    const failed = await does("POST", "/vault/documents", { docType: "payslip", fileName: "april.pdf", type: "application/pdf", size: 1 });
+    await does("DELETE", `/vault/documents/${failed.document.id}?neverUploaded=true`);
+    expect(sql(`SELECT count(*) FROM public.client_vault_document WHERE id = '${failed.document.id}'`)).toBe("0");
+  });
+
+  it("offers, preferences, and what the phone app reports", async () => {
+    expect(await does("GET", "/offers")).toEqual(expect.any(Array));
+    expect(await does("GET", "/market-preferences")).toBeNull();
+    await does("PATCH", "/market-preferences", { categories: ["rates"], currencies: ["USD"], scopes: ["local"], defaultMode: "finance" });
+    expect(await does("GET", "/market-preferences")).toMatchObject({ categories: ["rates"], default_mode: "finance" });
+    await does("POST", "/app/version", { platform: "android", version: "1.2.3", build: "45" });
+    await does("POST", "/app/error", { platform: "android", version: "1.2.3", kind: "error", fingerprint: "abcdef0123456789", message: "x is undefined", location: "a.js:1", route: "/requests" });
+    await does("POST", "/activity", { event: "login" });
+    await does("POST", "/activity", { event: "bid_accepted", bidId: randomUUID(), requestId: request });
+    expect(await call(ana, "POST", "/activity", { event: "bank_approved" })).toMatchObject({ status: 422 });
+  });
+
+  it("another borrower gets nothing of it, whatever they ask for", async () => {
+    const theirs = async (method: string, path: string, body?: unknown) => (await call(ben, method, path, body)).data;
+    const before = sql(`SELECT md5(string_agg(r::text, '|' ORDER BY r::text)) FROM public.requests r WHERE client_id = '${ana}'`);
+    expect(await call(ben, "GET", `/requests/${request}`)).toMatchObject({ status: 404 });
+    expect(await theirs("GET", "/requests")).toEqual([]);
+    expect(await theirs("POST", `/requests/${request}/cancel`)).toMatchObject({ ok: false });
+    expect((await call(ben, "PATCH", `/requests/${request}/sharing`, { consent: true, fields: ["full_name"] })).data?.ok).not.toBe(true);
+    expect(await theirs("GET", `/requests/${request}/messages/${bank}`)).toEqual([]);
+    expect(sql(`SELECT md5(string_agg(r::text, '|' ORDER BY r::text)) FROM public.requests r WHERE client_id = '${ana}'`)).toBe(before);
+
+    expect(await theirs("GET", "/vault/documents")).toEqual([]);
+    expect(await theirs("GET", `/vault/documents/${document}`)).toBeNull();
+    expect(await call(ben, "GET", `/vault/documents/${document}/link`)).toMatchObject({ status: 404 });
+    await call(ben, "DELETE", `/vault/documents/${document}`);
+    await call(ben, "DELETE", `/vault/documents/${document}?neverUploaded=true`);
+    expect(sql(`SELECT count(*) FROM public.client_vault_document WHERE id = '${document}' AND deleted_at IS NULL`)).toBe("1");
+
+    expect(await theirs("GET", "/dossier")).toMatchObject({ dossier: null, loans: [], assets: null });
+    expect(await theirs("GET", "/finance/snapshot")).toBeNull();
+    expect(await theirs("GET", "/market-preferences")).toBeNull();
+    expect((await theirs("GET", "/activity")).every((e: any) => !/financial|request/.test(e.event_label))).toBe(true);
+    expect(await theirs("GET", "/profile")).toMatchObject({ user_id: ben, full_name: "Ben Other" });
+  });
+
+  it("a deleted document is hidden, and kept", async () => {
+    await does("DELETE", `/vault/documents/${document}`);
+    expect(await does("GET", "/vault/documents")).toEqual([]);
+    expect(sql(`SELECT deleted_at IS NOT NULL AND retain_until > now() + interval '4 years' FROM public.client_vault_document WHERE id = '${document}'`)).toBe("t");
+  });
+
+  it("stops one caller that hammers it, and nobody else", async () => {
+    const carl = randomUUID();
+    let last = 200;
+    for (let i = 0; i < 320 && last !== 429; i++) last = (await call(carl, "POST", "/dossier/preview", {})).status;
+    expect(last).toBe(429);
+    expect((await call(ben, "GET", "/role")).status).toBe(200);
+  }, 30_000);
+
+  it("every operation was used above", () => {
+    const all = OPERATIONS.map((o) => `${o.method} ${o.path.replace(/:[a-z]+/g, ":id")}`).sort();
+    expect([...tried].sort()).toEqual([...new Set(all)]);
+  });
+});
+
+it("runs where it must", () => {
+  if (process.env.V1_REQUIRED) expect(V1_DB && V1_REST && V1_JWT_SECRET).toBeTruthy();
+});

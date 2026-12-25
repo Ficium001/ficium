@@ -123,3 +123,55 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # Two borrowers use every operation of /api/v1 on a database made from supabase/: does each one work, and
+  # does the second borrower get nothing of the first's? Real server, PostgREST and Postgres. No secrets.
+  api-on-a-database:
+    name: Borrower API on a real database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: secrets
+    services:
+      db:
+        image: supabase/postgres:17.6.1.121
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["54321:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      V1_DB: postgresql://supabase_admin:ci-only@localhost:54321/postgres
+      V1_REST: http://localhost:54330
+      V1_JWT_SECRET: only-for-this-job-at-least-32-characters
+      V1_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - run: pip install psycopg2-binary==2.9.13
+
+      - name: The App DB, from supabase/
+        run: |
+          latest=$(python -c "import sys; sys.path.insert(0, 'scripts'); import app_schema_baseline as b; print(b.ledger_files()[-1])")
+          python scripts/app_schema_baseline.py build "$V1_DB" --upto "$latest"
+          psql "$V1_DB" -q -v ON_ERROR_STOP=1 -f supabase/tests/auth_functions.sql
+          psql "$V1_DB" -q -v ON_ERROR_STOP=1 -c "ALTER ROLE authenticator LOGIN PASSWORD 'ci-only'"
+
+      - name: PostgREST in front of it, as on Supabase
+        run: |
+          docker run -d --name rest --network host \
+            -e PGRST_DB_URI=postgresql://authenticator:ci-only@localhost:54321/postgres \
+            -e PGRST_DB_SCHEMAS=public -e PGRST_DB_EXTRA_SEARCH_PATH=public,extensions -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET="$V1_JWT_SECRET" -e PGRST_SERVER_PORT=54330 postgrest/postgrest:v14.1
+          for _ in $(seq 30); do curl -fsS "$V1_REST/app_release_policy" >/dev/null 2>&1 && exit 0; sleep 1; done
+          docker logs rest; exit 1
+
+      - run: npm ci
+      - run: npm run build:api
+      - run: npx vitest run --config vitest.config.ts server/v1.db.test.ts

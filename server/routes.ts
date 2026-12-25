@@ -20,6 +20,7 @@ import market from "../api/market.js";
 import requestActions from "../api/request-actions.js";
 import requestBidsBulk from "../api/request-bids-bulk.js";
 import requestBids from "../api/request-bids.js";
+import v1 from "../api/v1.js";
 
 export type Handler = (req: any, res: any) => unknown;
 
@@ -37,4 +38,10 @@ export const ROUTES: Readonly<Record<string, Handler>> = Object.freeze({
   "/api/request-actions": requestActions,
   "/api/request-bids-bulk": requestBidsBulk,
   "/api/request-bids": requestBids,
+  "/api/v1": v1,
 });
+
+/** The handler for a path: an exact one, or /api/v1 for everything below it. */
+export function handlerFor(path: string): Handler | undefined {
+  return Object.hasOwn(ROUTES, path) ? ROUTES[path] : path.startsWith("/api/v1/") ? ROUTES["/api/v1"] : undefined;
+}
