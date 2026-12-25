@@ -195,7 +195,7 @@ end $$;
 REVOKE ALL ON TABLE integration.alert_email FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION integration.setting(text), integration.alert_for(text, jsonb), integration.queue_alert_email(), integration.trigger_alert_emails(),
   public.claim_alert_emails(int), public.finish_alert_emails(jsonb), public.my_alert_choices(), public.set_my_alert_choice(text, boolean)
-  FROM PUBLIC, anon, authenticated;
+  FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.my_alert_choices(), public.set_my_alert_choice(text, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_alert_emails(int), public.finish_alert_emails(jsonb) TO service_role;
 
