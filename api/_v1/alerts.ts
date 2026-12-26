@@ -30,6 +30,13 @@ export const alerts = [
       got(await db.from("notifications").update(readNow()).eq("id", params.id).is("read_at", null));
     },
   }),
+  // Which alerts also come by email. The bank's answer always does, so it is not in here.
+  operation({ method: "GET", path: "/alert-choices", run: async ({ db }) => got(await db.rpc("my_alert_choices")) }),
+  operation({
+    method: "PATCH", path: "/alert-choices",
+    input: z.object({ alert: z.enum(["new_offer", "offer_ending", "message", "id_check", "money", "no_offers"]), email: z.boolean() }),
+    run: async ({ db, input }) => got(await db.rpc("set_my_alert_choice", { p_alert: input.alert, p_email: input.email })),
+  }),
   operation({
     method: "DELETE", path: "/notifications",
     run: async ({ db, me }) => { got(await db.from("notifications").delete().eq("user_id", me)); },
