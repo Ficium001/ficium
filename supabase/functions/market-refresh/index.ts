@@ -283,6 +283,10 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** For everything the AI writes here. Ficium explains; it isn't an adviser. */
+const NO_ADVICE = `Say what happened and what it changes. Never tell the reader what to do or when to do it, and never create
+urgency: no "now is a good time", "lock in", "secure your rate", "before it changes" or anything like it.`;
+
 interface EnrichedItem {
   headline:          string;
   category:          string;
@@ -317,6 +321,8 @@ For EACH headline, in the same order, produce a JSON object:
 - "plain_english": under 180 chars, what this means for an everyday Mauritian.
 - "body": 2–3 sentences of context and practical impact. Ground it ONLY in the title and the live figures. If the title alone isn't enough for specifics, stay general — never invent facts, quotes, or numbers.
 - "related_ticker_id": one of repo_rate|usd_mur|eur_mur|gbp_mur|semdex|avg_deposit_rate|avg_lending_rate, or null.
+
+${NO_ADVICE}
 
 Respond ONLY with a JSON array of ${raw.length} objects in input order. No markdown, no commentary.`;
   try {
@@ -451,7 +457,9 @@ USD/MUR ${delta("usd_mur", snap.usd)}, EUR/MUR ${delta("eur_mur", snap.eur)}, GB
 Real headlines currently in the app:
 ${headlines}
 
-Write 6 story cards explaining what today's market means for people's money. Each card has an "everyday" version (warm, jargon-free, for non-financial readers) and a "finance" version (precise, numeric, for professionals). Ground every claim in the figures/headlines above — never invent numbers or events. At most 2 cards may set related_cta true (when a Ficium request genuinely helps, e.g. beating average lending/deposit rates).
+Write 6 story cards explaining what today's market means for people's money. Each card has an "everyday" version (warm, jargon-free, for non-financial readers) and a "finance" version (precise, numeric, for professionals). Ground every claim in the figures/headlines above — never invent numbers or events. At most 2 cards may set related_cta true (when the card is about borrowing or saving).
+
+${NO_ADVICE}
 
 Respond ONLY with a JSON array of 6 objects, no markdown:
 [{
