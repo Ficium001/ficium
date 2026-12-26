@@ -29,25 +29,15 @@ export interface KycVerifyInput {
   permitPath?:         string;
 }
 
+/** What our server tells the applicant. The checks themselves are kept for Ficium's reviewers, never sent here. */
 export interface KycVerifyResult {
   ok:           boolean;
-  /** Reference ID from the provider for audit trails */
+  /** To quote to Ficium's support */
   referenceId?: string;
-  /** Human-readable reason for rejection, if any */
+  /** What to do about it, when it didn't pass */
   reason?:      string;
-  /** Auto-computed risk score 0–100 (higher = more suspicious) */
-  riskScore?:   number;
-  /** Whether the submission needs human review */
+  /** A person will look at it */
   needsReview?: boolean;
-  /** List of specific flags raised during verification */
-  flags?:       string[];
-  /** Full audit detail of each check performed */
-  details?: {
-    mrz?:          { valid?: boolean; expiry?: { expired?: boolean } };
-    faceMatch?:    { similarity?: number };
-    idOcr?:        { nameMatchScore?: number };
-    [key: string]: unknown;
-  };
 }
 
 export interface KycProvider {
