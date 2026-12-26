@@ -49,4 +49,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261227090000_after_accept",
   "20261228090000_income_first",
   "20261229090000_alert_emails",
+  "20261230090000_document_lock_and_help",
 ];

@@ -1,7 +1,7 @@
 import { useState }             from "react";
 import { useNavigate, Link }    from "react-router-dom";
 import {
-  LogOut, ShieldCheck, ShieldAlert, MapPin, Briefcase,
+  LogOut, LifeBuoy, ShieldCheck, ShieldAlert, MapPin, Briefcase,
   CheckCircle2, Clock, Wallet,
   User, Mail, Globe, Building2, DollarSign,
   AlertCircle, ChevronRight, Lock, Heart, Bell,
@@ -224,6 +224,17 @@ export default function Profile() {
               <div className="flex-1">
                 <p className="text-[14px] font-semibold text-ink">Your alerts</p>
                 <p className="text-[12px] text-muted mt-0.5">What we email you</p>
+              </div>
+              <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
+            </Link>
+            <Link to="/help"
+              className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group">
+              <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">
+                <LifeBuoy size={16} className="text-muted" />
+              </div>
+              <div className="flex-1">
+                <p className="text-[14px] font-semibold text-ink">Help</p>
+                <p className="text-[12px] text-muted mt-0.5">Write to Ficium, and read our answers</p>
               </div>
               <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
             </Link>

@@ -24,6 +24,9 @@ export interface ChecklistItem {
   status: "required" | "received" | "verified" | "rejected" | "waived";
   document_type?: string | null;
   max_age_days?: number | null;
+  /** Ours, not the bank's: the document in our vault behind it, and whether Ficium unlocked it for a correction. */
+  sent_document_id?: string | null;
+  correction_open?: boolean;
 }
 
 export interface VaultDoc {
@@ -63,9 +66,12 @@ export function vaultOptions(item: ChecklistItem, vault: VaultDoc[], today = new
     });
 }
 
+/** The bank has it and has not verified it, and Ficium unlocked it: the next one takes its place (contract 1.16). */
+export const isCorrection = (i: ChecklistItem): boolean => i.status === "received" && i.correction_open === true;
+
 /** Can this item still take a document from the borrower? */
 export const awaitsBorrower = (i: ChecklistItem): boolean =>
-  i.provided_by === "borrower" && (i.status === "required" || i.status === "rejected");
+  i.provided_by === "borrower" && (i.status === "required" || i.status === "rejected" || isCorrection(i));
 
 export interface PortalCallDeps {
   fetchFn: typeof fetch;
@@ -103,6 +109,7 @@ export interface SlotInput {
   size_bytes: number;
   source: "vault" | "new";
   document_date?: string | null;
+  correction?: true;
 }
 
 export async function requestSlot(deps: PortalCallDeps, input: SlotInput) {

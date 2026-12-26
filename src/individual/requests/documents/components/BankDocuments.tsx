@@ -8,8 +8,12 @@
  *
  * A new upload is saved to the borrower's vault first, then sent by the server, so files never go from
  * the browser to the bank side. Everything reaches the bank through the interface API.
+ *
+ * Once the bank has one, it is locked. A genuine mistake goes through Ficium (/help); while Ficium has it
+ * open, the borrower sends another in its place.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { CheckCircle2, Clock, FileText, Upload, XCircle } from "lucide-react";
 import { uploadVaultDocument, type VaultDocType } from "../../../vault/api/vault";
 import { fetchBankDocuments, sendBankDocument } from "../api/documents";
@@ -122,6 +126,14 @@ function BankDocumentRow({ item, requestId, onSent }: {
           The bank says: {item.review_note}
         </p>
       )}
+
+      {item.status === "received" && (item.awaiting_borrower ? (
+        <p className="mt-2 text-[12px] text-warning-strong bg-warning-soft rounded-lg px-2.5 py-1.5">
+          You can send the right one now. It takes the place of the one the bank has.
+        </p>
+      ) : item.sent_document_id && (
+        <Link to={`/help?document=${item.sent_document_id}`} className="inline-flex items-center min-h-11 -mb-2 text-[13px] font-semibold text-ficium">Sent the wrong one?</Link>
+      ))}
 
       {item.awaiting_borrower && mode === "idle" && (
         <div className="mt-3 flex flex-wrap gap-2">

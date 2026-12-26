@@ -348,6 +348,26 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect((await direct("/requests", { authorization: `Bearer ${token(randomUUID(), { role: "service_role" })}` })).status).toBe(200);
   });
 
+  it("a document sent to a bank is locked, and Ficium is asked", async () => {
+    const { document: sent } = await does("POST", "/vault/documents", { docType: "payslip", fileName: "october.pdf", type: "application/pdf", size: 10 });
+    const about = { kind: "document", text: "I sent October, the bank asked for November", documentId: sent.id };
+    expect(await call(ana, "POST", "/help", about)).toMatchObject({ status: 422, error: "You can change this document yourself." });
+    sql(`UPDATE public.client_vault_document SET locked = true WHERE id = '${sent.id}'`); // what sending does (supabase/tests/document_lock_and_help.test.sql)
+    expect(await call(ana, "DELETE", `/vault/documents/${sent.id}`)).toMatchObject({ status: 409, code: "LOCKED" });
+    expect(await does("GET", `/vault/documents/${sent.id}`)).toMatchObject({ locked: true, unlocked_until: null });
+    expect(await call(ben, "POST", "/help", about)).toMatchObject({ status: 422, error: "We couldn't find this document." });
+    const asked = await does("POST", "/help", about);
+    expect(asked).toMatchObject({ kind: "document", status: "sent", document: { id: sent.id }, messages: [{ from_client: true, body: about.text }] });
+    expect(await call(ben, "POST", `/help/${asked.id}/messages`, { text: "mine" })).toMatchObject({ status: 422 });
+    expect(await (await call(ben, "GET", "/help")).data).toEqual([]);
+    expect((await does("POST", `/help/${asked.id}/messages`, { text: "It is urgent" })).messages).toHaveLength(2);
+    expect(await does("POST", `/help/${asked.id}/withdraw`)).toMatchObject({ status: "withdrawn" });
+    expect(await does("GET", "/help")).toHaveLength(1);
+    sql(`UPDATE public.client_vault_document SET unlocked_until = now() + interval '7 days' WHERE id = '${sent.id}'`);
+    expect(await does("GET", `/vault/documents/${sent.id}`)).toMatchObject({ locked: false, unlocked_until: expect.any(String) });
+    await does("DELETE", `/vault/documents/${sent.id}`);
+  });
+
   it("a new key, made while the server runs, goes unnoticed", async () => {
     sql("DELETE FROM private.our_api_key");
     expect(await does("GET", "/requests")).toHaveLength(2);

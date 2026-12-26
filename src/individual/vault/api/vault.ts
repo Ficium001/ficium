@@ -36,7 +36,10 @@ export type VaultDocument = {
   attested_at:     string | null;
   /** "kyc": a read-only copy filed by identity verification. */
   source:          "upload" | "kyc";
+  /** The borrower can't change it now: filed by the ID check, or sent to a bank. */
   locked:          boolean;
+  /** Sent to a bank, and opened by Ficium for a correction until then. */
+  unlocked_until:  string | null;
 };
 
 export type VaultProperty = {

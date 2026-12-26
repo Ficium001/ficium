@@ -23,6 +23,9 @@ export interface BankDocumentItem {
   document_type?: string | null;
   max_age_days?: number | null;
   awaiting_borrower: boolean;
+  /** The document in the vault the bank has now, and whether Ficium opened it for a correction. */
+  sent_document_id?: string | null;
+  correction_open?: boolean;
   vault_options: VaultOption[];
 }
 

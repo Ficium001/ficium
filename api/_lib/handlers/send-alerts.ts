@@ -17,7 +17,7 @@ const PRODUCTS: Record<string, string> = {
   credit_card: "credit card", overdraft: "overdraft", fixed_deposit: "deposit", savings_account: "savings", mixed_portfolio: "investment",
 };
 const BUTTON: Record<string, string> = {
-  new_offer: "See the offer", offer_ending: "Compare my offers", bank_answer: "See the answer", bank_late: "See my choices",
+  new_offer: "See the offer", offer_ending: "Compare my offers", bank_answer: "See the answer", bank_late: "See my choices", help: "Read the reply",
   message: "Read the message", id_check: "See the result", money: "Tell us", no_offers: "Open my request",
 };
 

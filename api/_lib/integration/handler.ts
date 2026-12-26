@@ -112,6 +112,16 @@ export async function handleIntegration(req: any, res: any): Promise<void> {
         if (error) throw new Error(`admin_client_summary: ${error.message}`);
         return (data ?? null) as Record<string, unknown> | null;
       },
+      help: async (id) => {
+        const { data, error } = await db.rpc("admin_help_requests", { p_id: id });
+        if (error) throw new Error(`admin_help_requests: ${error.message}`);
+        return (data ?? []) as unknown[];
+      },
+      sentDocuments: async (id) => {
+        const { data, error } = await db.rpc("admin_sent_documents", { p_client_id: id });
+        if (error) throw new Error(`admin_sent_documents: ${error.message}`);
+        return (data ?? []) as unknown[];
+      },
     });
     res.setHeader?.("Cache-Control", "no-store");
     return res.status(result.status).json(result.body);

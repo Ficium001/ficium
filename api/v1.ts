@@ -10,6 +10,7 @@ import { alerts } from "./_v1/alerts.js";
 import { dossier } from "./_v1/dossier.js";
 import { everyone } from "./_v1/everyone.js";
 import { finance } from "./_v1/finance.js";
+import { help } from "./_v1/help.js";
 import { identity } from "./_v1/identity.js";
 import { createHandler } from "./_v1/kernel.js";
 import { marketplace } from "./_v1/marketplace.js";
@@ -17,7 +18,7 @@ import { requests } from "./_v1/requests.js";
 import { vault } from "./_v1/vault.js";
 
 export const OPERATIONS = [
-  ...everyone, ...account, ...advisor, ...alerts, ...dossier, ...finance, ...identity, ...marketplace, ...requests, ...vault,
+  ...everyone, ...account, ...advisor, ...alerts, ...dossier, ...finance, ...help, ...identity, ...marketplace, ...requests, ...vault,
 ];
 
 export default createHandler(OPERATIONS);
