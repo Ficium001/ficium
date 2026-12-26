@@ -14,7 +14,7 @@
  */
 import type { ServiceDb } from "../db.js";
 import {
-  type ChecklistItem, type VaultDoc, awaitsBorrower, shareFromVault, vaultOptions, SENDABLE_MIME,
+  type ChecklistItem, type VaultDoc, awaitsBorrower, isCorrection, shareFromVault, vaultOptions, SENDABLE_MIME,
   DocumentCallError,
 } from "../integration/documents.js";
 
@@ -69,7 +69,7 @@ export async function listDocuments(db: ServiceDb, clientId: string, requestId: 
           ...item,
           awaiting_borrower: awaitsBorrower(item),
           vault_options: awaitsBorrower(item)
-            ? vaultOptions(item, vault, today).map((o) => ({
+            ? vaultOptions(item, vault, today).filter((o) => o.doc.id !== item.sent_document_id || !isCorrection(item)).map((o) => ({
                 id: o.doc.id, file_name: o.doc.file_name, doc_date: o.doc.doc_date,
                 usable: o.usable, reason: o.usable ? null : o.reason, age_days: o.ageDays ?? null,
               }))
@@ -84,6 +84,7 @@ const REFUSALS: Record<string, [number, string]> = {
   DOC_NOT_REQUESTED: [404, "The bank hasn't requested this document."],
   DOC_NOT_FROM_BORROWER: [409, "The bank provides this document itself."],
   DOC_ALREADY_DONE: [409, "This document is already accepted."],
+  DOC_LOCKED: [409, "The bank already has this one. If it was a mistake, ask us from Help."],
   DOC_VAULT_NOT_FOUND: [404, "That document isn't in your vault."],
   DOC_VAULT_UNDATED: [422, "We can't tell the date of that copy. Upload a new one."],
   DOC_VAULT_TOO_OLD: [422, "That copy is older than the bank accepts. Upload a new one."],
@@ -147,7 +148,7 @@ export async function sendDocument(db: ServiceDb, cfg: DocumentsConfig, clientId
     }, {
       pipeline_id: checklist.pipeline_id, anon_borrower_id: anon as string,
       requirement_id: input.requirementId, file_name: doc.file_name, source: input.source,
-      document_date: documentDate,
+      document_date: documentDate, ...(isCorrection(item) && { correction: true as const }),
     });
     return { status: 200, body: { document: out.document } };
   } catch (e) {

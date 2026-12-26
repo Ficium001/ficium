@@ -17,9 +17,9 @@ const item = { requirement_id: R, name: "Proof of income", provided_by: "borrowe
 const checklist = { pipeline_id: P, request_id: REQ, updated_at: "2026-10-17T09:00:00Z",
   documents: [item, { ...item, requirement_id: "r2", name: "Valuation", provided_by: "bank", document_type: null }] };
 
-function fakeDb(over: { vault?: any[]; doc?: any; startError?: string } = {}) {
+function fakeDb(over: { vault?: any[]; doc?: any; startError?: string; item?: object } = {}) {
   const rpc = vi.fn(async (fn: string) => {
-    if (fn === "integration_deal_documents_for") return { data: checklist, error: null };
+    if (fn === "integration_deal_documents_for") return { data: { ...checklist, documents: [{ ...item, ...over.item }, checklist.documents[1]] }, error: null };
     if (fn === "integration_anon_borrower_id") return { data: ANON, error: null };
     if (fn === "integration_start_document_submission")
       return over.startError ? { data: null, error: { message: over.startError } } : { data: "sub-1", error: null };
@@ -69,6 +69,15 @@ describe("listDocuments", () => {
   });
 });
 
+describe("a correction", () => {
+  it("offers every copy but the wrong one", async () => {
+    const vault = ["wrong", "right"].map((id) => ({ id, doc_type: "payslip", file_name: `${id}.pdf`, doc_date: recent, mime_type: "application/pdf" }));
+    const out = await listDocuments(fakeDb({ vault, item: { status: "received", correction_open: true, sent_document_id: "wrong" } }).db, CLIENT, REQ);
+    const [mine] = (out.body.checklist as any).items;
+    expect([mine.awaiting_borrower, mine.vault_options.map((o: any) => o.id)]).toEqual([true, ["right"]]);
+  });
+});
+
 describe("sendDocument", () => {
   it("is off until switched on", async () => {
     const { db } = fakeDb();
@@ -105,6 +114,16 @@ describe("sendDocument", () => {
     expect(JSON.parse(calls[0].init.body as string)).toMatchObject({
       source: "vault", document_date: recent, anon_borrower_id: ANON, pipeline_id: P });
     expect(rpc).toHaveBeenCalledWith("integration_finish_document_submission", expect.objectContaining({ p_ok: true }));
+  });
+
+  it("says it takes the place of a received one, only while Ficium has it open", async () => {
+    for (const [over, want] of [[{ status: "received", correction_open: true }, true], [{ status: "rejected", correction_open: true }, undefined], [{}, undefined]] as const) {
+      const { c, calls } = cfg();
+      expect((await sendDocument(fakeDb({ item: over }).db, c, CLIENT, send)).status).toBe(200);
+      expect(JSON.parse(calls[0].init.body as string).correction).toBe(want);
+    }
+    const refused = await sendDocument(fakeDb({ item: { status: "received" }, startError: "DOC_LOCKED" }).db, cfg().c, CLIENT, send);
+    expect(refused).toMatchObject({ status: 409, body: { error: expect.stringContaining("ask us from Help") } });
   });
 
   it("a new upload carries the date the borrower gave it", async () => {

@@ -15,6 +15,7 @@ export type NotificationKind =
   | "bank_answer" // the bank said yes or no to the offer you accepted
   | "bank_answer_late"
   | "money_question"
+  | "help_reply" // Ficium answered something you asked, or unlocked a document
   | "chat_message" // one per conversation with a provider, counting up while unread
   | "system";
 

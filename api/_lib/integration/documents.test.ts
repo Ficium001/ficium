@@ -42,6 +42,8 @@ describe("vaultOptions — the age rule", () => {
     expect(awaitsBorrower(item)).toBe(true);
     expect(awaitsBorrower({ ...item, status: "rejected" })).toBe(true);
     expect(awaitsBorrower({ ...item, status: "received" })).toBe(false);
+    expect(awaitsBorrower({ ...item, status: "received", correction_open: true })).toBe(true);
+    expect(awaitsBorrower({ ...item, status: "verified", correction_open: true })).toBe(false);
     expect(awaitsBorrower({ ...item, provided_by: "bank" })).toBe(false);
   });
 });

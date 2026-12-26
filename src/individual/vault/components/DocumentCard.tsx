@@ -3,6 +3,7 @@
  * Shows doc type, extraction status badge, doc date, and actions.
  */
 import { useState }                                from "react";
+import { Link }                                    from "react-router-dom";
 import { FileText, Eye, Trash2, Loader2, CheckCircle2, AlertCircle, Clock, AlertTriangle, Lock } from "lucide-react";
 import { DOC_TYPE_LABELS, EXTRACT_STATUS_LABELS, type VaultDocument, type ExtractStatus } from "../api/vault";
 
@@ -74,8 +75,13 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
           <StatusBadge status={doc.extract_status} />
           {doc.locked && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill text-[10px] font-semibold bg-ink/6 text-muted"
-              title="Filed by your identity check. It can't be edited or removed.">
-              <Lock size={10} /> From KYC · read-only
+              title={doc.source === "kyc" ? "Filed by your identity check. It can't be edited or removed." : "A bank has it. It can't be edited or removed."}>
+              <Lock size={10} aria-hidden /> {doc.source === "kyc" ? "From KYC · read-only" : "Sent to a bank · locked"}
+            </span>
+          )}
+          {doc.unlocked_until && (
+            <span className="px-2 py-0.5 rounded-pill text-[10px] font-semibold bg-warning-soft text-warning-strong">
+              Open for a correction until {new Date(doc.unlocked_until).toLocaleDateString("en-MU", { day: "numeric", month: "short" })}
             </span>
           )}
         </div>
@@ -98,6 +104,9 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
             </span>
           )}
         </div>
+        {doc.locked && doc.source === "upload" && (
+          <Link to={`/help?document=${doc.id}`} className="inline-flex items-center min-h-11 -mb-2 text-[13px] font-semibold text-ficium">Sent the wrong one?</Link>
+        )}
       </div>
 
       {/* Actions */}

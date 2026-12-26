@@ -3,7 +3,11 @@ import { z } from "zod";
 import { endingFor, readLink, uploadLink } from "./files.js";
 import { got, operation, Refusal, type Db } from "./kernel.js";
 
-const DOCUMENT = "id, doc_type, file_name, file_size_bytes, extract_status, confidence, doc_date, expires_at, created_at, attested_at, source, locked";
+const DOCUMENT = "id, doc_type, file_name, file_size_bytes, extract_status, confidence, doc_date, expires_at, created_at, attested_at, source, locked, unlocked_until";
+
+/** `locked` as the app needs it: can this borrower change it now? Ficium can open a sent one for a few days. */
+const shown = <T extends { locked: boolean; unlocked_until: string | null }>(d: T): T =>
+  d.locked && d.unlocked_until && Date.parse(d.unlocked_until) > Date.now() ? { ...d, locked: false } : { ...d, unlocked_until: null };
 const FIVE_YEARS_MS = 5 * 365.25 * 24 * 3600 * 1000;
 const LINK_S = 15 * 60;
 
@@ -16,7 +20,7 @@ async function logAccess(db: Db, me: string, documentId: string, action: "upload
 export const vault = [
   operation({
     method: "GET", path: "/vault/documents",
-    run: async ({ db }) => got(await db.from("client_vault_document").select(DOCUMENT).is("deleted_at", null).order("created_at", { ascending: false })),
+    run: async ({ db }) => got(await db.from("client_vault_document").select(DOCUMENT).is("deleted_at", null).order("created_at", { ascending: false })).map(shown),
   }),
   operation({
     method: "GET", path: "/vault/properties",
@@ -25,7 +29,10 @@ export const vault = [
   }),
   operation({
     method: "GET", path: "/vault/documents/:id",
-    run: async ({ db, params }) => got(await db.from("client_vault_document").select(DOCUMENT).eq("id", params.id).maybeSingle()),
+    run: async ({ db, params }) => {
+      const d = got(await db.from("client_vault_document").select(DOCUMENT).eq("id", params.id).maybeSingle());
+      return d && shown(d);
+    },
   }),
 
   // Adding a document: 1. its record and a place for the file, 2. the app sends the file there, 3. "uploaded" (or DELETE when that failed).
@@ -58,9 +65,11 @@ export const vault = [
     input: z.object({ neverUploaded: z.literal("true").optional() }),
     run: async ({ db, params, input }) => {
       // A record whose file never arrived goes for good. Anything else is hidden and kept as long as the law asks.
-      got(input.neverUploaded
-        ? await db.from("client_vault_document").delete().eq("id", params.id)
-        : await db.from("client_vault_document").update({ deleted_at: new Date().toISOString() }).eq("id", params.id));
+      const gone = got(input.neverUploaded
+        ? await db.from("client_vault_document").delete().eq("id", params.id).select("id")
+        : await db.from("client_vault_document").update({ deleted_at: new Date().toISOString() }).eq("id", params.id).select("id"));
+      // Row rules hide a locked one from changes: nothing happened, so say so.
+      if (gone.length === 0) throw new Refusal(409, "LOCKED", "This document can't be removed. If you sent it by mistake, ask us from Help.");
     },
   }),
   operation({

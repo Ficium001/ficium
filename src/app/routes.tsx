@@ -48,6 +48,7 @@ const Advisor             = lazy(() => import("../individual/advisor/pages/Advis
 const ClientAudit         = lazy(() => import("../individual/audit/pages/ClientAudit"));
 const MoneyPage           = lazy(() => import("../individual/money/pages/Money"));
 const Vault               = lazy(() => import("../individual/vault/pages/Vault"));
+const Help                = lazy(() => import("../individual/help/pages/Help"));
 const Couple              = lazy(() => import("../individual/couple/pages/Couple"));
 const InvitePage          = lazy(() => import("../features/invite/pages/InvitePage"));
 
@@ -148,6 +149,7 @@ export const router = createBrowserRouter([
   { path: "/activity",               element: <ClientOnlyRoute><S><ClientAudit /></S></ClientOnlyRoute> },
   { path: "/money",                  element: <ClientOnlyRoute><S><MoneyPage /></S></ClientOnlyRoute> },
   { path: "/vault",                  element: <ClientOnlyRoute><S><Vault /></S></ClientOnlyRoute> },
+  { path: "/help",                   element: <ClientOnlyRoute><S><Help /></S></ClientOnlyRoute> },
   { path: "/couple",                 element: <ClientOnlyRoute><S><Couple /></S></ClientOnlyRoute> },
 
   // Dead route redirects

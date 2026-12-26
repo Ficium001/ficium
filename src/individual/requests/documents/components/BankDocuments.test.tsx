@@ -13,6 +13,7 @@ vi.mock("../api/documents", () => ({
 vi.mock("../../../vault/api/vault", () => ({
   uploadVaultDocument: (...a: unknown[]) => uploadVaultDocument(...a),
 }));
+import { MemoryRouter } from "react-router-dom";
 import { BankDocuments } from "./BankDocuments";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +39,7 @@ const btn = (host: HTMLElement, text: string) =>
 async function render() {
   const host = document.createElement("div");
   document.body.appendChild(host);
-  await act(async () => { createRoot(host).render(<BankDocuments requestId="req-1" />); });
+  await act(async () => { createRoot(host).render(<MemoryRouter><BankDocuments requestId="req-1" /></MemoryRouter>); });
   await settle();
   return host;
 }
@@ -55,6 +56,19 @@ describe("BankDocuments", () => {
     expect(host.textContent).toContain("Proof of income");
     expect(host.textContent).not.toContain("Valuation");
     expect(host.textContent).toContain("Only 2 payslips; we need 3.");
+  });
+
+  it("a received one is changed through Ficium, and by the borrower once it is open", async () => {
+    const received = (over: object) => ({ ...checklist, items: [{ ...checklist.items[0], status: "received" as const, review_note: null, awaiting_borrower: false, sent_document_id: "d1", ...over }] });
+    fetchBankDocuments.mockResolvedValue(received({}));
+    let host = await render();
+    expect(host.querySelector("a")?.getAttribute("href")).toBe("/help?document=d1");
+    expect(btn(host, "Upload new")).toBeUndefined();
+    fetchBankDocuments.mockResolvedValue(received({ awaiting_borrower: true, correction_open: true }));
+    host = await render();
+    expect(host.textContent).toContain("You can send the right one now");
+    expect(btn(host, "Upload new")).toBeDefined();
+    expect(host.querySelector("a")).toBeNull();
   });
 
   it("greys out a copy that's too old, with the reason", async () => {
