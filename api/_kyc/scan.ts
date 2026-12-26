@@ -152,6 +152,6 @@ export async function scanHandler(req: any, res: any) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[kyc-scan] error:", msg);
-    return res.status(500).json({ error: `Scan failed: ${msg}` });
+    return res.status(500).json({ error: "The scan didn't work. Try again, or enter your details." });
   }
 }
