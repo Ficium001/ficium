@@ -23,7 +23,7 @@
 import { useId, type ReactNode } from 'react'
 import CountUp from '../motion/CountUp'
 import { LiveDot } from '../base/LiveDot'
-import { MiniSparkline } from '@/individual/dashboard/components/MiniSparkline'
+import { MiniSparkline } from './MiniSparkline'
 
 // ─── Gradient text helper ─────────────────────────────────────
 export function GradText({ children }: { children: ReactNode }) {
