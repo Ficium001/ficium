@@ -20,7 +20,7 @@ export default defineConfig([
   globalIgnores(['dist']),
 
   // ── Borrower API: handlers (api/) and their Node server (server/) ────────
-  // TypeScript files transpiled by Vercel — thin glue layers, not domain code.
+  // TypeScript files run by the server — thin glue layers, not domain code.
   // any is acceptable; strict no-explicit-any is a src/ concern only.
   {
     files: ['api/**/*.{ts,js}', 'server/**/*.ts'],

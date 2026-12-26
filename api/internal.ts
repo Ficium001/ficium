@@ -5,10 +5,6 @@
  * Single entry point for all service-to-service (pg_net → borrower API) calls.
  * Routes by the `action` field in the request body.
  *
- * This consolidation keeps us within Vercel Hobby's 12-function limit.
- * When upgrading to Pro, each action can be split back into its own file
- * with zero logic changes — handlers are imported as pure functions.
- *
  * Actions (callers are this app's own database, via pg_net; never the portal):
  *   vault-extract     → extract structured data from an uploaded document
  *   request-expiring  → warn a borrower that a request's deadline is near

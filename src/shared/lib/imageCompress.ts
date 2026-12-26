@@ -2,8 +2,8 @@
  * src/shared/lib/imageCompress.ts
  * ─────────────────────────────────────────────────────────────
  * Client-side image compression to base64, shared by anything that
- * needs to send a photo to a serverless function without hitting
- * Vercel's ~4.5MB body limit.
+ * needs to send a photo to our API, which takes at most 4.5 MB
+ * in one request (server/index.ts).
  *
  * Mobile cameras produce 5–12MB images which, base64-encoded, blow
  * past that limit. We resize to max 1600px on the long edge and

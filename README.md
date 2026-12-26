@@ -1,138 +1,61 @@
 # Ficium App
 
-> **Reverse-banking marketplace for Mauritius.** Consumers post anonymised financial requests; FSC-licensed institutions compete with bids. The consumer picks the winner.
+The borrower's side of Ficium, a reverse-banking marketplace for Mauritius. A client posts what they need once, licensed
+institutions answer with offers, and the client chooses.
 
-**Production:** [ficium.vercel.app](https://ficium.vercel.app) · **Stack:** React 19 · TypeScript · Supabase · Vercel · Tailwind
+| | |
+|---|---|
+| Web | [app-uat.ficium.net](https://app-uat.ficium.net) (UAT). `app.ficium.net` is kept for production |
+| Phones | iOS and Android: the same code in a native shell, [docs/mobile](docs/mobile/README.md) |
+| Screens | React 19, TypeScript, Vite 8, Tailwind 4, React Query 5 |
+| API | Node 24, one service, `api/` and `server/` |
+| Data | Supabase: Postgres, sign-in and files |
+| Hosting | Screens on Cloudflare Workers, API on Railway behind a Cloudflare Tunnel, settings in Doppler |
 
----
-
-## Quick start
+## Start
 
 ```bash
-npm install
-cp .env.example .env   # fill in credentials
-npm run dev            # http://localhost:5173
-npm run build          # tsc -b + vite build (always run before pushing)
+npm ci
+cp .env.example .env    # fill in the values
+npm run dev             # http://localhost:5173
 ```
 
-> **Build note:** `npm run build` runs `tsc -b`, which is stricter than `tsc --noEmit`. It enforces `noUnusedLocals` and `erasableSyntaxOnly` (no enums, no namespaces, no parameter properties). A clean `--noEmit` can still fail the Vercel build. Always run `npm run build` locally before pushing.
+Before you push: `npx tsc -b && npm run lint && npm test && npm run build`. CI runs the same, and more.
 
----
+[INSTALLATION.md](INSTALLATION.md) covers the API, deploying, and moving to another host.
 
-## Environment variables
+## Where things are
 
-**Vercel / `.env` (runtime):**
-
-| Variable | Description |
+| Folder | What |
 |---|---|
-| `VITE_SUPABASE_URL` | App DB Supabase project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase anon key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key (server-side Vercel only) |
-| `ANTHROPIC_API_KEY` | Claude AI (vault extraction, chat, KYC) |
-| `RESEND_API_KEY` | Transactional email (bid notifications, KYC) |
-| `APP_SERVICE_SECRET` | Shared secret for s2s calls (portal-api ↔ Vercel) |
-| `PORTAL_API_URL` | ficium-portal-api base URL |
+| `src/app`, `src/core` | Routes, the phone app's lock, update screen, error screens |
+| `src/features` | Before signing in: marketing, sign-in, legal, invitations |
+| `src/individual/<feature>` | One folder for each feature: `pages`, `components`, `hooks`, `api` ([the pattern](docs/MODULE_PATTERN.md)) |
+| `src/shared` | What several features use. `shared/ui` is the design system ([SKIN.md](docs/SKIN.md)), `shared/platform` everything that differs on a phone |
+| `api/_v1` | What the app reads and changes ([rules](docs/BORROWER_API_SERVER.md)) |
+| `api/_kyc` | Identity checks |
+| `api/_lib/integration` | The signed contract with the banks' side (`ficium-integration`) |
+| `server` | Runs `api/` as one Node service |
+| `supabase` | Database: `baseline` is the schema as it stands, `migrations` what came after |
+| `android`, `ios` | The native shells |
 
----
+## Rules
 
-## Architecture
+- **The app has no database client.** Screens go through our API with `api` from `src/shared/lib/api.ts`. ESLint refuses
+  anything else.
+- **Two sides, one contract.** Clients live here, banks in `ficium-portal`. They share no database and no login. Only
+  signed messages pass between them.
+- **Secrets stay on the server**, in Doppler. A `VITE_` name reaches the browser, so CI refuses a secret under one.
+- **Never say more than we know.** A failed load says so and never shows as empty. Nothing recommends a bank, a product or
+  a time to act.
+- **Installed apps are old apps.** Add to the API, never take away.
 
-Three role-gated apps in one React SPA. Consumers authenticate via Supabase Auth; institution and admin routes are served by a separate portal app (`ficium-portal`).
+## More
 
-```
-Browser (React 19 SPA)
-  ├── /                → Marketing (public)
-  ├── /dashboard       → Individual client app
-  └── /admin           → Admin panel (internal)
-
-Vercel Serverless (12 functions — Hobby plan limit)
-  ├── /api/kyc                KYC verification
-  ├── /api/accept-bid         Phase 2 bid acceptance
-  ├── /api/request-bids       Bid list (single request)
-  ├── /api/request-bids-bulk  Bid list (bulk)
-  ├── /api/request-builder    AI request drafting
-  ├── /api/request-actions    Request status transitions
-  ├── /api/internal           Internal pg_net dispatcher
-  │     actions: vault-extract, request-expiring
-  │     (bids and acceptances arrive as signed contract events)
-  ├── /api/chat               Claude AI coach
-  ├── /api/intelligence       Market intelligence
-  ├── /api/market             Market data
-  ├── /api/rate-applicant     Applicant scoring
-  └── /api/keepalive          Railway warm-up
-
-Supabase (App DB — wixfhjlsjkiwfvqewvmt · ap-south-1)
-  ├── public.*                clients, requests, notifications, vault
-  ├── marketplace_sync.*      App→Portal sync dispatcher (pg_net)
-  ├── vault_extract.*         Document extraction dispatcher (pg_net)
-  └── bid_notify.* (Portal)   Bid notification dispatcher (pg_net, Portal DB)
-```
-
-Full platform architecture: see `ficium-portal/ARCHITECTURE.md`.
-
----
-
-## Feature map
-
-| Route | Feature | Module |
-|---|---|---|
-| `/dashboard` | Home, net worth, quick actions | `individual/dashboard` |
-| `/requests` | My requests list | `individual/requests` |
-| `/requests/new` | New request builder | `individual/requests` |
-| `/requests/:id` | Request detail + bids + accept | `individual/requests` |
-| `/vault` | Document vault + extraction | `individual/vault` |
-| `/alerts` | Notifications | `individual/alerts` |
-| `/markets` | Market rates | `individual/markets` |
-| `/networth` | Net worth calculator | `individual/networth` |
-| `/onboarding` | KYC + dossier | `individual/onboarding` |
-| `/profile` | Profile + settings | `individual/dashboard` |
-
----
-
-## Code conventions
-
-- **Feature-folder structure:** `src/individual/<feature>/{api,hooks,components,pages}/`
-- **No logic in pages:** pages receive data from hooks, render components
-- **React Query:** all server state via TanStack Query v5; keys in `QueryKeys` objects per feature
-- **Supabase direct:** only from `src/` (never from `api/`); `api/` routes use `getServiceDb()`
-- **Internal endpoints:** all pg_net-triggered handlers live in `api/_lib/handlers/` and are routed through `api/internal.ts` (keeps function count at 12)
-- **Git author:** always `kishan.jeebun@ficium.net` — Vercel blocks other authors
-
----
-
-## Vault — document enrichment
-
-The Vault (`/vault`) lets consumers upload financial documents. On upload:
-1. `client_vault_document` INSERT fires `trg_vault_extract`
-2. pg_net calls `/api/internal { action: 'vault-extract' }`
-3. Claude Vision extracts structured data per doc type
-4. Data is attested into `client_financial_snapshot`, `client_vault_property`, `client_loan_details`
-5. Documents never leave Ficium — institutions only see verified data points
-
----
-
-## Notifications
-
-Five notification kinds, all written to `public.notifications` (polled every 30s):
-
-| Kind | Trigger |
+| | |
 |---|---|
-| `request_created` | Request submitted |
-| `bid_received` | Institution bids (+ email via Resend) |
-| `request_expiring` | Bid window closes in 24h (pg_cron hourly) |
-| `bid_expired` | Window closed, no bids |
-| `bid_accepted` | Consumer accepts a bid |
-
----
-
-## Documentation
-
-| Doc | Contents |
-|---|---|
-| `docs/ARCHITECTURE.md` | Consumer app architecture detail |
-| `docs/DATABASE.md` | App DB schema, RLS, migrations |
-| `docs/API.md` | Vercel API endpoint reference |
-| `docs/platform/` | **Cross-repo platform docs — architecture, functional spec, full data dictionary, API reference, security model. Start here.** |
-| `ficium-portal/ARCHITECTURE.md` | Portal-specific architecture detail |
-
-- Mobile apps (iOS & Android): see [docs/mobile/README.md](docs/mobile/README.md).
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it fits together |
+| [docs/DEPLOY_EDGE_FUNCTIONS.md](docs/DEPLOY_EDGE_FUNCTIONS.md) | Market data, and how to deploy it |
+| `ficium-infra`, `docs/architecture` and `docs/adr` | The whole platform, and why it is built this way |
+| `ficium-docs` | The Knowledge Centre: every table and column, and process flowcharts |
+| [docs/archive](docs/archive/README.md) | How it was. Not maintained |

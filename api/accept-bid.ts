@@ -16,7 +16,7 @@
  *      same consent_ref, the bank side answers from its idempotency log, and the write is redone.
  *   5. Return Phase 2 institution contact to the browser.
  *
- * Env required (Vercel + .env):
+ * Settings it needs:
  *   INTEGRATION_ACCEPTANCE_ENABLED, INTEGRATION_ACCEPT_URL, INTEGRATION_ACCEPT_SIGNING_KEY
  *   (or the bank's own API: _lib/integration/banks.ts),
  *   SUPABASE_URL / VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY

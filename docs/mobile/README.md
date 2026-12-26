@@ -144,7 +144,7 @@ rules follow:
 
 ## Decisions
 
-**Certificate pinning: not used.** The app talks to Vercel and Supabase, whose
+**Certificate pinning: not used.** The app talks to Cloudflare and Supabase, whose
 certificates are issued and rotated by them, not by Ficium. Pinning to
 certificates we do not control turns a routine rotation on their side into an
 outage for every installed app, recoverable only by a store release. The risk

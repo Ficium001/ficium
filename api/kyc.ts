@@ -3,8 +3,7 @@
  *
  * One serverless function fronting every KYC handler, dispatched by
  * `?action=`. Each handler still lives in its own module under
- * api/_kyc/ (underscore-prefixed → not counted as a function by Vercel),
- * so logic stays isolated and easy to change.
+ * api/_kyc/, so logic stays isolated and easy to change.
  *
  * Routes (was 7 separate functions, now 1):
  *   ?action=verify        → full KYC verification pipeline   (POST)   [was /api/kyc-verify]
