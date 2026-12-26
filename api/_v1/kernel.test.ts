@@ -9,6 +9,7 @@ import { answerFor, subjectOf } from "./kernel.js";
 
 describe("what a failed query means for the borrower", () => {
   it("passes on our own rules, and never Postgres's words", () => {
+    expect(answerFor({ code: "42501", hint: "income_required", message: "Tell us what you earn before you post this request." }).code).toBe("INCOME_REQUIRED");
     expect(answerFor({ code: "42501", hint: "kyc_required", message: "Verify your identity before you post a request." }))
       .toEqual({ status: 403, code: "KYC_REQUIRED", error: "Verify your identity before you post a request." });
     expect(answerFor({ code: "22023", message: "The term must be between 6 and 60 months." }).error).toBe("The term must be between 6 and 60 months.");

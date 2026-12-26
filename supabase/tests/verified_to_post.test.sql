@@ -4,6 +4,7 @@ BEGIN;
 CREATE TEMP TABLE t ON COMMIT DROP AS SELECT gen_random_uuid() AS me, gen_random_uuid() AS other;
 GRANT SELECT ON t TO authenticated;
 INSERT INTO auth.users (id, email) SELECT me, 'me@post.test' FROM t UNION ALL SELECT other, 'other@post.test' FROM t;
+INSERT INTO public.client_dossier (client_id, employment_status, monthly_income, income_confirmed_at) SELECT x, 'employed', 45000, now() FROM t, unnest(ARRAY[me, other]) x;
 
 CREATE FUNCTION pg_temp.status(s text) RETURNS void LANGUAGE sql AS $$
   UPDATE public.clients SET kyc_status = s::public.kyc_status WHERE id = (SELECT me FROM t);

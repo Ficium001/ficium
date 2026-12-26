@@ -145,7 +145,7 @@ WHERE name IN ('portal_api_url', 'app_service_secret');
 |---|---|---|
 | `client_dossier` | `public` | Employment, income, net worth, has_existing_loans (self-declared) |
 | `client_financial_snapshot` | `public` | Computed snapshot — income/property/liabilities verified flags + values |
-| `client_loan_details` | `public` | Per-loan breakdown; unique on `(client_id, loan_type)` |
+| `client_loan_details` | `public` | Per-loan breakdown |
 
 ### Vault (document storage + extraction)
 

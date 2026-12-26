@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,8 +9,17 @@ vi.mock("../../../shared/ui", async (o) => ({ ...(await o<object>()), BottomNav:
 vi.mock("../api/draft", async (o) => ({ ...(await o<object>()), loadDraft: vi.fn().mockResolvedValue(null), saveDraft: vi.fn().mockResolvedValue(true), deleteDraft: vi.fn() }));
 vi.mock("../api/requests", async (o) => ({ ...(await o<object>()), createRequest: vi.fn() }));
 vi.mock("@/individual/couple/api/couple", () => ({ createInvitation: vi.fn() }));
-const get = vi.hoisted(() => vi.fn());
-vi.mock("@/shared/lib/api", () => ({ api: { get } }));
+const get = vi.hoisted(() => vi.fn()); const post = vi.hoisted(() => vi.fn());
+const income = vi.hoisted(() => ({ value: {} as object }));
+vi.mock("@/shared/lib/api", () => ({ api: {
+  get: (path: string) => (path === "/income" ? Promise.resolve({ data: income.value, error: null }) : get(path)), post,
+} }));
+const told = { work: "employed", income: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,
+  loans: [{ loan_type: "personal", bank_name: "Blue Bay Bank", outstanding_amount: 90000, monthly_repayment: 5000, remaining_months: 18 }] };
+const sent = { kyc_verified: true, employment_status: "employed", years_employed: 3, gross_monthly_income: 45000, income_basis: "told", income_verified: false,
+  existing_monthly_repayment: 5000, dsr_current_pct: 11.1, dsr_post_pct: 32.3, dsr_example_rate: 0.09, age: 30, net_worth_band: "1M-5M", health_score: 71,
+  loan_breakdown: [{ type: "personal", outstanding: 90000, monthly: 5000, bank: "Blue Bay Bank" }], something_new: "x" };
+beforeEach(() => { income.value = told; post.mockReset(); post.mockResolvedValue({ data: sent, error: null }); });
 
 const settings = vi.hoisted(() => ({ value: null as object | null }));
 vi.mock("@/shared/settings/appSettings", async (o) => {
@@ -104,5 +113,71 @@ describe("home loan flow", () => {
     await open("/requests/new");
     await screen.findByText("Home Loan");
     expect(screen.queryByText("Vehicle Loan")).toBeNull();
+  });
+});
+
+describe("income before a loan request", () => {
+  const toReview = async (type: string) => {
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    await open(`/requests/new?type=${type}`);
+    await tap(/Continue/); await tap(/Continue/); // amount, term
+    fireEvent.change(await screen.findByPlaceholderText(/Debt consolidation/), { target: { value: "A roof" } });
+    await tap(/Continue/); await tap("No rush");
+  };
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  const answers = () => post.mockImplementation((path: string) => Promise.resolve({ data: path === "/income" ? told : sent, error: null }));
+
+  it("only confirms the income and debts already in the profile, then shows everything banks get", async () => {
+    income.value = { ...told, current: false };
+    await toReview("personal_loan");
+    await screen.findByText("Is this still right?");
+    expect(screen.queryByText("Post request")).toBeNull();
+    for (const fact of ["Employed", "Rs 45,000 a month", "Personal loan, Blue Bay Bank", "Rs 5,000 a month", "Rs 90,000 left to pay"]) expect(screen.getByText(fact), fact).toBeTruthy();
+    answers();
+    await tap("Yes, still right");
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: 3 }); // debts untouched
+    await screen.findByText("What banks will see");
+    for (const fact of ["Employed, 3 years", "Rs 45,000 a month, as you told us", "Rs 5,000 a month, 11% of your pay", "About 32% of your pay, at 9% as an example",
+      "Rs 1 to 5 million", "Health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
+    expect(screen.getByText(/Blue Bay Bank, Rs 90,000 left/)).toBeTruthy();
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalled();
+  });
+
+  it("a debt that is paid off can be taken out, and another keeps what we know about it", async () => {
+    income.value = { ...told, current: false, loans: [...told.loans, { loan_type: "credit_card", bank_name: "Coral Bank", outstanding_amount: 20000, monthly_repayment: 2000, remaining_months: null }] };
+    await toReview("personal_loan");
+    await tap("Something changed");
+    expect(screen.getByText("37%")).toBeTruthy(); // 7,000 now and 9,540 for this loan, out of 45,000
+    fireEvent.click(screen.getByRole("button", { name: "Remove debt 2" }));
+    expect(screen.getByText("32%")).toBeTruthy();
+    answers();
+    await tap(/Continue/);
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: 3,
+      loans: [{ loanType: "personal", bankName: "Blue Bay Bank", outstandingAmount: 90000, monthlyRepayment: 5000, remainingMonths: 18 }] });
+  });
+
+  it("somebody who skipped it in onboarding fills it in, and says it if they owe nothing", async () => {
+    income.value = { work: null, income: null, years: null, loans: [], confirmed_at: null, current: false };
+    await toReview("personal_loan");
+    await screen.findByText("What do you earn and owe?");
+    const go = screen.getByRole<HTMLButtonElement>("button", { name: "Continue" });
+    fireEvent.click(screen.getByLabelText("Employed"));
+    fill("Monthly pay, before deductions", "45,000");
+    expect(go.disabled).toBe(true); // debts not answered yet
+    fireEvent.click(screen.getByLabelText("I have some"));
+    expect(go.disabled).toBe(true); // nor filled in
+    fireEvent.click(screen.getByLabelText("None"));
+    answers();
+    await tap(/Continue/);
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: null, loans: [] });
+  });
+
+  it("a deposit is not asked for an income", async () => {
+    const { needsIncome } = await import("../income/income");
+    expect(["personal_loan", "mortgage", "leasing", "sme_loan", "business_loan", "credit_card", "overdraft"].every(needsIncome)).toBe(true);
+    expect(["fixed_deposit", "savings_plan", "equities", "unit_trust"].some(needsIncome)).toBe(false);
   });
 });

@@ -19,6 +19,15 @@ const employment = z.object({
   sponsorType: words, monthlyAllowance: money, partTimeEmployment: z.boolean(),
 }).partial();
 
+const debts = z.array(z.object({
+  loanType: z.enum(["personal", "mortgage", "vehicle", "business", "credit_card", "other"]),
+  outstandingAmount: money, monthlyRepayment: money, bankName: words, remainingMonths: count.optional(),
+})).max(50);
+const debtRows = (loans: z.infer<typeof debts>) => loans.map((l) => ({
+  loan_type: l.loanType, outstanding_amount: l.outstandingAmount, monthly_repayment: l.monthlyRepayment,
+  bank_name: l.bankName, remaining_months: l.remainingMonths ?? null,
+}));
+
 const profile = z.object({
   employmentStatus: z.enum(["employed", "self_employed", "business_owner", "freelance", "retired", "student", "unemployed"]),
   monthlyIncome: money,
@@ -29,10 +38,7 @@ const profile = z.object({
     savings: money, investments: money, propertyValue: money, vehicleValue: money, businessAssets: money, otherAssets: money,
   }),
   hasExistingLoans: z.boolean(),
-  loans: z.array(z.object({
-    loanType: z.enum(["personal", "mortgage", "vehicle", "business", "credit_card", "other"]),
-    outstandingAmount: money, monthlyRepayment: money, bankName: words, remainingMonths: count.optional(),
-  })).max(50),
+  loans: debts,
   compliance: z.object({
     sourceOfWealth: words.optional(), sourceOfWealthOther: words.optional(), isPep: z.boolean(), pepDetails: z.string().max(2000).optional(),
     taxResidency: words, missedRepayments: z.boolean(), blacklisted: z.boolean(), bankruptcy: z.boolean(), legalDisputes: z.boolean(),
@@ -76,6 +82,8 @@ export const dossier = [
       got(await db.from("client_dossier").upsert({
         client_id: me, employment_status: input.employmentStatus, monthly_income: input.monthlyIncome,
         additional_income: input.additionalIncome, dependants: input.dependants ?? 0, updated_at: new Date().toISOString(),
+        // Saving the whole profile says the income in it is right (migration income_first).
+        income_confirmed_at: input.monthlyIncome > 0 ? new Date().toISOString() : null,
       }, { onConflict: "client_id" }));
 
       const e = input.employmentDetails;
@@ -94,10 +102,7 @@ export const dossier = [
 
       // All loans in one transaction: a failure in between once left borrowers with none, and wrong scores.
       got(await db.rpc("replace_client_loans", {
-        p_loans: input.hasExistingLoans ? input.loans.map((l) => ({
-          loan_type: l.loanType, outstanding_amount: l.outstandingAmount, monthly_repayment: l.monthlyRepayment,
-          bank_name: l.bankName, remaining_months: l.remainingMonths ?? null,
-        })) : [],
+        p_loans: input.hasExistingLoans ? debtRows(input.loans) : [],
       }));
 
       const c = input.compliance;
@@ -119,6 +124,28 @@ export const dossier = [
       });
       return scores;
     },
+  }),
+
+  // Income and debts out of the same profile, confirmed before a loan request. Without loans: they are as they were.
+  operation({ method: "GET", path: "/income", run: async ({ db }) => got(await db.rpc("my_income")) }),
+  operation({
+    method: "POST", path: "/income",
+    input: z.object({ work: words, income: money, years: money.nullable(), loans: debts.optional() }),
+    run: async ({ db, me, device, input }) => {
+      const saved = got(await db.rpc("save_my_income", {
+        p_work: input.work, p_income: input.income, p_years: input.years, p_loans: input.loans ? debtRows(input.loans) : null,
+      }));
+      await writeDown({ db, me, device }, { event: "financial_profile_updated", resource: { type: "client_dossier", id: me } });
+      return saved;
+    },
+  }),
+  // What banks would read about the borrower with this request: worked out by the function that sends it.
+  operation({
+    method: "POST", path: "/income/preview",
+    input: z.object({ productType: z.string().regex(/^[a-z_]{2,40}$/), amount: z.number().positive().max(1e12), termMonths: z.number().int().min(1).max(1200) }),
+    run: async ({ db, input }) => got(await db.rpc("income_preview", {
+      p_product_type: input.productType, p_amount: input.amount, p_term_months: input.termMonths,
+    })),
   }),
 
   // The live preview while the form is filled in: the formula the database stores with, on what was typed.

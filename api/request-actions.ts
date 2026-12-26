@@ -206,6 +206,7 @@ async function route(req: any, res: any): Promise<void> {
         return Response.error(res, "Only an expired or declined request can be relisted", 409, "NOT_ALLOWED");
       }
       if (error.hint === "kyc_required") return Response.error(res, error.message, 403, "KYC_REQUIRED");
+      if (error.hint === "income_required") return Response.error(res, error.message, 403, "INCOME_REQUIRED");
       return Response.error(res, "Couldn't relist the request", 500, "RELIST_ERROR");
     }
     return Response.ok(res, data);
