@@ -1,32 +1,45 @@
-import { Env } from "./_lib/env.js";
+import { Env, missingSettings } from "./_lib/env.js";
 import { Response } from "./_lib/response.js";
 import { readDrift } from "./_lib/schema-drift.js";
 
 export const config = { runtime: "nodejs" };
 
 /**
- * Lightweight DB keepalive, called by the GitHub Actions keepalive workflow every 20 minutes.
- * Prevents Supabase free-plan auto-pause which causes 2-3 min cold starts on login.
- * Uses raw fetch against Supabase REST — no SDK import needed.
+ * Called every six hours by the GitHub keepalive workflow. Keeps Supabase's free plan from pausing the database, and
+ * finds two things nobody would notice. Each answers 503, which fails the workflow; the names go to the server log only.
  *
- * It also checks that every migration this deployment was built with is applied to the database
- * (_lib/schema-drift.ts). If one is missing it answers 503 SCHEMA_DRIFT, which fails the scheduled
- * GitHub keepalive check. The names of the missing migrations go to the server log only.
+ *   SCHEMA_DRIFT      a migration this deployment was built with is not applied (_lib/schema-drift.ts)
+ *   SETTINGS_MISSING  a setting a part of the app needs was never filled in (_lib/env.ts)
  */
 // Public on purpose (the GitHub keepalive workflow calls it without credentials), so it must give
 // nothing away and must not let a flood of requests turn into a flood of database calls.
 const CACHE_MS = 60_000;
-let last: { at: number; ok: boolean; ms: number; drift: boolean } | null = null;
+const PROBLEMS = {
+  PING_FAILED: ["DB ping failed", 502],
+  SCHEMA_DRIFT: ["A database migration has not been applied", 503],
+  SETTINGS_MISSING: ["A setting of this environment is missing", 503],
+} as const;
+let last: { at: number; problem: keyof typeof PROBLEMS | null; ms: number } | null = null;
 
 export default async function handler(_req: any, res: any): Promise<void> {
-  if (last && Date.now() - last.at < CACHE_MS) {
-    if (!last.ok) return Response.error(res, "DB ping failed", 502, "PING_FAILED");
-    if (last.drift) return Response.error(res, "A database migration has not been applied", 503, "SCHEMA_DRIFT");
-    return Response.ok(res, { ok: true, ms: last.ms, cached: true });
+  const cached = last && Date.now() - last.at < CACHE_MS;
+  if (!cached) {
+    const found = await look();
+    if (!found) return Response.error(res, "Not configured", 503, "NOT_CONFIGURED");
+    last = found;
   }
+  const { problem, ms } = last!;
+  if (problem) {
+    const [message, status] = PROBLEMS[problem];
+    return Response.error(res, message, status, problem);
+  }
+  return Response.ok(res, { ok: true, ms, ...(cached && { cached }) });
+}
+
+async function look(): Promise<NonNullable<typeof last> | null> {
   const url = Env.supabaseUrl();
   const key = Env.supabaseServiceKey();
-  if (!url || !key) return Response.error(res, "Not configured", 503, "NOT_CONFIGURED");
+  if (!url || !key) return null;
 
   const start = Date.now();
   let ok = false;
@@ -42,11 +55,12 @@ export default async function handler(_req: any, res: any): Promise<void> {
   } catch (e) {
     console.error("[keepalive] ping error:", e instanceof Error ? e.message : e);
   }
+  const ms = Date.now() - start;
+  if (!ok) return { at: Date.now(), problem: "PING_FAILED", ms };
   // Only when the database answered: not being able to ask is not drift.
-  const missing = ok ? await readDrift(url, key) : null;
-  if (missing?.length) console.error("ALERT schema drift: merged but not applied:", missing.join(", "));
-  last = { at: Date.now(), ok, ms: Date.now() - start, drift: Boolean(missing?.length) };
-  if (!ok) return Response.error(res, "DB ping failed", 502, "PING_FAILED");
-  if (last.drift) return Response.error(res, "A database migration has not been applied", 503, "SCHEMA_DRIFT");
-  return Response.ok(res, { ok: true, ms: last.ms });
+  const drift = await readDrift(url, key);
+  if (drift?.length) console.error("ALERT schema drift: merged but not applied:", drift.join(", "));
+  const settings = missingSettings();
+  if (settings.length) console.error("ALERT settings missing:", settings.join(", "));
+  return { at: Date.now(), problem: drift?.length ? "SCHEMA_DRIFT" : settings.length ? "SETTINGS_MISSING" : null, ms };
 }

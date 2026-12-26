@@ -41,7 +41,8 @@ Nothing in the code belongs to a host. You need somewhere to serve files, somewh
 
 ## Settings of the API
 
-In Doppler, project `ficium-app`. The code that reads them is `api/_lib/env.ts`.
+In Doppler, project `ficium-app`. The code that reads them is `api/_lib/env.ts`. When one that a part of the app needs is
+missing, the server says which in its log at start, and the scheduled check (`keepalive.yml`) fails.
 
 | Needed | For |
 |---|---|

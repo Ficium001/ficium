@@ -58,8 +58,8 @@ jobs:
           if grep -rEn "$pat" src index.html; then
             echo "::error::Browser code references a secret-like VITE_ variable."; exit 1
           fi
-          if grep -rEn "$pat" api supabase scripts .env.example | grep -v 'legacyViteName("VITE_AWS_'; then
-            echo "::error::Server secrets must not use VITE_ names (only the two legacy AWS reads in env.ts)."; exit 1
+          if grep -rEn "$pat" api supabase scripts .env.example; then
+            echo "::error::Server secrets must not use VITE_ names."; exit 1
           fi
 
       - name: Install dependencies

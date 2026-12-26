@@ -42,6 +42,11 @@ jobs:
             echo "::error::A merged database migration has not been applied to the App DB. The missing names are in the API log (search: ALERT schema drift). Apply it; this check clears on the next run."
             exit 1
           fi
+          # Emails, document reading or identity checks are off because nobody filled in a setting.
+          if grep -q '"SETTINGS_MISSING"' "$BODY"; then
+            echo "::error::A setting of the borrower API is missing in this environment. Its name is in the API log (search: ALERT settings missing). Add it in Doppler, project ficium-app."
+            exit 1
+          fi
           if [ "$STATUS" != "200" ]; then
             echo "Warning: keepalive returned $STATUS"
           fi

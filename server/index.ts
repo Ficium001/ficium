@@ -28,6 +28,7 @@ import {
   readBody,
 } from "./vercel-adapter.js";
 import { ROUTES, handlerFor } from "./routes.js";
+import { missingSettings } from "../api/_lib/env.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? "::";
@@ -132,6 +133,8 @@ server.on("listening", () => {
   const addr = server.address();
   const host = typeof addr === "object" && addr ? addr.address : String(addr);
   console.log(JSON.stringify({ level: "info", msg: "listening", host, port: PORT, routes: Object.keys(ROUTES).length }));
+  const missing = missingSettings();
+  if (missing.length) console.error(JSON.stringify({ level: "error", msg: "settings_missing", missing }));
 });
 
 function listen(host: string): void {

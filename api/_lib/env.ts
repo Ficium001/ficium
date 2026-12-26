@@ -6,23 +6,6 @@
 
 const getEnv = (key: string): string => process.env[key] ?? "";
 
-const warnedLegacy = new Set<string>();
-
-/**
- * TEMPORARY read of a server secret still stored under a VITE_ name. Vite inlines only
- * VITE_ variables that browser code references, and CI forbids any such reference in src/, so the
- * value is not in the bundle; the name is still wrong. Rename it in Doppler (drop VITE_),
- * then delete this function: every call site already prefers the server name.
- */
-function legacyViteName(key: string): string {
-  const v = getEnv(key);
-  if (v && !warnedLegacy.has(key)) {
-    warnedLegacy.add(key);
-    console.warn(`[env] ${key} is set: rename it to ${key.replace(/^VITE_/, "")} (server secrets must not use VITE_ names)`);
-  }
-  return v;
-}
-
 const DEFAULT_KYC_REGION = "ap-south-1";
 const DEFAULT_FACE_COLLECTION = "ficium-kyc-faces";
 
@@ -74,8 +57,8 @@ export const Env = {
   resendApiKey:       () => getEnv("RESEND_API_KEY"),
   /** Who emails come from. Optional: Ficium <no-reply@ficium.net>, whose domain must be verified with Resend. */
   emailFrom:          () => getEnv("EMAIL_FROM"),
-  awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID")     || legacyViteName("VITE_AWS_ACCESS_KEY_ID"),
-  awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY") || legacyViteName("VITE_AWS_SECRET_ACCESS_KEY"),
+  awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID"),
+  awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY"),
   // KYC on AWS Rekognition, set per environment so UAT and production never share a face collection
   // or a region by accident. Defaults are today's values (UAT). Face Liveness is offered in fewer
   // regions than the rest of Rekognition (not Singapore), hence its own setting.
@@ -121,10 +104,16 @@ export const Env = {
   adminSyncVerifyKeys:      () => getEnv("ADMIN_SYNC_VERIFY_KEYS").split(",").map((k) => k.trim()).filter(Boolean),
 } as const;
 
-/** Throws at startup if a required var is missing — fail fast, fail loud */
-export function requireEnv(...keys: Array<keyof typeof Env>): void {
-  const missing = keys.filter((k) => !Env[k]());
-  if (missing.length) {
-    throw new Error(`Missing required env vars: ${missing.join(", ")}`);
-  }
-}
+/**
+ * Settings without which a part of the app quietly does nothing. The server says so when it starts, and /api/keepalive
+ * answers 503, which fails the scheduled check. Names only, and only in the log.
+ */
+const NEEDED = [
+  "ANTHROPIC_API_KEY",                          // Fixie, reading documents, the market page
+  "APP_SERVICE_SECRET",                         // our database's calls: emails, reading documents, "ends tomorrow" notices
+  "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", // identity checks
+  "CRON_SECRET",                                // sending to the banks' side
+  "PUBLIC_APP_URL",                             // links in emails
+  "RESEND_API_KEY",                             // emails
+];
+export const missingSettings = (): string[] => NEEDED.filter((key) => !getEnv(key));
