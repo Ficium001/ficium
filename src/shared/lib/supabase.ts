@@ -2,7 +2,7 @@
  * Signing in, and nothing else. There is no database client in this app: screens read and change
  * data through our API (shared/lib/api). eslint refuses any other import from @supabase.
  */
-import { AuthClient, type User } from "@supabase/auth-js";
+import { AuthClient, type Session, type User } from "@supabase/auth-js";
 import { isNativeApp } from "@/shared/platform/runtime";
 import { secureAuthStorage } from "@/shared/platform/secureStorage";
 import { config } from "@/shared/platform/config";
@@ -16,11 +16,17 @@ if (!url || !key) {
   else console.error(msg);
 }
 
+/** Where the session is saved: Keychain / Keystore in the app, localStorage on the web. */
+const STORAGE_KEY = "ficium-auth";
+/** Without a limit, a connection that is up but carries nothing keeps the app waiting for minutes. */
+const TIMEOUT_MS = 15_000;
+
 export const supabase = {
   auth: new AuthClient({
     url: `${url ?? ""}/auth/v1`,
     headers: { apikey: key ?? "", Authorization: `Bearer ${key ?? ""}` },
-    storageKey: "ficium-auth",
+    storageKey: STORAGE_KEY,
+    fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(TIMEOUT_MS) }),
     // Native: links arrive via the OS, not the WebView URL; shared/platform/deepLinks consumes them.
     detectSessionInUrl: !isNativeApp(),
     // Native: Keychain / Keystore. Web: localStorage.
@@ -35,4 +41,28 @@ export const supabase = {
 export async function getCachedUser(): Promise<User | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.user ?? null;
+}
+
+/**
+ * The session saved on this device, as it is: its access token may have run out. Asks no server, unlike
+ * getSession(), which first renews it. Null when nobody is signed in or the phone's storage can't be read.
+ */
+export async function savedSession(): Promise<Session | null> {
+  try {
+    const raw = isNativeApp() ? await secureAuthStorage.getItem(STORAGE_KEY) : window.localStorage.getItem(STORAGE_KEY);
+    const saved = raw ? (JSON.parse(raw) as Partial<Session> | null) : null;
+    return saved?.access_token && saved.refresh_token && saved.user ? (saved as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Forgets the session saved on this device. Needs no network. */
+export async function forgetSession(): Promise<void> {
+  try {
+    if (isNativeApp()) await secureAuthStorage.removeItem(STORAGE_KEY);
+    else window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* storage that can't be reached can't be read from either */
+  }
 }

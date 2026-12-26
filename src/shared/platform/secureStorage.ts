@@ -31,14 +31,27 @@ function plugin(): Promise<Plugin> {
 
 /** Shape Supabase's `auth.storage` option expects. */
 export const secureAuthStorage = {
+  /** What can't be read counts as absent: the user signs in again, instead of facing an app that never opens. */
   async getItem(key: string): Promise<string | null> {
-    const { SecureStorage } = await plugin();
-    const value = await SecureStorage.get(key, false, false);
-    return typeof value === "string" ? value : null;
+    try {
+      const { SecureStorage } = await plugin();
+      const value = await SecureStorage.get(key, false, false);
+      return typeof value === "string" ? value : null;
+    } catch (e) {
+      console.warn("secure storage: read failed", e instanceof Error ? e.message : "");
+      return null;
+    }
   },
   async setItem(key: string, value: string): Promise<void> {
     const m = await plugin();
-    await m.SecureStorage.set(key, value, false, false, m.KeychainAccess.whenUnlockedThisDeviceOnly);
+    const write = () => m.SecureStorage.set(key, value, false, false, m.KeychainAccess.whenUnlockedThisDeviceOnly);
+    try {
+      await write();
+    } catch {
+      // An entry whose key the phone has lost (after a system restore, say) can block a new one.
+      await m.SecureStorage.remove(key, false);
+      await write();
+    }
   },
   async removeItem(key: string): Promise<void> {
     const { SecureStorage } = await plugin();

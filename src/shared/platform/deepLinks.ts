@@ -11,6 +11,7 @@
  * web `detectSessionInUrl` consumes them; in the app it is off, so they are
  * exchanged here and stripped before the router ever sees the URL.
  */
+import { provingIdentity } from "@/shared/lib/identityProof";
 import { supabase } from "@/shared/lib/supabase";
 import { trustedLinkOrigin } from "./endpoints";
 
@@ -24,7 +25,7 @@ async function consumeAuthFragment(hash: string): Promise<"ok" | "error" | "none
   const access_token = params.get("access_token");
   const refresh_token = params.get("refresh_token");
   if (!access_token || !refresh_token) return "none";
-  const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+  const { error } = await provingIdentity(() => supabase.auth.setSession({ access_token, refresh_token }));
   return error ? "error" : "ok";
 }
 

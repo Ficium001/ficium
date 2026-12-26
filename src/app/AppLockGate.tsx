@@ -33,7 +33,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 }
 
 function NativeAppLock({ children }: { children: ReactNode }) {
-  const { session, isLoading, signOut } = useAuth();
+  const { session, isLoading, proven, signOut } = useAuth();
 
   // Locked from the first frame until we know whether a saved session exists,
   // so a restored session never flashes on screen unverified.
@@ -41,7 +41,7 @@ function NativeAppLock({ children }: { children: ReactNode }) {
   const [verifying, setVerifying] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const hadSession = useRef<boolean | null>(null); // null = auth not resolved yet
+  const hadSession = useRef(false);
   const backgroundedAt = useRef<number | null>(null);
   const lastActivity = useRef(0);          // set on mount by the idle effect
   const autoPrompted = useRef(false);
@@ -57,20 +57,20 @@ function NativeAppLock({ children }: { children: ReactNode }) {
       applyLockSettings(s["security.app_idle_lock_minutes"], s["security.app_background_grace_seconds"]));
   }, []);
 
-  // Session transitions: cold start, fresh sign-in, sign-out.
+  // Session transitions: cold start, sign-in, sign-out.
   useEffect(() => {
     if (isLoading) return;
     const has = session !== null;
-    if (hadSession.current === null) {
-      setLocked(has);                       // cold start: lock only a restored session
-    } else if (!hadSession.current && has) {
-      lastActivity.current = Date.now();    // fresh password sign-in: identity just proved
-      setLocked(false);
+    if (has && !hadSession.current) {
+      // Open only for someone who just proved who they are. A session that turns up any other way (at the start,
+      // or when the connection comes back) was saved on the phone: its owner unlocks it.
+      if (proven) lastActivity.current = Date.now();
+      setLocked(!proven);
     } else if (!has) {
       setLocked(false);                     // signed out: nothing left to protect
     }
     hadSession.current = has;
-  }, [isLoading, session]);
+  }, [isLoading, session, proven]);
 
   // Background / foreground.
   useEffect(() => onAppStateChange((active) => {

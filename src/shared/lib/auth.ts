@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import { audit } from "./audit";
+import { provingIdentity } from "./identityProof";
 import { PRIVACY, TERMS } from "../../features/legal/content";
 
 /* ============================================================
@@ -52,7 +53,7 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
           kycScanToken, kycDocumentNumber, kycDocumentType } = input;
   const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ").trim();
 
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.signUp({
       email,
       password,
@@ -102,7 +103,7 @@ export type VerifyCodeResult =
   | { ok: false; error: { code: "invalid_code" | "network" | "unknown"; message: string } };
 
 export async function verifySignupCode(email: string, code: string): Promise<VerifyCodeResult> {
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.verifyOtp({ email, token: code, type: "signup" })
   );
   if (error) {
@@ -160,6 +161,18 @@ async function withNetworkRetry<T extends { error: { message?: string; status?: 
   return last!;
 }
 
+/**
+ * For the calls that prove who someone is: a session that starts during one opens the app's lock.
+ * A phone that can't save the session throws; that becomes an answer the screen can show.
+ */
+async function checked<T extends { data: unknown; error: { message?: string; status?: number } | null }>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await provingIdentity(() => withNetworkRetry(fn));
+  } catch {
+    return { data: { user: null, session: null }, error: { message: "This device couldn't save your sign-in. Restart it and try again." } } as T;
+  }
+}
+
 export async function signIn(
   email: string,
   password: string,
@@ -172,7 +185,7 @@ export async function signIn(
     localStorage.removeItem("ficium_remembered_email");
   }
 
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.signInWithPassword({ email, password })
   );
 
@@ -188,14 +201,6 @@ export async function signIn(
   await audit.login();
   return { ok: true, userId: data.user.id };
 }
-
-/* ============================================================
-   SIGN OUT
-   ============================================================ */
-
-/* ============================================================
-   CURRENT USER
-   ============================================================ */
 
 /* ============================================================
    ERROR MAPPING
