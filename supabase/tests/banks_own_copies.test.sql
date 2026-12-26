@@ -103,7 +103,7 @@ SELECT pg_temp.is('once', pg_temp.told(req, 'bidding_closed'), 'Bidding closed: 
 SELECT pg_temp.post(late) FROM t;
 SELECT pg_temp.say('blue', 'request.window_closed', late, jsonb_build_object('request_id', late, 'outcome', 'no_offers', 'offer_count', 0)) FROM t;
 UPDATE integration.window_report w SET reported_at = now() - interval '61 minutes' FROM t WHERE w.request_id = t.late;
-SELECT integration.trigger_dispatch();
+SELECT integration.settle_windows();   -- what trigger_dispatch() does first, every minute
 SELECT pg_temp.is('a silent bank does not hold it up', pg_temp.told(late, 'bid_expired'), 'Your request closed with no offers') FROM t;
 
 -- Market figures: of all banks, whoever sends them.
