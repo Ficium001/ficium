@@ -11,7 +11,7 @@ vi.mock("../api/requests", async (o) => ({ ...(await o<object>()), createRequest
 vi.mock("@/individual/couple/api/couple", () => ({ createInvitation: vi.fn() }));
 const get = vi.hoisted(() => vi.fn()); const post = vi.hoisted(() => vi.fn());
 const income = vi.hoisted(() => ({ value: {} as object }));
-vi.mock("@/shared/lib/api", () => ({ api: {
+vi.mock("@/shared/lib/api", async (o) => ({ ...(await o<object>()), api: {
   get: (path: string) => (path === "/income" ? Promise.resolve({ data: income.value, error: null }) : get(path)), post,
 } }));
 const told = { work: "employed", income: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,

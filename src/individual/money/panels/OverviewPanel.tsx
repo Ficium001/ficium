@@ -14,13 +14,16 @@ import FacilityCard from "@/individual/money/portfolio/components/FacilityCard";
 import type { MoneyTab } from "@/individual/money/lib/tabs";
 import { ASSET_ROWS } from "./AssetsPanel";
 import { Panel, LinkButton } from "./ui";
+import { LoadError } from "@/shared/ui/LoadError";
+import { cantLoad } from "@/shared/lib/loadState";
 
 export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const navigate = useNavigate();
-  const { data: history, isLoading: historyLoading } = useNetWorthHistory(180);
+  const historyQ = useNetWorthHistory(180);
+  const history = historyQ.data;
   const { data: snap } = useSnapshot();
   const { data: profile } = useProfile();
-  const { data: facilities, isLoading: facLoading } = usePortfolio();
+  const dealsQ = usePortfolio();
 
   const trend = useMemo(() => (history ?? []).map((h) => ({
     label: new Date(h.snapshotDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
@@ -34,14 +37,16 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
     return { rows, total };
   }, [snap]);
 
-  const live = (facilities ?? []).filter((f) => f.status === "active" || f.status === "completed");
+  const live = (dealsQ.data ?? []).filter((f) => f.status === "active" || f.status === "completed");
   const score = profile?.healthScore ?? null;
 
   return (
     <>
       <Panel title="Net worth over time">
         <div className="px-5 pb-5 pt-3">
-          {historyLoading ? (
+          {cantLoad(historyQ) ? (
+            <LoadError what="Your history" of={[historyQ]} className="border-0 p-0 py-4" />
+          ) : !history ? (
             <div className="py-10 grid place-items-center"><Loader2 size={22} className="text-ficium animate-spin" /></div>
           ) : trend.length < 2 ? (
             <p className="text-[13px] text-muted py-6 text-center">
@@ -55,7 +60,7 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
       </Panel>
 
       <Panel title="Where your money is" right={<LinkButton onClick={() => onGo("assets")}>Edit</LinkButton>}>
-        {allocation.rows.length === 0 ? (
+        {!snap ? null : allocation.rows.length === 0 ? (
           <p className="text-[13px] text-muted p-5 text-center">
             Nothing recorded yet. <LinkButton onClick={() => onGo("assets")}>Add what you own</LinkButton>
           </p>
@@ -99,7 +104,9 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
 
       <section className="space-y-3">
         <h2 className="font-bold text-[15px] text-ink px-1">Through Ficium</h2>
-        {facLoading ? (
+        {cantLoad(dealsQ) ? (
+          <LoadError what="Your deals" of={[dealsQ]} />
+        ) : !dealsQ.data ? (
           <div className="py-8 grid place-items-center"><Loader2 size={22} className="text-ficium animate-spin" /></div>
         ) : live.length === 0 ? (
           <div className="bg-white rounded-[22px] border border-dashed border-ink/15 p-6 text-center">

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode }     from "react";
 import { isAuthRetryableFetchError, type Session, type User } from "@supabase/auth-js";
 import { api }                from "../../../shared/lib/api";
@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  function show(next: Session | null): void {
+  const show = useCallback((next: Session | null): void => {
     resetCacheForUser(next?.user?.id ?? null);
     setSession(next);
     if (next?.user) {
@@ -106,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRole(null);
       setProven(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     let heard = false; // an event since the start is newer than what sessionAtStart() finds
@@ -127,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [show]);
 
   /** Signs out this device even when the server can't be reached. */
   const signOut = async (): Promise<void> => {

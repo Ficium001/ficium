@@ -6,7 +6,7 @@
  * writes every upload and view in the vault's access log.
  */
 
-import { api, sendFile } from "@/shared/lib/api";
+import { api, need, sendFile } from "@/shared/lib/api";
 import { apiFetch } from "@/shared/lib/apiClient";
 import { appSettingsNow, tooBig } from "@/shared/settings/appSettings";
 
@@ -78,11 +78,11 @@ export async function uploadVaultDocument(
 }
 
 export async function listVaultDocuments(): Promise<VaultDocument[]> {
-  return (await api.get<VaultDocument[]>("/vault/documents")).data ?? [];
+  return need(await api.get<VaultDocument[]>("/vault/documents"));
 }
 
 export async function listVaultProperties(): Promise<VaultProperty[]> {
-  return (await api.get<VaultProperty[]>("/vault/properties")).data ?? [];
+  return need(await api.get<VaultProperty[]>("/vault/properties"));
 }
 
 /** A link to view the file, good for 15 minutes. */
@@ -94,6 +94,7 @@ export async function deleteVaultDocument(documentId: string): Promise<boolean> 
   return !(await api.delete(`/vault/documents/${documentId}`)).error;
 }
 
+/** How far reading the document has got. Null: no answer this time, so ask again. */
 export async function getExtractionStatus(documentId: string): Promise<ExtractStatus | null> {
   return (await api.get<VaultDocument | null>(`/vault/documents/${documentId}`)).data?.extract_status ?? null;
 }

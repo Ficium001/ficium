@@ -1,51 +1,21 @@
-// =============================================================
-// Ficium — shared unread-notification count
-//
-// Lives in shared/ because the bell badge is page chrome that any
-// module (dashboard, requests, markets…) may render. The alerts
-// module consumes the same query key so mark-read / clear-all
-// mutations invalidate this count automatically.
-// =============================================================
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { api } from "@/shared/lib/api";
+/**
+ * @module shared/notifications/useUnreadCount
+ * How many alerts are unread, for the bell on any page. The alerts module uses the same query key, so marking as
+ * read or clearing updates this too.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { api, need } from "@/shared/lib/api";
 
-const UnreadCountQueryKey = (userId: string) =>
-  ["notifications", "unread", userId] as const;
+const POLL_MS = 30_000;
 
-async function getUnreadCount(): Promise<number> {
-  return (await api.get<{ count: number }>("/notifications/unread")).data?.count ?? 0;
-}
-
-// Smart polling: 30s when the tab is visible, 5 min when hidden.
-// Instantly refetches on tab focus to cover the gap. When a live
-// subscription is added (Ably/Pusher), replace queryFn only.
-function getPollInterval(): number {
-  if (typeof document === "undefined") return 30_000;
-  return document.visibilityState === "visible" ? 30_000 : 5 * 60_000;
-}
-
+/** Asked every 30 seconds while the app is in front, and on return to it. Never in the background. */
 export function useUnreadCount(userId: string | null) {
-  const queryClient = useQueryClient();
-
-  // Flush the cached count whenever the user switches back to this tab
-  useEffect(() => {
-    if (!userId) return;
-    const handler = () => {
-      void queryClient.invalidateQueries({
-        queryKey: UnreadCountQueryKey(userId),
-      });
-    };
-    document.addEventListener("visibilitychange", handler);
-    return () => document.removeEventListener("visibilitychange", handler);
-  }, [userId, queryClient]);
-
   return useQuery({
-    queryKey:             UnreadCountQueryKey(userId ?? ""),
-    queryFn:              getUnreadCount,
+    queryKey:             ["notifications", "unread", userId ?? ""],
+    queryFn:              async () => need(await api.get<{ count: number }>("/notifications/unread")).count,
     enabled:              !!userId,
-    refetchInterval:      getPollInterval,   // dynamic: 30s visible / 5m hidden
-    refetchOnWindowFocus: true,              // immediate refresh on tab focus
-    staleTime:            25_000,            // slightly under poll interval
+    refetchInterval:      POLL_MS,
+    refetchOnWindowFocus: true,
+    staleTime:            POLL_MS - 5_000,
   });
 }

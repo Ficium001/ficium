@@ -1,7 +1,7 @@
-import { api } from "@/shared/lib/api";
-import { supabase } from "@/shared/lib/supabase";
+import { api, need } from "@/shared/lib/api";
+import { apiFetch } from "@/shared/lib/apiClient";
 import { audit } from "@/shared/lib/audit";
-import { apiUrl, confirmSensitiveAction } from "@/shared/platform";
+import { confirmSensitiveAction } from "@/shared/platform";
 import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
 export { formatProductType } from "@/shared/lib/format";
 
@@ -194,6 +194,7 @@ export type RequestSummary = {
   amount:      number;
   status:      RequestStatus;
   createdAt:   string;
+  bids:        Bid[];
   bidCount:    number;
   /** Rates offered so far, e.g. "6.50% – 7.00%". */
   rateRange:   string | null;
@@ -203,38 +204,23 @@ type SummaryRow = { id: string; product_type: string; amount: number; status: Re
 
 /* ---------- Get my requests (list) ---------- */
 
+/** The client's requests, each with its offers. Loaded together or not at all: "no offers yet" must be true. */
 export async function getMyRequests(): Promise<RequestSummary[]> {
-  const { data: requests } = await api.get<SummaryRow[]>("/requests");
-  if (!requests?.length) return [];
-
-  const ids = requests.map((r) => r.id);
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token ?? "";
-
-  const bidMap = new Map<string, Bid[]>();
-
-  try {
-    const r = await fetch(apiUrl("/api/request-bids-bulk"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ requestIds: ids }),
-    });
-    if (r.ok) {
-      const json = await r.json() as { ok: boolean; data?: Record<string, Array<Record<string, unknown>>> };
-      const bulkData = json?.ok ? json.data : null;
-      for (const [rid, bids] of Object.entries(bulkData ?? {})) bidMap.set(rid, bids.map(mapApiBid));
-    }
-  } catch { /* bids unavailable — requests still render */ }
-
-  return requests.map((r) => ({
-    id:          r.id,
-    productType: r.product_type,
-    amount:      r.amount,
-    status:      r.status,
-    createdAt:   r.created_at,
-    bidCount:    bidMap.get(r.id)?.length ?? 0,
-    rateRange:   rateRange(bidMap.get(r.id) ?? [], bidKind(r.product_type)),
-  }));
+  const rows = need(await api.get<SummaryRow[]>("/requests"));
+  const offers = await getOffers(rows.map((r) => r.id));
+  return rows.map((r) => {
+    const bids = offers[r.id] ?? [];
+    return {
+      id:          r.id,
+      productType: r.product_type,
+      amount:      r.amount,
+      status:      r.status,
+      createdAt:   r.created_at,
+      bids,
+      bidCount:    bids.length,
+      rateRange:   rateRange(bids, bidKind(r.product_type)),
+    };
+  });
 }
 
 /* ---------- Create request ---------- */
@@ -324,19 +310,10 @@ export async function cancelRequest(requestId: string): Promise<{ ok: true } | {
 export async function relistRequest(
   requestId: string,
 ): Promise<{ ok: true; requestId: string } | { ok: false; error: string; code?: string }> {
-  const { data: { session } } = await supabase.auth.getSession();
-  const res = await fetch(apiUrl("/api/request-actions"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token ?? ""}` },
-    // The endpoint reads a POST's action from the body, not from the URL.
-    body: JSON.stringify({ action: "relist", requestId }),
-  });
-  const body = await res.json().catch(() => null) as { error?: unknown; code?: string; data?: { request_id?: unknown } } | null;
-  const openId = body?.data?.request_id;
-  if (res.ok && typeof openId === "string") return { ok: true, requestId: openId };
-  return { ok: false, error: typeof body?.error === "string" ? body.error : "Couldn't relist. Please try again.", code: body?.code };
+  const { data, error } = await api.route<{ request_id?: string }>("POST", "/api/request-actions", { action: "relist", requestId });
+  if (error) return { ok: false, error: error.message, code: error.code };
+  return data.request_id ? { ok: true, requestId: data.request_id } : { ok: false, error: "Couldn't relist. Please try again." };
 }
-
 
 /* ---------- Get single request ---------- */
 
@@ -363,9 +340,11 @@ function mapAcceptance(a: Record<string, unknown>, requestId: string): Acceptanc
   };
 }
 
+/** Null when there is no such request, or it isn't theirs. */
 export async function getRequest(id: string): Promise<RequestDetail | null> {
-  const { data } = await api.get<DetailRow>(`/requests/${id}`);
-  if (!data) return null;
+  const answer = await api.get<DetailRow>(`/requests/${id}`);
+  if (answer.error?.code === "NOT_FOUND") return null;
+  const data = need(answer);
 
   return {
     id:                  data.id,
@@ -447,61 +426,26 @@ export function mapApiBid(b: Record<string, unknown>): Bid {
   };
 }
 
-/* ---------- Get bids for many requests at once (bulk) ---------- */
-// Used to avoid an N-request waterfall on the dashboard — one call fetches
-// full Bid[] for every open request, instead of useRequestBids firing
-// per-request after useMyRequests resolves.
+/* ---------- Offers ---------- */
 
-export async function getBidsForRequests(
-  requestIds: string[],
-): Promise<Record<string, Bid[]>> {
-  if (requestIds.length === 0) return {};
+type ApiBid = Record<string, unknown>;
 
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token ?? "";
+/** The server takes this many requests in one call (api/request-bids-bulk.ts). */
+const REQUESTS_PER_CALL = 50;
 
-  try {
-    const r = await fetch(apiUrl("/api/request-bids-bulk"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ requestIds }),
-    });
-    if (!r.ok) return {};
-
-    const json = await r.json() as { ok: boolean; data?: Record<string, Array<Record<string, unknown>>> };
-    const bulkData = json?.ok ? json.data : null;
-    if (!bulkData) return {};
-
-    const out: Record<string, Bid[]> = {};
-    for (const [rid, bids] of Object.entries(bulkData)) {
-      out[rid] = bids.map(mapApiBid);
-    }
-    return out;
-  } catch {
-    return {};
+/** The offers on these requests, by request id. */
+async function getOffers(requestIds: string[]): Promise<Record<string, Bid[]>> {
+  const offers: Record<string, Bid[]> = {};
+  for (let i = 0; i < requestIds.length; i += REQUESTS_PER_CALL) {
+    const found = need(await api.route<Record<string, ApiBid[]>>("POST", "/api/request-bids-bulk",
+      { requestIds: requestIds.slice(i, i + REQUESTS_PER_CALL) }));
+    for (const [id, bids] of Object.entries(found)) offers[id] = bids.map(mapApiBid);
   }
+  return offers;
 }
 
-/* ---------- Get bids for a request ---------- */
-
 export async function getRequestBids(requestId: string): Promise<Bid[]> {
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token ?? "";
-
-  let data: Array<Record<string, unknown>> | null = null;
-  try {
-    const r = await fetch(apiUrl(`/api/request-bids?requestId=${encodeURIComponent(requestId)}`), {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (r.ok) {
-      const json = await r.json();
-      data = json?.ok ? json.data : null;
-    }
-  } catch { data = null; }
-
-  if (!data) return [];
-
-  return data.map(mapApiBid);
+  return need(await api.route<ApiBid[]>("GET", `/api/request-bids?requestId=${encodeURIComponent(requestId)}`)).map(mapApiBid);
 }
 
 /* ---------- Accept a bid ---------- */
@@ -515,18 +459,8 @@ export async function acceptBid(
   if (!(await confirmSensitiveAction("Confirm you want to accept this offer"))) {
     return { ok: false, error: "Not confirmed. Your offer has not been accepted.", notConfirmed: true };
   }
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token ?? "";
-
   try {
-    const res = await fetch(apiUrl("/api/accept-bid"), {
-      method:  "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization:  `Bearer ${token}`,
-      },
-      body: JSON.stringify({ requestId, bidId }),
-    });
+    const res = await apiFetch("/api/accept-bid", { method: "POST", body: JSON.stringify({ requestId, bidId }) });
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({})) as { error?: string };

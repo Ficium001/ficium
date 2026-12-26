@@ -1,6 +1,7 @@
 // src/individual/money/networth/api/snapshot.ts
 // Real financial snapshot — assets, liabilities, cashflow
-import { api } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
+import type { Currency } from "@/individual/money/finance/types";
 
 export type FinancialSnapshot = {
   /** false when no snapshot row exists yet for this user (ZERO fallback). */
@@ -30,6 +31,8 @@ export type FinancialSnapshot = {
   monthlyLoanPayments:number;
   monthlySavings:     number;
   // Meta
+  /** What the client chose to see their accounts and investments in. */
+  currency:           Currency;
   snapshotDate:       string;
   updatedAt:          string;
 };
@@ -59,6 +62,7 @@ const ZERO: FinancialSnapshot = {
   vehicleLoanBalance: 0, otherLiabilities: 0, totalLiabilities: 0,
   netWorth: 0, debtToIncomeRatio: 0,
   monthlyIncome: 0, monthlyExpenses: 0, monthlyLoanPayments: 0, monthlySavings: 0,
+  currency: "MUR",
   snapshotDate: new Date().toISOString().split("T")[0],
   updatedAt: new Date().toISOString(),
 };
@@ -66,7 +70,7 @@ const ZERO: FinancialSnapshot = {
 type SnapshotRow = Record<string, number | string | null>;
 
 export async function getSnapshot(): Promise<FinancialSnapshot> {
-  const { data } = await api.get<SnapshotRow | null>("/finance/snapshot");
+  const data = need(await api.get<SnapshotRow | null>("/finance/snapshot"));
   if (!data) return ZERO;
 
   return {
@@ -91,6 +95,7 @@ export async function getSnapshot(): Promise<FinancialSnapshot> {
     monthlyExpenses:     Number(data.monthly_expenses      ?? 0),
     monthlyLoanPayments: Number(data.monthly_loan_payments ?? 0),
     monthlySavings:      Number(data.monthly_savings       ?? 0),
+    currency:            (data.currency as Currency | null) ?? "MUR",
     snapshotDate:        String(data.snapshot_date ?? new Date().toISOString().split("T")[0]),
     updatedAt:           String(data.updated_at    ?? new Date().toISOString()),
   };
