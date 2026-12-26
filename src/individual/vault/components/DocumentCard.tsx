@@ -36,8 +36,8 @@ function fmtBytes(n: number | null) {
 
 interface Props {
   doc:      VaultDocument;
-  onView:   (id: string) => void;
-  onDelete: (id: string) => void;
+  onView:   (id: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }
 
 export function DocumentCard({ doc, onView, onDelete }: Props) {
@@ -54,6 +54,7 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
     if (!window.confirm(`Remove "${DOC_TYPE_LABELS[doc.doc_type]}"?`)) return;
     setDeleting(true);
     await onDelete(doc.id);
+    setDeleting(false); // still here: it couldn't be removed
   };
 
   const size = fmtBytes(doc.file_size_bytes);

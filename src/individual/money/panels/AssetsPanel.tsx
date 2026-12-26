@@ -67,7 +67,7 @@ const SOURCE_LABEL: Record<Source, string> = {
 
 export default function AssetsPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const navigate = useNavigate();
-  const { data: snap, isLoading } = useSnapshot();
+  const { data: snap } = useSnapshot();
   const { data: accounts } = useAccounts();
   const { data: holdings } = useHoldings();
   const { mutateAsync: upsert, isPending } = useUpsertSnapshot();
@@ -75,7 +75,7 @@ export default function AssetsPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const [error, setError] = useState<string | null>(null);
   const editing = form !== null;
 
-  if (isLoading) return <div className="py-16 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
+  if (!snap) return <div className="py-16 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
 
   const itemised = { accounts: (accounts?.length ?? 0) > 0, holdings: (holdings?.length ?? 0) > 0 };
 
@@ -87,12 +87,11 @@ export default function AssetsPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
     src === "profile" ? navigate("/onboarding/dossier") : onGo("accounts");
 
   const value = (k: keyof FinancialSnapshot): number =>
-    form && k in form ? (form[k as keyof SnapshotInput]) : ((snap?.[k] as number | undefined) ?? 0);
+    form && k in form ? (form[k as keyof SnapshotInput]) : ((snap[k] as number | undefined) ?? 0);
 
   const total = (rows: RowDef[]) => rows.reduce((s, r) => s + value(r.key), 0);
 
   const startEdit = () => {
-    if (!snap) return;
     setError(null);
     setForm(Object.fromEntries(SNAPSHOT_OWNED_KEYS.map((k) => [k, snap[k] ?? 0])) as SnapshotInput);
   };

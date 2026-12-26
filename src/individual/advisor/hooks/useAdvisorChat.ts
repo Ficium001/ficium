@@ -9,7 +9,7 @@
  * @owner Ficium Engineering
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { askAdvisor, type ChatMessage as WireMessage } from '../api/advisor'
 import { clearHistory, loadHistory, saveExchange } from '../api/history'
 import { QUICK_CHIPS } from '../config/prompts'
@@ -62,6 +62,9 @@ export interface UseAdvisorChat {
   remaining:  number
   exhausted:  boolean
   send:       (text: string) => void
+  /** The saved conversation couldn't be read. */
+  historyFailed: boolean
+  reloadHistory: () => void
   /** Permanently deletes the saved conversation and starts over. */
   clear:      () => Promise<void>
 }
@@ -81,12 +84,11 @@ export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorCh
   }, [firstName])
 
   // Restore the saved conversation once the signed-in user is known.
-  const loadedFor = useRef<string | null>(null)
+  const [historyFailed, setHistoryFailed] = useState(false)
   useEffect(() => {
-    if (!userId || loadedFor.current === userId) return
-    loadedFor.current = userId
+    if (!userId || historyFailed) return
     let cancelled = false
-    void loadHistory().then((saved) => {
+    loadHistory().then((saved) => {
       if (cancelled || saved.length === 0) return
       const restored: ChatMessage[] = saved.map((m) => ({
         id:   m.id,
@@ -95,9 +97,10 @@ export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorCh
       }))
       // Anything sent while loading is already in `cur` after the opening.
       setMessages((cur) => [cur[0], ...restored, ...cur.slice(1)])
-    })
+    }, () => { if (!cancelled) setHistoryFailed(true) })
     return () => { cancelled = true }
-  }, [userId])
+  }, [userId, historyFailed])
+  const reloadHistory = useCallback(() => setHistoryFailed(false), [])
 
   const clear = useCallback(async () => {
     if (await clearHistory()) setMessages([opening(firstName)])
@@ -136,6 +139,6 @@ export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorCh
     })()
   }, [thinking, exhausted, messages, userId])
 
-  return { messages, thinking, used, remaining, exhausted, send, clear }
+  return { messages, thinking, used, remaining, exhausted, send, clear, historyFailed, reloadHistory }
 }
 

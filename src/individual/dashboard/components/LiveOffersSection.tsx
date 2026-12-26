@@ -10,17 +10,16 @@
  *   - Active request selector (if multiple)
  *   - Bid rows: avatar | name, monthly payment, age | rate
  *
- * Data: reads from the requests + bids already cached by React Query
- * so there are no extra network calls on mount.
+ * Data: the requests Home already loaded, with their offers. No call of its own.
  */
 
 import { useState }                  from "react";
 import { useNavigate }               from "react-router-dom";
 import { ChevronRight, Clock, Users } from "lucide-react";
-import { useMyRequests, useMyOpenRequestBids } from "@/individual/requests/hooks/useRequests";
+import { useMyRequests }             from "@/individual/requests/hooks/useRequests";
 import type { RequestSummary }       from "@/individual/requests/api/requests";
 import type { Bid }                  from "@/individual/requests/api/requests";
-import { bidKind, bidFigures, rateRange, sortBids, yearlyFigures } from "@/individual/requests/bids/lib/bidFacts";
+import { bidKind, bidFigures, sortBids, yearlyFigures } from "@/individual/requests/bids/lib/bidFacts";
 import { BidderAvatar }              from "@/individual/requests/bids/components/Bidder";
 import { formatAmount, formatDistanceToNow, formatRate } from "@/shared/lib/format";
 
@@ -93,52 +92,15 @@ function BidRow({
   );
 }
 
-/** Bids panel for one request — receives bids from the shared bulk fetch */
-function RequestBidPanel({
-  request,
-  bids,
-  isLoading,
-  maxRows,
-}: {
-  request:   RequestSummary;
-  bids:      Bid[];
-  isLoading: boolean;
-  maxRows:   number;
-}) {
+/** The offers on one request. */
+function RequestBidPanel({ request, maxRows }: { request: RequestSummary; maxRows: number }) {
   const navigate = useNavigate();
 
   const kind   = bidKind(request.productType);
-  const sorted = sortBids(bids, kind);
+  const sorted = sortBids(request.bids, kind);
   const yearly = yearlyFigures(sorted, kind);
   const visible = sorted.slice(0, maxRows);
   const hidden  = sorted.length - visible.length;
-
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {[1, 2, 3].map(i => (
-          <div
-            key={i}
-            className="h-[62px] rounded-[14px] bg-ink/4 animate-pulse"
-          />
-        ))}
-      </div>
-    );
-  }
-
-  if (bids.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-2 py-8 text-center">
-        <Clock size={28} className="text-ink/20" />
-        <p className="text-[13px] font-semibold text-muted">
-          Waiting for providers to bid
-        </p>
-        <p className="text-[12px] text-muted/70">
-          Each offer appears here as it arrives
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-2">
@@ -158,17 +120,7 @@ function RequestBidPanel({
 }
 
 /** Request selector tab (when user has multiple open requests) */
-function RequestTab({
-  request,
-  bidCount,
-  active,
-  onClick,
-}: {
-  request:  RequestSummary;
-  bidCount: number;
-  active:   boolean;
-  onClick:  () => void;
-}) {
+function RequestTab({ request, active, onClick }: { request: RequestSummary; active: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
@@ -188,7 +140,7 @@ function RequestTab({
             : "bg-ink/8 text-ink/60",
         ].join(" ")}
       >
-        {bidCount}
+        {request.bidCount}
       </span>
     </button>
   );
@@ -200,30 +152,15 @@ const MAX_VISIBLE_ROWS = 5;
 
 export function LiveOffersSection() {
   const navigate = useNavigate();
-  const { data: requests = [], isLoading: requestsLoading } = useMyRequests();
-
-  const openRequestIds = requests.filter(r => r.status === "open").map(r => r.id);
-  const { data: bidsByRequest = {}, isLoading: bidsLoading } = useMyOpenRequestBids(openRequestIds);
-
-  const isLoading = requestsLoading || (openRequestIds.length > 0 && bidsLoading);
-
-  // Only show open requests that have at least 1 bid (use live bulk-fetched
-  // count, not the possibly-stale bidCount from the requests list query)
-  const liveRequests = requests.filter(
-    r => r.status === "open" && (bidsByRequest[r.id]?.length ?? 0) > 0,
-  );
-
+  const { data: requests = [], isLoading } = useMyRequests();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // Default to first live request, or the one with the most bids
-  const bestDefault = liveRequests.reduce<RequestSummary | null>((best, r) => {
-    const count = bidsByRequest[r.id]?.length ?? 0;
-    const bestCount = best ? (bidsByRequest[best.id]?.length ?? 0) : -1;
-    return !best || count > bestCount ? r : best;
-  }, null);
+  const openRequests = requests.filter(r => r.status === "open");
+  const liveRequests = openRequests.filter(r => r.bidCount > 0);
 
-  const activeId     = selectedId ?? bestDefault?.id ?? null;
-  const activeRequest = liveRequests.find(r => r.id === activeId) ?? liveRequests[0];
+  // The one they picked, else the one with the most offers.
+  const activeRequest = liveRequests.find(r => r.id === selectedId)
+    ?? liveRequests.reduce<RequestSummary | undefined>((most, r) => (!most || r.bidCount > most.bidCount ? r : most), undefined);
 
   // Loading skeleton
   if (isLoading) {
@@ -240,7 +177,7 @@ export function LiveOffersSection() {
   // No live bids at all
   if (liveRequests.length === 0) {
     // Only render something if there are open requests (bidding pending)
-    const openCount = requests.filter(r => r.status === "open").length;
+    const openCount = openRequests.length;
     if (openCount === 0) return null;
 
     return (
@@ -270,9 +207,8 @@ export function LiveOffersSection() {
     );
   }
 
-  const totalBids = liveRequests.reduce((s, r) => s + (bidsByRequest[r.id]?.length ?? 0), 0);
-  const activeBids = activeRequest ? (bidsByRequest[activeRequest.id] ?? []) : [];
-  const activeRates = activeRequest ? rateRange(activeBids, bidKind(activeRequest.productType)) : null;
+  const totalBids = liveRequests.reduce((s, r) => s + r.bidCount, 0);
+  const activeRates = activeRequest?.rateRange ?? null;
 
   return (
     <div className="bg-white rounded-[22px] border border-ink/6 shadow-card p-5">
@@ -314,8 +250,7 @@ export function LiveOffersSection() {
             <RequestTab
               key={r.id}
               request={r}
-              bidCount={bidsByRequest[r.id]?.length ?? 0}
-              active={r.id === activeId}
+              active={r.id === activeRequest?.id}
               onClick={() => setSelectedId(r.id)}
             />
           ))}
@@ -330,14 +265,7 @@ export function LiveOffersSection() {
       )}
 
       {/* Bid rows */}
-      {activeRequest && (
-        <RequestBidPanel
-          request={activeRequest}
-          bids={activeBids}
-          isLoading={false}
-          maxRows={MAX_VISIBLE_ROWS}
-        />
-      )}
+      {activeRequest && <RequestBidPanel request={activeRequest} maxRows={MAX_VISIBLE_ROWS} />}
     </div>
   );
 }

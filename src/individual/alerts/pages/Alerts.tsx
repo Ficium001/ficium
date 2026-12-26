@@ -8,6 +8,8 @@ import { useNotifications, useMarkAllRead, useMarkOneRead, useClearAll } from ".
 import { timeAgo } from "../api/notifications";
 import type { AppNotification, NotificationKind } from "../api/notifications";
 import { PageShell } from "../../../shared/ui";
+import { LoadError } from "@/shared/ui/LoadError";
+import { cantLoad } from "@/shared/lib/loadState";
 import { Hero } from "../../../shared/ui/dashboard";
 
 /* ============================================================
@@ -46,7 +48,8 @@ type FilterTab = "all" | "action";
    MAIN PAGE
    ============================================================ */
 export default function Alerts() {
-  const { data: items = [], isLoading } = useNotifications();
+  const query = useNotifications();
+  const items = query.data ?? [];
   const { mutate: markAll, isPending: markingAll } = useMarkAllRead();
   const { mutate: markOne } = useMarkOneRead();
   const { mutate: clearAll, isPending: clearingAll } = useClearAll();
@@ -91,7 +94,7 @@ export default function Alerts() {
         subline={
           unreadCount > 0
             ? `${unreadCount} unread · ${actionCount} need action`
-            : "You're all caught up"
+            : query.data ? "You're all caught up" : undefined
         }
         actions={
           items.length > 0 ? (
@@ -142,7 +145,9 @@ export default function Alerts() {
       </div>
 
       {/* ── CONTENT ── */}
-      {isLoading ? (
+      {cantLoad(query) ? (
+        <LoadError what="Your alerts" of={[query]} />
+      ) : !query.data ? (
         <SkeletonList />
       ) : filtered.length === 0 ? (
         <EmptyState tab={activeTab} />

@@ -173,7 +173,10 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // Never trust a client-supplied userId: the profile lookup below runs with
   // the service key, so it must be bound to the verified caller.
-  const body = { ...((req.body as object) ?? {}), userId: authed.id };
+  const sent = (req.body as Record<string, unknown> | undefined) ?? {};
+  // What comes with the messages goes to the model too, and is paid for.
+  if (JSON.stringify([sent.journeyCtx ?? null, sent.answers ?? null]).length > 8_000) return Response.error(res, "Conversation too large", 413, "PAYLOAD_TOO_LARGE");
+  const body = { ...sent, userId: authed.id };
   const accessToken = bearerToken(req) ?? "";
 
   const apiKey = Env.anthropicApiKey();

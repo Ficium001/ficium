@@ -1,6 +1,8 @@
 import { Building2, CheckCircle2 } from "lucide-react";
 import { TrackerTimeline }         from "../components/TrackerTimeline";
 import { useLoanTracker }          from "../hooks/useTracker";
+import { LoadError }               from "@/shared/ui/LoadError";
+import { cantLoad }                from "@/shared/lib/loadState";
 
 const fmtMUR = (v: number) =>
   `MUR ${Number(v).toLocaleString("en-MU", { maximumFractionDigits: 0 })}`;
@@ -17,10 +19,13 @@ interface TrackerTabProps {
 }
 
 export function TrackerTab({ requestId }: TrackerTabProps) {
-  const { data: tracker, isLoading } = useLoanTracker(requestId);
+  const query = useLoanTracker(requestId);
+  const tracker = query.data;
+
+  if (cantLoad(query)) return <LoadError what="The bank's progress" of={[query]} />;
 
   /* ── Loading ── */
-  if (isLoading) {
+  if (tracker === undefined) {
     return (
       <div className="space-y-3 py-2">
         {[1, 2, 3].map((i) => (
@@ -87,9 +92,9 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
                         rounded-2xl px-4 py-3">
           <CheckCircle2 size={20} className="text-success-strong shrink-0" />
           <div>
-            <div className="text-[13px] font-semibold text-success-strong">Loan disbursed</div>
+            <div className="text-[13px] font-semibold text-success-strong">All steps done</div>
             <div className="text-[12px] text-success-strong mt-0.5">
-              Your funds have been released. Congratulations!
+              {tracker.institution_name} has finished its steps for this deal.
             </div>
           </div>
         </div>

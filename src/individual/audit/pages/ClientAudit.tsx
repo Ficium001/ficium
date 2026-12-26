@@ -1,13 +1,17 @@
-// =============================================================
-// Ficium — Client Audit Trail
-// Shows the client their own action history
-// WORM — read only, append-only log
-// =============================================================
+/**
+ * What happened on the client's account, newest first. Nobody can change or delete an entry: the database refuses
+ * it (audit_logs_append_only).
+ */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../../../shared/lib/api";
+import { Link } from "react-router-dom";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Download } from "lucide-react";
+import { api, need } from "@/shared/lib/api";
+import { cantLoad } from "@/shared/lib/loadState";
+import { isNativeApp } from "@/shared/platform";
+import { LoadError, PageShell } from "@/shared/ui";
 
-type AuditRow = {
+interface Entry {
   id: string;
   action_category: string;
   event_label: string;
@@ -15,173 +19,93 @@ type AuditRow = {
   outcome: string;
   outcome_note: string | null;
   created_at: string;
-};
+}
 
+const PAGE = 50;
 const MOST = 1000; // what our API gives at once
 
-function useClientAudit(limit = 50) {
-  return useQuery<AuditRow[]>({
-    queryKey: ["client-audit", limit],
-    queryFn: async () => {
-      const { data, error } = await api.get<AuditRow[]>(`/activity?limit=${Math.min(limit, MOST)}`);
-      if (error) throw new Error(error.message);
-      return data;
-    },
-    staleTime: 30 * 1000,
-  });
-}
-
-const fmt = {
-  date: (s: string) => new Date(s).toLocaleDateString("en-MU", { day: "2-digit", month: "short", year: "numeric" }),
-  time: (s: string) => new Date(s).toLocaleTimeString("en-MU", { hour: "2-digit", minute: "2-digit" }),
+const SAID: Record<string, string> = {
+  "login": "Signed in", "login failed": "Sign-in failed", "kyc submitted": "Identity documents sent",
+  "bid accepted": "Offer accepted", "request created": "Request posted",
 };
+const said = (label: string) => {
+  const words = label.replace(/_/g, " ");
+  return SAID[words.toLowerCase()] ?? words.charAt(0).toUpperCase() + words.slice(1);
+};
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-MU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function outcomePill(outcome: string) {
-  const map: Record<string, string> = {
-    success:  "bg-success-soft text-success-strong border-success-line",
-    rejected: "bg-danger-soft text-danger-strong border-danger-line",
-    error:    "bg-danger-soft text-danger-strong border-danger-line",
-    expired:  "bg-warning-soft text-warning-strong border-warning-line",
-  };
-  return (
-    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${map[outcome] ?? "bg-ink/5 text-muted border-ink/10"}`}>
-      {outcome}
-    </span>
-  );
-}
+/** One cell. A leading =, +, - or @ would be run as a formula by a spreadsheet. */
+const cell = (value: string) => `"${/^[=+\-@\t\r]/.test(value) ? "'" : ""}${value.replace(/"/g, '""')}"`;
 
-function categoryLabel(category: string) {
-  const map: Record<string, string> = {
-    "kyc.status_change": "KYC",
-    "request.submit":    "Request",
-    "request.cancel":    "Request",
-    "bid.accept":        "Bid",
-    "bid.submit":        "Bid",
-  };
-  const color: Record<string, string> = {
-    "kyc.status_change": "bg-primary-soft text-brand-deep",
-    "request.submit":    "bg-ficium/8 text-ficium",
-    "request.cancel":    "bg-warning-soft text-warning-strong",
-    "bid.accept":        "bg-success-soft text-success-strong",
-    "bid.submit":        "bg-success-soft text-success-strong",
-  };
-  return (
-    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${color[category] ?? "bg-ink/5 text-muted"}`}>
-      {map[category] ?? category.split(".")[0]}
-    </span>
-  );
+function download(entries: Entry[]): void {
+  const rows = entries.map((e) => [e.created_at, said(e.event_label), e.resource_type ?? "", e.outcome, e.outcome_note ?? ""]);
+  const csv = [["When", "What", "About", "Outcome", "Note"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  link.download = `ficium-activity-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 export default function ClientAudit() {
-  const [limit, setLimit] = useState(50);
-  const { data: events = [], isLoading } = useClientAudit(limit);
-
-  const exportCSV = () => {
-    const headers = ["Timestamp", "Action", "Event", "Resource", "Outcome", "Note"];
-    const rows = events.map(e => [
-      new Date(e.created_at).toISOString(),
-      e.action_category,
-      e.event_label,
-      e.resource_type ?? "",
-      e.outcome,
-      e.outcome_note ?? "",
-    ]);
-    const csv = [headers, ...rows].map(r => r.map(v => JSON.stringify(v)).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement("a");
-    a.href     = url;
-    a.download = "my-activity-" + new Date().toISOString().slice(0, 10) + ".csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const [limit, setLimit] = useState(PAGE);
+  const query = useQuery({
+    queryKey: ["client-audit", limit],
+    queryFn: async () => need(await api.get<Entry[]>(`/activity?limit=${limit}`)),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData, // the list stays while more is fetched
+  });
+  const entries = query.data;
 
   return (
-    <div className="p-6 lg:p-8 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex items-start justify-between mb-8">
-        <div>
-          <h1 className="font-display text-3xl font-bold text-ink tracking-tight">Activity log</h1>
-          <p className="text-muted mt-1.5">Your complete action history — read only, append-only record</p>
-        </div>
-        <button
-          onClick={exportCSV}
-          className="flex items-center gap-2 border border-ink/10 text-muted text-[13px] font-semibold px-4 py-2 rounded-xl hover:bg-surface transition-colors"
-        >
-          ↓ Export CSV
-        </button>
-      </div>
+    <PageShell>
+      <div className="max-w-[560px] mx-auto px-4 sm:px-6 py-8">
+        <Link to="/security" className="inline-flex items-center gap-1.5 min-h-11 text-[14px] text-muted no-underline hover:text-ink mb-3">
+          <ArrowLeft size={16} aria-hidden /> Security & privacy
+        </Link>
+        <h1 className="font-display text-[28px] font-extrabold text-ink leading-tight">Your activity</h1>
+        <p className="text-[14px] text-muted mt-2 mb-6">What happened on your account, newest first. Entries can't be changed or deleted.</p>
 
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        {[
-          { label: "Total actions", value: events.length },
-          { label: "Successful",    value: events.filter(e => e.outcome === "success").length },
-          { label: "This month",    value: events.filter(e => new Date(e.created_at).getMonth() === new Date().getMonth()).length },
-        ].map(s => (
-          <div key={s.label} className="bg-white rounded-2xl p-5 shadow-card">
-            <div className="text-3xl font-bold text-ink tracking-tight mb-1">{isLoading ? "—" : s.value}</div>
-            <div className="text-[13px] text-muted">{s.label}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Table */}
-      <div className="bg-white rounded-2xl shadow-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-ink/[0.07] flex items-center justify-between">
-          <span className="font-display font-bold text-[16px] text-ink">All activity</span>
-          <span className="text-[11px] text-muted font-mono">WORM · append-only · tamper-proof</span>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center py-16">
-            <div className="w-8 h-8 border-2 border-ficium border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : events.length === 0 ? (
-          <div className="text-center py-16 text-muted text-[13px]">No activity recorded yet</div>
-        ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-ink/6">
-                {["When", "Category", "Event", "Resource", "Outcome"].map(h => (
-                  <th key={h} className="px-5 pb-4 pt-5 text-left text-[12px] font-semibold text-muted">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {events.map(e => (
-                <tr key={e.id} className="border-b border-ink/4 hover:bg-surface/60 transition-colors">
-                  <td className="px-5 py-4 whitespace-nowrap">
-                    <div className="text-[13px] font-semibold text-ink">{fmt.date(e.created_at)}</div>
-                    <div className="text-[11px] text-muted font-mono">{fmt.time(e.created_at)}</div>
-                  </td>
-                  <td className="px-5 py-4">{categoryLabel(e.action_category)}</td>
-                  <td className="px-5 py-4">
-                    <span className="text-[13px] text-ink capitalize">{e.event_label.replace(/_/g, " ")}</span>
-                  </td>
-                  <td className="px-5 py-4 text-[12px] text-muted font-mono">{e.resource_type ?? "—"}</td>
-                  <td className="px-5 py-4">{outcomePill(e.outcome)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <LoadError what="Your activity" of={[query]} />
+        {!entries && !cantLoad(query) && (
+          <div className="space-y-2" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="h-15 bg-ink/5 rounded-2xl animate-pulse" />)}</div>
+        )}
+        {entries?.length === 0 && <p className="text-[14px] text-muted">Nothing yet.</p>}
+        {entries && entries.length > 0 && (
+          <ul className="rounded-2xl bg-white border border-line px-4">
+            {entries.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-4 min-h-15 py-3 border-b border-line last:border-0">
+                <span>
+                  <span className="block text-[15px] font-semibold text-ink">{said(e.event_label)}</span>
+                  <span className="block text-[13px] text-muted">{when(e.created_at)}</span>
+                </span>
+                {e.outcome !== "success" && (
+                  <span className={`text-[12px] font-semibold capitalize ${e.outcome === "expired" ? "text-warning-strong" : "text-danger-strong"}`}>{e.outcome}</span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
 
-        {events.length >= limit && (
-          <div className="px-6 py-4 border-t border-ink/[0.07] flex justify-center">
-            <button
-              onClick={() => setLimit(l => l + 50)}
-              className="border border-ink/10 text-muted text-[13px] font-semibold px-5 py-2 rounded-xl hover:bg-surface transition-colors"
-            >
-              Load more (showing {limit})
-            </button>
+        {entries && entries.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-4">
+            {entries.length >= limit && limit < MOST && (
+              <button type="button" disabled={query.isFetching} onClick={() => setLimit((n) => Math.min(n + PAGE, MOST))}
+                className="min-h-11 px-4 rounded-xl border border-line bg-white text-[14px] font-semibold text-ink disabled:opacity-50">
+                {query.isFetching ? "Loading…" : "Show more"}
+              </button>
+            )}
+            {/* The phone app has no downloads. */}
+            {!isNativeApp() && (
+              <button type="button" onClick={() => download(entries)}
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-line bg-white text-[14px] font-semibold text-ink">
+                <Download size={15} aria-hidden /> Download as CSV
+              </button>
+            )}
           </div>
         )}
-
-        <div className="px-6 py-3 border-t border-ink/[0.07] text-[11px] text-muted/50 font-mono text-center">
-          APPEND-ONLY · WORM COMPLIANT · NO UPDATES OR DELETES PERMITTED
-        </div>
       </div>
-    </div>
+    </PageShell>
   );
 }

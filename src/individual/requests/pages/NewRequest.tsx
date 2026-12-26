@@ -13,7 +13,8 @@ import { createRequest, createMultiProductRequest, type ProductType, type Alloca
 import { createInvitation } from "@/individual/couple/api/couple";
 import { Users } from "lucide-react";
 import { useIntelligence } from "@/shared/lib/intelligence";
-import { BottomNav } from "../../../shared/ui";
+import { BottomNav, LoadError } from "../../../shared/ui";
+import { cantLoad } from "@/shared/lib/loadState";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import SharingNotice from "../components/SharingNotice";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
@@ -326,7 +327,8 @@ function withSummary(d: RequestDraft, products: Product[]): RequestDraft { retur
 export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { data: profile, isLoading: profileLoading } = useProfile();
+  const profileQ = useProfile();
+  const { data: profile, isLoading: profileLoading } = profileQ;
   const { getRates } = useIntelligence();
 
   // The catalogue: products offered, their questions, the quiz.
@@ -679,6 +681,9 @@ export default function NewRequest() {
         {stage === "product" && (draft.load.status === "loading" || catalogLoading) && (
           <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>
         )}
+        {stage === "product" && !catalogLoading && (draft.load.status === "failed" || cantLoad(profileQ)) && (
+          <LoadError what="Your application" of={[profileQ, { isLoadingError: draft.load.status === "failed", refetch: draft.reload }]} />
+        )}
         {stage === "product" && !catalogLoading && draft.load.status === "found" && (
           <ResumeDraftCard summary={draftSummary(draft.load.saved.draft, PRODUCTS)} updatedAt={draft.load.saved.updatedAt}
             onResume={() => { if (draft.load.status === "found") restoreDraft(draft.load.saved.draft); }}
@@ -686,7 +691,7 @@ export default function NewRequest() {
         )}
 
         {/* ── Product picker ── */}
-        {stage === "product" && !catalogLoading && draft.load.status === "none" && (
+        {stage === "product" && !catalogLoading && draft.load.status === "none" && !cantLoad(profileQ) && (
           <div>
             {QUIZ.enabled && <button
               type="button"

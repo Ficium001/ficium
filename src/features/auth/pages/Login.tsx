@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -48,10 +48,8 @@ const inputCls = (invalid: boolean) =>
   ].join(" ");
 
 export default function Login() {
-  const navigate = useNavigate();
   const location = useLocation();
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const from = (location.state as { from?: string } | null)?.from || "/dashboard";
   const accountClosed = (location.state as { accountClosed?: boolean } | null)?.accountClosed === true;
 
   const {
@@ -82,9 +80,8 @@ export default function Login() {
       // credentials) instead of always claiming "incorrect email or
       // password" — that was misleading users during connectivity issues.
       setSubmitError(result.error.message);
-      return;
     }
-    navigate(from, { replace: true });
+    // Signed in: PublicOnlyRoute, around this page, takes them to where they were going.
   };
 
   return (

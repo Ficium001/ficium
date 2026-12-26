@@ -22,7 +22,8 @@
 
 import { useId, type ReactNode } from 'react'
 import CountUp from '../motion/CountUp'
-import { MiniSparkline } from '@/individual/dashboard/components/MiniSparkline'
+import { LiveDot } from '../base/LiveDot'
+import { MiniSparkline } from './MiniSparkline'
 
 // ─── Gradient text helper ─────────────────────────────────────
 export function GradText({ children }: { children: ReactNode }) {
@@ -163,7 +164,7 @@ export default function Hero({
       {eyebrow && (
         <div className='relative z-1 inline-flex items-center gap-2 text-[12.5px] font-semibold tracking-[.06em] text-[var(--color-on-night)] mb-3.5'>
           {live && (
-            <span className='w-[7px] h-[7px] rounded-full bg-success-bright animate-pulse-ring-green' aria-hidden />
+            <LiveDot className='w-[7px] h-[7px] bg-success-bright' />
           )}
           {eyebrow}
         </div>
@@ -193,7 +194,7 @@ export default function Hero({
             >
               {s.badge && (
                 <span className='absolute top-3 right-3 inline-flex items-center gap-1 text-[10px] font-bold text-success-line bg-success-bright/15 px-2 py-0.5 rounded-pill'>
-                  <span className='w-[5px] h-[5px] rounded-full bg-success-bright animate-pulse-ring-green' aria-hidden />
+                  <LiveDot className='w-[5px] h-[5px] bg-success-bright' />
                   {s.badge}
                 </span>
               )}

@@ -1,10 +1,7 @@
 import { Link } from "react-router-dom";
 import { TrendingUp } from "lucide-react";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FiciumCTA — conversion banner at the bottom of Markets.
-// Isolated so copy/styling can be A/B tested independently.
-// ─────────────────────────────────────────────────────────────────────────────
+/** The banner at the bottom of Markets. Fixed text, so it never says anything about today's rates. */
 
 export function FiciumCTA() {
   return (
@@ -14,8 +11,7 @@ export function FiciumCTA() {
           Ficium Tip
         </div>
         <p className="text-[15px] font-semibold text-white leading-snug mb-4">
-          Banks on Ficium are competing right now — lending rates are easing.
-          Lock in a great deal before they rise again.
+          Say what you need once. Banks answer with their offers, and you compare them side by side.
         </p>
         <Link
           to="/requests/new"

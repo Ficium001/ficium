@@ -43,8 +43,11 @@ export function ExtractionBanner({ state, onDismiss }: Props) {
         ? "Verified — your profile has been updated"
         : state.phase === "done" && state.status === "manual_review"
         ? "Needs review — we'll check this manually"
-        : "Extraction failed — try a clearer image",
-      sub:   null,
+        : state.phase === "done" && state.status === "failed"
+        ? "Extraction failed — try a clearer image"
+        : "Still reading your document",
+      sub:   state.phase === "done" && !["attested", "manual_review", "failed"].includes(state.status)
+        ? "It's saved. Its status here updates when we're done." : null,
       showDismiss: true,
     },
     error: {
