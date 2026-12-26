@@ -57,7 +57,8 @@ export async function awsPost(service: string, target: string, body: object): Pr
 export interface RekFace   { Confidence: number; BoundingBox: { Width: number; Height: number } }
 export interface RekLabel  { Name: string; Confidence: number }
 export interface FaceMatch { Similarity: number }
-export interface FaceCollectionResult { duplicate: boolean; matchedClientId?: string; similarity?: number }
+/** `ran: false`: the search failed, so `duplicate: false` says nothing. */
+export interface FaceCollectionResult { duplicate: boolean; matchedClientId?: string; similarity?: number; ran?: false }
 
 export async function detectText(b64: string): Promise<string> {
   const d = await awsPost("rekognition", "RekognitionService.DetectText", { Image: { Bytes: b64 } }) as
@@ -91,8 +92,9 @@ export async function searchFaceCollection(b64: string, clientId: string): Promi
     }
     return { duplicate: false };
   } catch (err) {
-    if (String(err).includes("ResourceNotFoundException")) return { duplicate: false };
-    return { duplicate: false }; // fail open — don't block on collection errors
+    if (String(err).includes("ResourceNotFoundException")) return { duplicate: false }; // no faces stored yet
+    console.error("[kyc aws] SearchFacesByImage error:", err);
+    return { duplicate: false, ran: false };
   }
 }
 export async function indexFace(b64: string, clientId: string): Promise<void> {

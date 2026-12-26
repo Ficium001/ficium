@@ -33,6 +33,7 @@ import { copyObject } from "./storage.js";
 import { appSettings } from "../_lib/appSettings.js";
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
+import { MODELS } from "../_lib/models.js";
 
 const getEnv = (k: string) => (globalThis as any).process?.env?.[k] ?? "";
 
@@ -71,6 +72,8 @@ interface ServerContext { full_name: string | null; attempts_24h: number; docume
 /* ── Claude AI reasoning ────────────────────────────────────── */
 
 interface AiAnalysis {
+  /** It couldn't be done, so `suspicious: false` says nothing. */
+  ran?:          false;
   suspicious:    boolean;
   confidence:    "high" | "medium" | "low";
   flags:         string[];
@@ -84,7 +87,7 @@ async function claudeAnalyzeOcr(
   residency?: { nationality?: string; residenceStatus?: string; sameNationalityResidence?: boolean }
 ): Promise<AiAnalysis> {
   const apiKey = getEnv("ANTHROPIC_API_KEY");
-  if (!apiKey) return { suspicious: false, confidence: "low", flags: [], summary: "AI analysis unavailable" };
+  if (!apiKey) return { ran: false, suspicious: false, confidence: "low", flags: [], summary: "AI analysis unavailable" };
 
   const textPrompt = `KYC fraud check. User: name=${input.fullName??'?'} doc=${input.documentNumber??'?'} dob=${input.dateOfBirth??'?'} country=${input.country??'?'} city=${input.city??'?'}
 ID OCR: ${idText.slice(0,250)}
@@ -110,7 +113,7 @@ Check for name/doc/dob mismatches, nationality inconsistencies, and fraud. Reply
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model:      "claude-sonnet-4-6",
+        model:      MODELS.documents,
         max_tokens: 300,
         messages:   [{ role: "user", content: userContent }],
       }),
@@ -125,7 +128,7 @@ Check for name/doc/dob mismatches, nationality inconsistencies, and fraud. Reply
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[kyc-verify] Claude AI error:", msg);
-    return { suspicious: false, confidence: "low", flags: [], summary: `AI error: ${msg}` };
+    return { ran: false, suspicious: false, confidence: "low", flags: [], summary: `AI error: ${msg}` };
   }
 }
 
@@ -218,8 +221,6 @@ export interface KycInput {
   poaB64?:         string;
   poaMimeType?:    string;
   poaFileName?:    string;
-  livenessSessionId?: string;
-  livenessConfidence?: number;
   nationality?:        string;
   residenceStatus?:    string;
   sameNationalityResidence?: boolean;
@@ -355,7 +356,7 @@ export async function verifyHandler(req: any, res: any) {
     return res.status(400).json({ error: "Invalid JSON body" });
   }
   if (!input || !input.idB64 || !input.selfieB64)
-    return res.status(400).json({ error: "idB64 and selfieB64 required — body keys received: " + Object.keys(input ?? {}).join(", ") });
+    return res.status(400).json({ ok: false, reason: "Add a photo of your ID and a selfie." });
 
   // Act for the signed-in user only. The body's clientId and fullName are not
   // trusted: velocity, duplicate-face and document-reuse checks key on the id,
@@ -502,13 +503,10 @@ export async function verifyHandler(req: any, res: any) {
     else if (faceMatchScore < 90)   { riskScore += 8;  flags.push(`Moderate face match (${faceMatchScore.toFixed(0)}%)`); faceMatchResult = { similarity: faceMatchScore, passed: true }; }
     else                            { faceMatchResult = { similarity: faceMatchScore, passed: true }; }
 
-    // ── 6. Liveness check (if session provided) ───────────────
-    let livenessResult = { checked: false, passed: false, confidence: 0 };
-    if (input.livenessSessionId) {
-      const lc = input.livenessConfidence ?? 0;
-      livenessResult = { checked: true, passed: lc >= 90, confidence: lc };
-      if (lc < 90) { riskScore += 25; flags.push(`Liveness check failed (confidence: ${lc.toFixed(0)}%)`); }
-    }
+    // ── 6. Liveness ───────────────────────────────────────────
+    // Not done yet, and recorded as such. A result may only ever come from AWS to this server (liveness.ts),
+    // never from the app.
+    const livenessResult = { checked: false, passed: false, confidence: 0 };
 
     // ── 7. Spoof detection ────────────────────────────────────
     const { penalty: sp, flag: sf } = scoreSpoofFromLabels(selfieLabels);
@@ -595,10 +593,20 @@ export async function verifyHandler(req: any, res: any) {
       aiAnalysis,
     };
 
+    // ── Checks that are on but didn't happen ──────────────────
+    // Nobody is verified by a check that couldn't be done: a person looks instead.
+    const notDone = [
+      cfg.face_match && faceMatchScore === -1 && "face match",
+      cfg.duplicate_face && duplicateFaceResult.ran === false && "same face on another account",
+      cfg.ai_analysis && aiAnalysis.ran === false && "tampering check",
+      cfg.proof_of_address && poaOcrResult.skipped && Boolean(input.poaB64) && "proof of address (a PDF)",
+    ].filter((check): check is string => typeof check === "string");
+    if (notDone.length) flags.push(`Look by hand, not checked: ${notDone.join(", ")}`);
+
     // ── Index face on clean/review pass (not hard reject) ─────
     // AI suspicious:true with medium/high confidence always forces review
     const aiForceReview = aiAnalysis.suspicious && (aiAnalysis.confidence === 'high' || aiAnalysis.confidence === 'medium');
-    const needsReview = riskScore >= limits["kyc.review_risk_score"] || aiForceReview;
+    const needsReview = riskScore >= limits["kyc.review_risk_score"] || aiForceReview || notDone.length > 0;
     if (!hardReject && input.clientId && faceMatchScore >= 90) {
       // Only index high-confidence matches to keep collection clean
       indexFace(input.selfieB64, input.clientId).catch(() => {});
@@ -613,30 +621,23 @@ export async function verifyHandler(req: any, res: any) {
       if (outcome !== "rejected") await fileKycInVault(uid, submissionId, input);
     }
 
-    // Name/address mismatch: reject with a specific user-facing message
-    if (aiNameMismatch) {
-      return res.status(200).json({
-        ok: false, referenceId, riskScore, flags, details,
-        reason: "The name on your ID does not match the details you provided. Please ensure you are uploading your own ID document.",
-      });
+    // The applicant gets the outcome and, where a new photo or document would help, what to change. Scores, flags
+    // and the checks themselves stay in our record (kyc_submissions), for Ficium's reviewers.
+    if (outcome === "rejected") {
+      return res.status(200).json({ ok: false, referenceId, reason:
+        aiNameMismatch ? "The name on your ID does not match the details you provided. Please ensure you are uploading your own ID document."
+        : mrz.found && mrz.expired ? "This ID has expired. Use one that is still valid."
+        : selfieFaces.length === 0 ? "We couldn't see your face in the selfie. Take it again in good light."
+        : cfg.face_match && faceMatchScore === 0 ? "Your selfie doesn't match the photo on your ID. Take both again in good light, with only you in the selfie."
+        : `We couldn't verify your identity automatically. Contact Ficium support and quote ${referenceId}.` });
     }
-    if (hardReject) {
-      return res.status(200).json({
-        ok: false, referenceId, riskScore, flags, details,
-        reason: flags[0] ?? "Automated check failed. Please resubmit with clearer photos.",
-      });
-    }
-
-    return res.status(200).json({
-      ok: true, referenceId, riskScore, flags, details, needsReview, status: outcome,
-      reason: flags.length > 0 ? flags.join("; ") : undefined,
-    });
+    return res.status(200).json({ ok: true, referenceId, needsReview, status: outcome });
 
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[kyc-verify] PIPELINE ERROR:", msg);
     return res.status(200).json({
-      ok: false, referenceId, riskScore: 50, flags: [], details: null,
+      ok: false, referenceId,
       reason: "We couldn't complete the checks just now. Nothing was saved. Please try again.",
     });
   }

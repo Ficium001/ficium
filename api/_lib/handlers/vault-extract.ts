@@ -29,6 +29,7 @@
 import { Env }         from "../env.js";
 import { getServiceDb, type ServiceDb } from "../db.js";
 import { traffic } from "../api-traffic.js";
+import { MODELS } from "../models.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -211,7 +212,7 @@ async function extractWithClaude(
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model:      "claude-sonnet-4-6",
+      model:      MODELS.documents,
       max_tokens: 1024,
       messages: [{
         role:    "user",

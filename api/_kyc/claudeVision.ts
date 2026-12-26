@@ -15,6 +15,7 @@
 
 import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
+import { MODELS } from "../_lib/models.js";
 
 export interface ClaudeIdFields {
   documentNumber?: string;
@@ -50,7 +51,7 @@ Rules:
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model:      "claude-sonnet-4-6",
+        model:      MODELS.documents,
         max_tokens: 300,
         messages: [{
           role: "user",
