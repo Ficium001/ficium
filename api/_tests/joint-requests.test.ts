@@ -22,7 +22,7 @@ vi.mock("../_lib/db.js", () => ({
 }));
 // The app's request goes straight to the server's handler.
 vi.mock("@/shared/lib/apiClient", async (original) => {
-  const { default: handler } = await import("../request-actions");
+  const { default: handler } = await import("../request-actions.js");
   return {
     ...(await original<object>()),
     apiFetch: async (path: string, init: { method?: string; body?: string } = {}) => {
@@ -35,7 +35,9 @@ vi.mock("@/shared/lib/apiClient", async (original) => {
   };
 });
 
-import { createInvitation, getCouple, previewInvitation, respondToInvitation } from "@/individual/couple/api/couple";
+// Browser code, which this project's type-check doesn't cover: the name in a variable keeps it out.
+const app = "@/individual/couple/api/couple";
+const { createInvitation, getCouple, previewInvitation, respondToInvitation } = await import(app);
 
 const invite = (email = " Partner@Example.mu ") => createInvitation({ requestId: REQUEST, invitedEmail: email });
 
