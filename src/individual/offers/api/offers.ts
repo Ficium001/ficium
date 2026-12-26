@@ -51,17 +51,8 @@ export function safeImageUrl(url: string | null): string | null {
   return url && IMAGE_HOST.test(url) ? url : null;
 }
 
-/** product_type → NewRequest ?type= key. Unmapped types open the product picker. */
-const REQUEST_TYPE: Record<string, string> = {
-  mortgage: "mortgage", personal_loan: "personal", credit_card: "credit", leasing: "vehicle",
-  business_loan: "business", fixed_deposit: "deposit", investment_account: "savings",
-  equities: "equities", unit_trust: "unit_trust", savings_plan: "savings_plan",
-  government_bonds: "government_bonds", offshore_investment: "offshore",
-};
-export function requestLinkFor(productType: string): string {
-  const t = REQUEST_TYPE[productType];
-  return t ? `/requests/new?type=${encodeURIComponent(t)}` : "/requests/new";
-}
+/** The request flow for an offer's product. One we don't offer opens the list of products. */
+export const requestLinkFor = (productType: string): string => `/requests/new?type=${encodeURIComponent(productType)}`;
 
 export function daysLeft(iso: string, now: number = Date.now()): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));

@@ -15,6 +15,12 @@ describe("check-claims", () => {
     "Good. You qualify for competitive offers.",
     "you're likely to receive competitive offers",
     '"Bank-grade security, FSC-compliant, your data never sold."',
+    'desc: "Earn guaranteed returns"',
+    'desc: "Enhanced returns with protection"',
+    'desc: "Compare lowest mortgage rates"',
+    'desc: "Best rates for your dream car"',
+    'desc: "High interest savings account"',
+    'title="Deposits with real yield"',
   ])("refuses %s", (line) => expect(findClaims(line)).not.toHaveLength(0));
 
   it.each([
@@ -24,6 +30,8 @@ describe("check-claims", () => {
     "{ value: 7, label: '5+ years' }",
     'amount: "MUR 2,500,000"',
     "The link expires in 1 hour.",
+    '{ key: "rate", label: "Lowest rate" }',
+    "A chance of a higher return always comes with more risk.",
     '// it once said "14+ institutions"',
   ])("allows %s", (line) => expect(findClaims(line)).toEqual([]));
 });

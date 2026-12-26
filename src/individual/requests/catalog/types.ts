@@ -11,6 +11,7 @@
  * more line in the request.
  */
 import { z } from "zod";
+import { COLORS } from "./colors";
 
 const PRODUCT_TYPES = [
   "personal_loan", "sme_loan", "mortgage", "fixed_deposit", "investment_account", "business_loan",
@@ -18,25 +19,6 @@ const PRODUCT_TYPES = [
   "offshore_investment", "savings_account", "business_account",
 ] as const;
 
-/**
- * Colour names an admin can pick; each maps to design-token classes (src/index.css),
- * written out so Tailwind sees them. The names are what the admin DB accepts.
- */
-export const COLORS = {
-  ficium:  { color: "text-ficium",         iconBg: "bg-ficium/10"      },
-  violet:  { color: "text-brand-cta-2",    iconBg: "bg-primary-soft"   },
-  amber:   { color: "text-warning-strong", iconBg: "bg-warning-soft"   },
-  emerald: { color: "text-success-strong", iconBg: "bg-success-soft"   },
-  green:   { color: "text-success-strong", iconBg: "bg-success-soft"   },
-  sky:     { color: "text-info-strong",    iconBg: "bg-info-soft"      },
-  indigo:  { color: "text-primary",        iconBg: "bg-primary-soft"   },
-  pink:    { color: "text-highlight",      iconBg: "bg-highlight-soft" },
-  orange:  { color: "text-warning-strong", iconBg: "bg-warning-soft"   },
-  red:     { color: "text-danger-strong",  iconBg: "bg-danger-soft"    },
-  teal:    { color: "text-success-strong", iconBg: "bg-success-soft"   },
-  cyan:    { color: "text-info-strong",    iconBg: "bg-info-soft"      },
-  lime:    { color: "text-success-strong", iconBg: "bg-success-soft"   },
-} as const;
 type ColorName = keyof typeof COLORS;
 
 const ICON_NAMES = [
@@ -73,10 +55,26 @@ const questionSchema = z.object({
   groups:      z.array(z.object({ key, label: text(80), options: z.array(option).min(2).max(12) })).min(1).max(4).optional(),
 });
 
+/** What a client reads before asking (/products/<code>). Never a rate or a return: only a bank's offer has one. */
+const line = text(200);
+const infoSchema = z.object({
+  about:     text(400),
+  who:       z.array(line).min(1).max(6),
+  rules:     z.array(line).min(1).max(8),
+  /** Papers to have ready: what banks ask for on Ficium (portal-api, standard deal stages). */
+  papers:    z.array(text(120)).min(1).max(10),
+  watch:     z.array(line).min(1).max(8),
+  /** Where the rules come from, e.g. "Bank of Mauritius", and the day somebody last checked them. Shown to the client. */
+  source:    z.string().max(80).optional(),
+  checkedOn: z.iso.date(),
+});
+
 const productSchema = z.object({
   code:          z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/),
   productType:   z.enum(PRODUCT_TYPES),
   active:        z.boolean(),
+  /** Has a tile on Home. */
+  home:          z.boolean().optional(),
   label:         text(40),
   hint:          z.string().max(160),
   icon:          z.enum(ICON_NAMES),
@@ -93,6 +91,8 @@ const productSchema = z.object({
   exampleRatePct: z.number().min(0.1).max(60).optional(),
   /** Words that open this product from a link, e.g. /requests/new?type=vehicle. */
   aliases:       z.array(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)).max(10).default([]),
+  /** The admin site wants one before a product is switched on. Optional here, so an older copy still opens. */
+  info:          infoSchema.optional(),
   questions:     z.array(questionSchema).max(30),
 });
 

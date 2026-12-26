@@ -397,7 +397,7 @@ export function Products() {
         {[
           { icon: <HandCoins size={28} />, tone: "gradient" as Tone, tag: "Personal", title: "Loans that compete for you", desc: "Personal loans, car loans, home loans. Providers on Ficium bid against each other for your business.", metric: "You post once", metricValue: "Banks bid" },
           { icon: <Building2 size={28} />, tone: "ink" as Tone, tag: "Business", title: "SME funding, on demand", desc: "Working capital, equipment finance, growth credit. Banks compete to fund your business.", metric: "One request", metricValue: "Banks compete" },
-          { icon: <PiggyBank size={28} />, tone: "light" as Tone, tag: "Deposits", title: "Deposits with real yield", desc: "Lock in fixed-term deposits. Banks bid against each other to hold your money.", metric: "You set the terms", metricValue: "Banks bid" },
+          { icon: <PiggyBank size={28} />, tone: "light" as Tone, tag: "Deposits", title: "Deposits banks compete for", desc: "Lock in fixed-term deposits. Banks bid against each other to hold your money.", metric: "You set the terms", metricValue: "Banks bid" },
           { icon: <LineChart size={28} />, tone: "tint" as Tone, tag: "Wealth", title: "Investments that find you", desc: "Bank wealth desks pitch their best portfolios for your profile. Compare returns, fees, terms.", metric: "Your profile", metricValue: "Desks pitch" },
         ].map((c, i) => (
           <Reveal key={c.tag} delay={i * 90}>
