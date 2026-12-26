@@ -315,5 +315,5 @@ Before shipping a new page/feature:
 - [ ] Large lists have `.limit()` applied
 - [ ] New query keys added to `query-keys.ts`
 - [ ] No `console.log` or `console.error` left in production code
-- [ ] Page is wrapped in `<S>` (Suspense + ChunkErrorBoundary) in `routes.tsx`
+- [ ] Page is wrapped in `<S>` (Suspense + PageErrorBoundary) in `routes.tsx`
 - [ ] Heavy data loaded only when the user navigates to that page (not eagerly)

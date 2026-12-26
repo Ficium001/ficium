@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import { useAuth }                       from "@/features/auth/context/AuthContext";
 import { useProfile, useBankReadiness }  from "@/individual/dashboard/hooks/useDashboard";
-import { PageShell }                     from "@/shared/ui";
+import { PageShell, LoadError }          from "@/shared/ui";
+import { cantLoad }                      from "@/shared/lib/loadState";
 import {
   ProfileSection, InfoRow, EmptySection,
   LoadingScreen, IdentityEditForm, LockedIdentityNote, AddressEditForm,
@@ -81,14 +82,16 @@ function MilestoneStep({ label, done, last }: { label: string; done: boolean; la
 export default function Profile() {
   const { signOut }  = useAuth();
   const navigate     = useNavigate();
-  const { data: profile, isLoading } = useProfile();
+  const profileQ     = useProfile();
+  const profile      = profileQ.data;
   const { score: bankReadiness }     = useBankReadiness();
   const [editing, setEditing]        = useState<EditSection>(null);
   const [hidden,  setHidden]         = useState(true);
 
   const handleSignOut = async () => { await signOut(); navigate("/"); };
 
-  if (isLoading) return <LoadingScreen />;
+  const failed = cantLoad(profileQ);
+  if (profile === undefined && !failed) return <LoadingScreen />;
 
   const kycVerified = profile?.kycStatus === "verified";
   const kycInReview = profile?.kycStatus === "pending_review" || profile?.kycStatus === "under_review";
@@ -123,8 +126,10 @@ export default function Profile() {
         </button>
       </div>
 
+      <LoadError what="Your profile" of={[profileQ]} />
+
       {/* ── Two-column layout on md+, single column on mobile ── */}
-      <div className="grid grid-cols-1 md:grid-cols-[360px_1fr] gap-5">
+      {!failed && <div className="grid grid-cols-1 md:grid-cols-[360px_1fr] gap-5">
 
         {/* ── LEFT: identity card + scores + quick links ──────── */}
         <div className="space-y-4">
@@ -312,7 +317,7 @@ export default function Profile() {
           </div>
 
         </div>
-      </div>
+      </div>}
     </PageShell>
   );
 }

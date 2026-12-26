@@ -1,6 +1,6 @@
 /** @module requests/income: the income and debts in the client's profile, confirmed before a loan request, and what banks read about them. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Answer } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 import { monthlyRepayment } from "@/shared/lib/finance";
 
 /** Products banks price on an income. The database holds the same list and has the last word (income_first). */
@@ -23,7 +23,6 @@ export interface Ask { productType: string; amount: number; termMonths: number }
 /** The figures banks get, by the name they travel under (contract, request.published phase 1). */
 export type Seen = Record<string, unknown>;
 
-const need = <T,>({ data, error }: Answer<T>): T => { if (error) throw new Error(error.message); return data; };
 const KEY = ["my-income"];
 
 export const useIncome = (on: boolean) => useQuery({ queryKey: KEY, queryFn: async () => need(await api.get<Income>("/income")), enabled: on, staleTime: 60_000 });

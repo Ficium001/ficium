@@ -1,9 +1,9 @@
 /**
- * src/individual/vault/hooks/useVault.ts
- *
- * All vault state in one place. Pages are thin — they only render.
+ * @module vault/hooks/useVault
+ * The vault's state. Pages only render it.
  */
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   listVaultDocuments,
   listVaultProperties,
@@ -12,131 +12,89 @@ import {
   getExtractionStatus,
   getVaultDocumentUrl,
   syncKycDocumentsToVault,
-  type VaultDocument,
-  type VaultProperty,
   type VaultDocType,
   type ExtractStatus,
 } from "../api/vault";
 
-// ── Types re-exported for pages ──────────────────────────────────────────────
-export type { VaultDocument, VaultProperty, VaultDocType,  };
+export type { VaultDocType };
 
-// ── Upload state ─────────────────────────────────────────────────────────────
 export type UploadState =
   | { phase: "idle" }
   | { phase: "uploading"; fileName: string; progress: number }
   | { phase: "processing"; documentId: string; fileName: string }
+  /** `status` other than attested, failed or manual_review: still being read when we stopped asking. */
   | { phase: "done";       documentId: string; status: ExtractStatus }
   | { phase: "error";      message: string };
 
-const POLL_INTERVAL_MS   = 3_000;
-const POLL_MAX_ATTEMPTS  = 20;       // 60 s max
-const TERMINAL: ExtractStatus[] = ["attested", "failed", "manual_review"];
+const POLL_INTERVAL_MS = 3_000;
+const POLL_MAX_ATTEMPTS = 20; // a minute
+const FINISHED: ExtractStatus[] = ["attested", "failed", "manual_review"];
 
-// ── Hook ─────────────────────────────────────────────────────────────────────
-export function useVault() {
-  const [documents,    setDocuments]    = useState<VaultDocument[]>([]);
-  const [properties,   setProperties]   = useState<VaultProperty[]>([]);
-  const [loading,      setLoading]      = useState(true);
-  const [uploadState,  setUploadState]  = useState<UploadState>({ phase: "idle" });
+const VAULT = ["vault"] as const;
+const documentsQuery = queryOptions({ queryKey: [...VAULT, "documents"], queryFn: listVaultDocuments, staleTime: 60_000 });
+const propertiesQuery = queryOptions({ queryKey: [...VAULT, "properties"], queryFn: listVaultProperties, staleTime: 60_000 });
 
-  const pollRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const attemptsRef = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const [docs, props] = await Promise.all([listVaultDocuments(), listVaultProperties()]);
-    setDocuments(docs);
-    setProperties(props);
-  }, []);
-
+/** The documents in the vault, for any screen: they are fetched once and shared. */
+export function useVaultDocuments() {
+  const cache = useQueryClient();
   useEffect(() => {
-    refresh().finally(() => setLoading(false));
     // Borrowers verified before vault filing existed: file their KYC copies, then show them.
-    void syncKycDocumentsToVault().then((filed) => { if (filed > 0) void refresh(); });
+    void syncKycDocumentsToVault().then((filed) => { if (filed > 0) void cache.invalidateQueries({ queryKey: VAULT }); });
+  }, [cache]);
+  return useQuery(documentsQuery);
+}
+
+export function useVault() {
+  const cache = useQueryClient();
+  const documents = useVaultDocuments();
+  const properties = useQuery(propertiesQuery);
+  const [uploadState, setUploadState] = useState<UploadState>({ phase: "idle" });
+  /** Counts up when a new upload starts or the page is left: what was being followed before is dropped. */
+  const current = useRef(0);
+  useEffect(() => () => { current.current++; }, []);
+
+  const refresh = useCallback(() => cache.invalidateQueries({ queryKey: VAULT }), [cache]);
+
+  /** Follows how reading the document goes, for up to a minute. Each question waits for the last answer. */
+  const follow = useCallback(async (documentId: string) => {
+    const mine = current.current;
+    let status: ExtractStatus = "processing";
+    for (let i = 0; i < POLL_MAX_ATTEMPTS && !FINISHED.includes(status); i++) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+      if (current.current !== mine) return;
+      status = (await getExtractionStatus(documentId)) ?? status;
+      if (current.current !== mine) return;
+    }
+    setUploadState({ phase: "done", documentId, status });
+    await refresh();
   }, [refresh]);
 
-  // ── Polling — starts when a document enters 'processing' ─────────────────
-  const stopPoll = useCallback(() => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current    = null;
-    attemptsRef.current = 0;
-  }, []);
-
-  const startPoll = useCallback((documentId: string) => {
-    stopPoll();
-    attemptsRef.current = 0;
-
-    pollRef.current = setInterval(async () => {
-      attemptsRef.current += 1;
-      const status = await getExtractionStatus(documentId);
-
-      if (!status || attemptsRef.current >= POLL_MAX_ATTEMPTS) {
-        stopPoll();
-        setUploadState({ phase: "done", documentId, status: status ?? "failed" });
-        await refresh();
-        return;
-      }
-
-      if (TERMINAL.includes(status)) {
-        stopPoll();
-        setUploadState({ phase: "done", documentId, status });
-        await refresh();
-      }
-    }, POLL_INTERVAL_MS);
-  }, [stopPoll, refresh]);
-
-  useEffect(() => () => stopPoll(), [stopPoll]);
-
-  // ── Upload ────────────────────────────────────────────────────────────────
   const upload = useCallback(async (file: File, docType: VaultDocType) => {
+    const mine = ++current.current;
     setUploadState({ phase: "uploading", fileName: file.name, progress: 0 });
 
-    // Simulate upload progress (Storage doesn't give progress events in this SDK version)
-    const progressTimer = setInterval(() => {
-      setUploadState(prev =>
-        prev.phase === "uploading"
-          ? { ...prev, progress: Math.min(prev.progress + 20, 90) }
-          : prev
-      );
+    // The upload reports no progress of its own, so the bar only shows that something is happening.
+    const progress = setInterval(() => {
+      setUploadState((s) => (s.phase === "uploading" ? { ...s, progress: Math.min(s.progress + 20, 90) } : s));
     }, 150);
-
     const result = await uploadVaultDocument(file, docType);
-    clearInterval(progressTimer);
+    clearInterval(progress);
+    if (current.current !== mine) return;
 
-    if (!result.ok) {
-      setUploadState({ phase: "error", message: result.error });
-      return;
-    }
-
+    if (!result.ok) { setUploadState({ phase: "error", message: result.error }); return; }
     setUploadState({ phase: "processing", documentId: result.document.id, fileName: file.name });
-    await refresh();
-    startPoll(result.document.id);
-  }, [refresh, startPoll]);
+    void refresh();
+    void follow(result.document.id);
+  }, [refresh, follow]);
 
-  // ── Delete ────────────────────────────────────────────────────────────────
-  const remove = useCallback(async (documentId: string) => {
-    await deleteVaultDocument(documentId);
-    await refresh();
+  /** False when it couldn't be removed. */
+  const remove = useCallback(async (documentId: string): Promise<boolean> => {
+    const removed = await deleteVaultDocument(documentId);
+    if (removed) await refresh();
+    return removed;
   }, [refresh]);
 
-  // ── View (signed URL) ─────────────────────────────────────────────────────
-  const view = useCallback(async (documentId: string): Promise<string | null> => {
-    return getVaultDocumentUrl(documentId);
-  }, []);
+  const dismissUpload = useCallback(() => setUploadState({ phase: "idle" }), []);
 
-  const dismissUpload = useCallback(() => {
-    setUploadState({ phase: "idle" });
-  }, []);
-
-  return {
-    documents,
-    properties,
-    loading,
-    uploadState,
-    upload,
-    remove,
-    view,
-    dismissUpload,
-    refresh,
-  };
+  return { documents, properties, uploadState, upload, remove, view: getVaultDocumentUrl, dismissUpload };
 }

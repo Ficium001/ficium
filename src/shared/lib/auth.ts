@@ -1,5 +1,7 @@
+import { isAuthRetryableFetchError } from "@supabase/auth-js";
 import { supabase } from "./supabase";
 import { audit } from "./audit";
+import { provingIdentity } from "./identityProof";
 import { PRIVACY, TERMS } from "../../features/legal/content";
 
 /* ============================================================
@@ -52,7 +54,7 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
           kycScanToken, kycDocumentNumber, kycDocumentType } = input;
   const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ").trim();
 
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.signUp({
       email,
       password,
@@ -84,7 +86,7 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
   if (error) return { ok: false, error: mapAuthError(error) };
   if (!data.user) return { ok: false, error: { code: "unknown", message: "Sign up did not return a user." } };
 
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id, needsEmailConfirmation: !data.session };
 }
 
@@ -102,7 +104,7 @@ export type VerifyCodeResult =
   | { ok: false; error: { code: "invalid_code" | "network" | "unknown"; message: string } };
 
 export async function verifySignupCode(email: string, code: string): Promise<VerifyCodeResult> {
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.verifyOtp({ email, token: code, type: "signup" })
   );
   if (error) {
@@ -110,15 +112,13 @@ export async function verifySignupCode(email: string, code: string): Promise<Ver
     if (msg.includes("expired") || msg.includes("invalid") || msg.includes("token")) {
       return { ok: false, error: { code: "invalid_code", message: "That code is wrong or has expired. Check it, or send a new one." } };
     }
-    if (msg.includes("network") || msg.includes("fetch")) {
-      return { ok: false, error: { code: "network", message: "Network error. Check your connection and try again." } };
-    }
+    if (unreachable(error)) return { ok: false, error: { code: "network", message: NO_CONNECTION } };
     return { ok: false, error: { code: "unknown", message: error.message || "Something went wrong. Please try again." } };
   }
   if (!data.user || !data.session) {
     return { ok: false, error: { code: "unknown", message: "Verification did not sign you in. Please try again." } };
   }
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id };
 }
 
@@ -160,6 +160,18 @@ async function withNetworkRetry<T extends { error: { message?: string; status?: 
   return last!;
 }
 
+/**
+ * For the calls that prove who someone is: a session that starts during one opens the app's lock.
+ * A phone that can't save the session throws; that becomes an answer the screen can show.
+ */
+async function checked<T extends { data: unknown; error: { message?: string; status?: number } | null }>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await provingIdentity(() => withNetworkRetry(fn));
+  } catch {
+    return { data: { user: null, session: null }, error: { message: "This device couldn't save your sign-in. Restart it and try again." } } as T;
+  }
+}
+
 export async function signIn(
   email: string,
   password: string,
@@ -172,12 +184,12 @@ export async function signIn(
     localStorage.removeItem("ficium_remembered_email");
   }
 
-  const { data, error } = await withNetworkRetry(() =>
+  const { data, error } = await checked(() =>
     supabase.auth.signInWithPassword({ email, password })
   );
 
   if (error) {
-    await audit.loginFailed(error.message);
+    void audit.loginFailed(error.message);
     return { ok: false, error: mapAuthError(error) };
   }
 
@@ -185,21 +197,19 @@ export async function signIn(
     return { ok: false, error: { code: "unknown", message: "Sign in did not return a user." } };
   }
 
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id };
 }
 
 /* ============================================================
-   SIGN OUT
-   ============================================================ */
-
-/* ============================================================
-   CURRENT USER
-   ============================================================ */
-
-/* ============================================================
    ERROR MAPPING
    ============================================================ */
+
+const NO_CONNECTION = "Network error. Check your connection and try again.";
+
+/** The sign-in service couldn't be reached, or took too long to answer. */
+const unreachable = (err: { message?: string }): boolean =>
+  isAuthRetryableFetchError(err) || /network|fetch/i.test(err.message ?? "");
 
 function mapAuthError(err: { message?: string; code?: string; status?: number }): AuthError {
   const msg = (err.message || "").toLowerCase();
@@ -215,8 +225,6 @@ function mapAuthError(err: { message?: string; code?: string; status?: number })
   if (msg.includes("invalid login credentials") || msg.includes("invalid_credentials")) {
     return { code: "invalid_credentials", message: "Incorrect email or password. Please try again." };
   }
-  if (msg.includes("network") || msg.includes("fetch")) {
-    return { code: "network", message: "Network error. Check your connection and try again." };
-  }
+  if (unreachable(err)) return { code: "network", message: NO_CONNECTION };
   return { code: "unknown", message: err.message || "Something went wrong. Please try again." };
 }

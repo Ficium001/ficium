@@ -16,16 +16,16 @@ const TONE = {
 
 export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const navigate = useNavigate();
-  const { data: snap, isLoading: a } = useSnapshot();
-  const { data: profile, isLoading: b } = useProfile();
+  const { data: snap } = useSnapshot();
+  const { data: profile } = useProfile();
 
-  if (a || b) return <div className="py-16 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
+  if (!snap || profile === undefined) return <div className="py-16 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
 
-  const metrics = snap ? computeHealthMetrics(snap, profile?.healthScore ?? null) : [];
+  const metrics = computeHealthMetrics(snap, profile?.healthScore ?? null);
   const score = profile?.healthScore ?? (metrics.length
     ? Math.round(metrics.reduce((s, m) => s + m.score, 0) / metrics.length)
     : null);
-  const hasData = !!snap && (snap.monthlyIncome > 0 || snap.totalAssets > 0);
+  const hasData = (snap.monthlyIncome > 0 || snap.totalAssets > 0);
   const actions = metrics.filter((m) => m.action);
 
   return (

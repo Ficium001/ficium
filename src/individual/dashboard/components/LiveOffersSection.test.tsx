@@ -3,10 +3,9 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { mapApiBid, type RequestSummary } from "@/individual/requests/api/requests";
 
-const hooks = vi.hoisted(() => ({ requests: [] as unknown[], bids: {} as Record<string, unknown[]> }));
+const hooks = vi.hoisted(() => ({ requests: [] as unknown[] }));
 vi.mock("@/individual/requests/hooks/useRequests", () => ({
   useMyRequests: () => ({ data: hooks.requests, isLoading: false }),
-  useMyOpenRequestBids: () => ({ data: hooks.bids, isLoading: false }),
 }));
 import { LiveOffersSection } from "./LiveOffersSection";
 
@@ -16,8 +15,7 @@ const api = (id: string, rate: number, at: string) => mapApiBid({
   amount_offered: 1_000_000, term_months: 60, submitted_at: at, benefits: [], allocations: [], conditions: {},
 });
 const show = (productType: string, bids: ReturnType<typeof api>[]) => {
-  hooks.requests = [{ id: "r", productType, amount: 1_000_000, status: "open", createdAt: "", bidCount: bids.length, rateRange: null } satisfies RequestSummary];
-  hooks.bids = { r: bids };
+  hooks.requests = [{ id: "r", productType, amount: 1_000_000, status: "open", createdAt: "", bids, bidCount: bids.length, rateRange: null } satisfies RequestSummary];
   return render(<MemoryRouter><LiveOffersSection /></MemoryRouter>).container.textContent!;
 };
 

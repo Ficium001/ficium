@@ -1,68 +1,38 @@
-import { Navigate, useLocation } from "react-router-dom";
-import { openExternal } from "@/shared/platform";
-import { config } from "@/shared/platform/config";
-import { useEffect } from "react";
+import { Navigate, useLocation, type Location } from "react-router-dom";
 import type { ReactNode } from "react";
+import PortalRedirect from "@/shared/components/PortalRedirect";
 import { useAuth } from "../features/auth/context/AuthContext";
 
-/**
- * The Ficium Portal is the canonical home for institution (`bank`) and `admin`
- * users. When such a user is authenticated inside the consumer App, we redirect
- * them out to the Portal rather than serving an in-App institution experience.
- *
- * The target URL comes from VITE_PORTAL_URL (set per-environment in Vercel),
- * falling back to the production Portal URL.
- */
-const PORTAL_URL =
-  config.portalUrl || "https://portal.ficium.net";
-
-/** Full-page redirect out to the Portal for bank/admin roles. */
-function PortalRedirect() {
-  useEffect(() => {
-    void openExternal(PORTAL_URL);
-  }, []);
-  return <LoadingScreen />;
-}
-
-/**
- * Requires authentication. Any logged-in role allowed.
- */
-export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useAuth();
-  const location = useLocation();
-
-  if (isLoading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-
-  return <>{children}</>;
-}
+/** Where to go back to after signing in: the whole address, or an emailed link would open on the wrong tab. */
+const comeBack = (l: Location) => ({ from: `${l.pathname}${l.search}${l.hash}` });
 
 /**
  * Requires authentication AND role = client.
- * Bank users are redirected to the institution portal.
+ * Institution and admin users belong in the Ficium Portal.
  */
 export function ClientOnlyRoute({ children }: { children: ReactNode }) {
   const { user, role, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (!user) return <Navigate to="/login" state={comeBack(location)} replace />;
   if (role === "bank" || role === "admin") return <PortalRedirect />;
 
   return <>{children}</>;
 }
 
 /**
- * Routes only visible when logged out.
+ * Routes only visible when logged out. This is also what moves someone on once they have signed in.
  */
 export function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const { user, role, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) return <LoadingScreen />;
 
   if (user && role) {
     if (role === "bank" || role === "admin") return <PortalRedirect />;
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={(location.state as { from?: string } | null)?.from ?? "/dashboard"} replace />;
   }
 
   return <>{children}</>;

@@ -1,5 +1,5 @@
 // src/individual/money/finance/api/history.ts
-import { api } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 import type { Currency, NetWorthHistoryPoint } from "@/individual/money/finance/types";
 
 function mapRow(row: Record<string, unknown>): NetWorthHistoryPoint {
@@ -16,17 +16,10 @@ function mapRow(row: Record<string, unknown>): NetWorthHistoryPoint {
 }
 
 export async function getNetWorthHistory(days = 180): Promise<NetWorthHistoryPoint[]> {
-  const { data, error } = await api.get<Record<string, unknown>[] | null>(`/finance/history?days=${days}`);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map(mapRow);
+  return (need(await api.get<Record<string, unknown>[] | null>(`/finance/history?days=${days}`)) ?? []).map(mapRow);
 }
 
 export async function setReportingCurrency(currency: Currency): Promise<{ ok: boolean; error?: string }> {
   const { error } = await api.patch("/finance/currency", { currency });
   return { ok: !error, error: error?.message };
-}
-
-export async function getReportingCurrency(): Promise<Currency> {
-  const { data } = await api.get<{ currency: Currency | null } | null>("/finance/snapshot");
-  return data?.currency ?? "MUR";
 }

@@ -1,26 +1,24 @@
 // src/individual/money/networth/hooks/useSnapshot.ts
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSnapshot, upsertSnapshot, type FinancialSnapshot, type SnapshotInput } from "@/individual/money/networth/api/snapshot";
 import { DashboardQueryKeys } from "@/individual/dashboard/hooks/useDashboard";
 
 export type { FinancialSnapshot, SnapshotInput };
 
-const QK_SNAPSHOT = ["financial_snapshot"] as const;
+export const snapshotQuery = queryOptions({
+  queryKey: ["financial_snapshot"],
+  queryFn:  getSnapshot,
+  staleTime: 5 * 60_000,
+});
 
-export function useSnapshot() {
-  return useQuery({
-    queryKey: QK_SNAPSHOT,
-    queryFn:  getSnapshot,
-    staleTime: 5 * 60_000,
-  });
-}
+export const useSnapshot = () => useQuery(snapshotQuery);
 
 export function useUpsertSnapshot() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: upsertSnapshot,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: QK_SNAPSHOT });
+      qc.invalidateQueries({ queryKey: snapshotQuery.queryKey });
       // Also invalidate profile so net worth updates in dashboard
       qc.invalidateQueries({ queryKey: DashboardQueryKeys.profile });
     },

@@ -14,20 +14,23 @@ import { BidCompare } from "./BidCompare";
 import { AfterAccept, RefusedNotice } from "@/individual/requests/accepted/AfterAccept";
 import { BiddingClosedState, DealDeclinedState } from "./ClosedStates";
 
-function useCountdown(deadline: string | null) {
-  const [ms, setMs] = useState(() => deadline ? new Date(deadline).getTime() - Date.now() : null);
-  useEffect(() => {
-    if (!deadline) return;
-    const tick = () => setMs(new Date(deadline).getTime() - Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [deadline]);
-  if (ms === null || ms <= 0) return null;
+/** Its own component, so that only this line changes every second and not the offers below it. */
+function Countdown({ until }: { until: string }) {
+  const ms = Date.parse(until) - useNow(1_000);
+  if (!(ms > 0)) return null;
   const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  const s = Math.floor((ms % 60_000) / 1000);
-  return { h, m, s, urgent: ms < 2 * 3_600_000 };
+  const m = String(Math.floor((ms % 3_600_000) / 60_000)).padStart(2, "0");
+  const s = String(Math.floor((ms % 60_000) / 1000)).padStart(2, "0");
+  return (
+    <div className={`flex items-center gap-3 px-4 py-3 mb-5 rounded-2xl border text-[13px] ${
+      ms < 2 * 3_600_000
+        ? "bg-danger-soft border-danger-line text-danger-strong"
+        : "bg-warning-soft border-warning-tint text-warning-strong"
+    }`}>
+      <Clock size={15} className="shrink-0" />
+      <span>Bidding closes in <strong className="tabular-nums">{h > 0 ? `${h}h ` : ""}{m}m {s}s</strong></span>
+    </div>
+  );
 }
 
 /** The current time, refreshed so an offer that ends while you read stops being acceptable. */
@@ -59,7 +62,6 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
   const [chosen, setChosen] = useState<Bid | null>(null);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const countdown = useCountdown(request.decisionDeadline);
   const now = useNow(30_000);
 
   if (request.status === "deal_declined") return <DealDeclinedState requestId={request.id} />;
@@ -102,20 +104,7 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
       {request.acceptance?.answer === "declined" && (
         <RefusedNotice acceptance={request.acceptance} left={bids.filter((b) => !ended(b)).length} />
       )}
-      {open && countdown && (
-        <div className={`flex items-center gap-3 px-4 py-3 mb-5 rounded-2xl border text-[13px] ${
-          countdown.urgent
-            ? "bg-danger-soft border-danger-line text-danger-strong"
-            : "bg-warning-soft border-warning-tint text-warning-strong"
-        }`}>
-          <Clock size={15} className="shrink-0" />
-          <span>Bidding closes in{" "}
-            <strong className="tabular-nums">
-              {countdown.h > 0 ? `${countdown.h}h ` : ""}{String(countdown.m).padStart(2, "0")}m {String(countdown.s).padStart(2, "0")}s
-            </strong>
-          </span>
-        </div>
-      )}
+      {open && request.decisionDeadline && <Countdown until={request.decisionDeadline} />}
 
       {choosing && (
         <div className="flex items-center gap-3 px-4 py-3 mb-5 rounded-2xl border bg-warning-soft border-warning-tint text-warning-strong text-[13px]">

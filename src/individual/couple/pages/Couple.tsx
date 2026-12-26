@@ -3,7 +3,8 @@ import {
   Heart, ShieldCheck, Clock, AlertCircle, FileCheck2,
   Loader2, ChevronRight, Home, PiggyBank, Landmark, HandCoins,
 } from "lucide-react";
-import { PageShell } from "@/shared/ui";
+import { LoadError, PageShell } from "@/shared/ui";
+import { cantLoad } from "@/shared/lib/loadState";
 import { useCouple } from "@/individual/couple/hooks/useCouple";
 
 function fmtMUR(n: number): string {
@@ -22,9 +23,10 @@ function initials(name: string): string {
 }
 
 export default function Couple() {
-  const { data, isLoading } = useCouple();
+  const query = useCouple();
+  const { data } = query;
 
-  if (isLoading) {
+  if (!data && !cantLoad(query)) {
     return (
       <PageShell>
         <div className="flex items-center justify-center py-24">
@@ -43,7 +45,8 @@ export default function Couple() {
         <h1 className="font-display text-3xl font-extrabold text-ink leading-none">Couple</h1>
       </div>
 
-      {!couple ? <NoCoupleState pending={data} /> : <CoupleCard couple={couple} jointRequests={data?.jointRequests ?? []} />}
+      <LoadError what="This page" of={[query]} />
+      {!data ? null : !couple ? <NoCoupleState pending={data} /> : <CoupleCard couple={couple} jointRequests={data.jointRequests ?? []} />}
     </PageShell>
   );
 }

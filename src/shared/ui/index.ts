@@ -11,3 +11,4 @@ export { CardScroller } from "./CardScroller";
 export { UploadZone } from "./UploadZone";
 export { DocumentCapture } from "./base/DocumentCapture";
 export { ScanStatusBanner } from "./ScanStatusBanner";
+export { LoadError } from "./LoadError";

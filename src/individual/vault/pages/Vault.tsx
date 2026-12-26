@@ -13,7 +13,8 @@
  */
 import { useState, useCallback }             from "react";
 import { Plus, ShieldCheck, Loader2, Building2 } from "lucide-react";
-import { PageShell, Button }                 from "@/shared/ui";
+import { PageShell, Button, LoadError }      from "@/shared/ui";
+import { cantLoad }                          from "@/shared/lib/loadState";
 import { useVault }                          from "../hooks/useVault";
 import { UploadSheet }                       from "../components/UploadSheet";
 import { ExtractionBanner }                  from "../components/ExtractionBanner";
@@ -40,18 +41,26 @@ function fmtMUR(n: number) {
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function Vault() {
   const {
-    documents, properties, loading,
+    documents: documentsQ, properties: propertiesQ,
     uploadState, upload, remove, view, dismissUpload,
   } = useVault();
+  const documents  = documentsQ.data ?? [];
+  const properties = propertiesQ.data ?? [];
 
   const [activeTab,     setActiveTab]     = useState<Tab>("documents");
   const [showUpload,    setShowUpload]    = useState(false);
+  const [problem,       setProblem]       = useState<string | null>(null);
 
   // ── View handler — opens signed URL in new tab ───────────────────────────
   const handleView = useCallback(async (id: string) => {
     const url = await view(id);
+    setProblem(url ? null : "That document couldn't open. Check your connection and try again.");
     if (url) window.open(url, "_blank", "noopener,noreferrer");
   }, [view]);
+
+  const handleDelete = useCallback(async (id: string) => {
+    setProblem((await remove(id)) ? null : "That document couldn't be removed. Check your connection and try again.");
+  }, [remove]);
 
   // ── Grouped documents for list ───────────────────────────────────────────
   // Every document is listed: a type no category names goes under "Other"
@@ -73,8 +82,12 @@ export default function Vault() {
 
   const verifiedCount = documents.filter(d => d.extract_status === "attested").length;
 
+  if (cantLoad(documentsQ) || cantLoad(propertiesQ)) return (
+    <PageShell max="680px"><LoadError what="Your documents" of={[documentsQ, propertiesQ]} /></PageShell>
+  );
+
   // ── Loading skeleton ─────────────────────────────────────────────────────
-  if (loading) return (
+  if (!documentsQ.data || !propertiesQ.data) return (
     <PageShell>
       <div className="flex items-center justify-center min-h-[50vh]">
         <Loader2 size={28} className="text-ficium animate-spin" />
@@ -129,6 +142,7 @@ export default function Vault() {
 
         {/* ── Extraction banner ── */}
         <ExtractionBanner state={uploadState} onDismiss={dismissUpload} />
+        {problem && <p role="alert" className="bg-danger-soft border border-danger-line rounded-xl px-4 py-3 text-[13px] text-danger-strong">{problem}</p>}
 
         {/* ── Add button ── */}
         <Button
@@ -178,7 +192,7 @@ export default function Vault() {
                           key={doc.id}
                           doc={doc}
                           onView={handleView}
-                          onDelete={remove}
+                          onDelete={handleDelete}
                         />
                       ))}
                     </div>

@@ -15,9 +15,14 @@ const config: CapacitorConfig = {
     androidScheme: "https",
     hostname: "localhost",
     cleartext: false,
+    // Plain page that any phone can show, when the app itself can't start.
+    errorPath: "cannot-open.html",
   },
   android: {
     allowMixedContent: false,
+    // The oldest engine our styles work on (Tailwind 4: Chrome 111, Safari 16.4). An older one gets errorPath instead
+    // of a broken screen. On iOS the same limit is the deployment target, 16.4, in the Xcode project.
+    minWebViewVersion: 111,
     // WebView remote debugging stays at Capacitor's default: on for debug builds, off for release.
   },
   ios: {

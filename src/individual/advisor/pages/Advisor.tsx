@@ -42,7 +42,7 @@ function AdvisorOn() {
   const { data: profile } = useProfile();
   const firstName = profile?.firstName ?? profile?.fullName?.split(" ")[0] ?? "there";
 
-  const { messages, thinking, remaining, exhausted, send } = useAdvisorChat(
+  const { messages, thinking, remaining, exhausted, send, historyFailed, reloadHistory } = useAdvisorChat(
     firstName,
     profile?.userId,
   );
@@ -75,6 +75,12 @@ function AdvisorOn() {
         </div>
 
         <main className="order-1 lg:order-2 flex flex-col gap-[18px]">
+          {historyFailed && (
+            <p role="alert" className="text-[13px] text-muted">
+              Your earlier messages couldn’t load.{" "}
+              <button type="button" onClick={reloadHistory} className="min-h-11 px-1 font-semibold text-ficium">Try again</button>
+            </p>
+          )}
           {messages.map((m) => (
             <ChatBubble key={m.id} message={m} onChip={ask} />
           ))}
