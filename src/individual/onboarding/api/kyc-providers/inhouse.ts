@@ -107,8 +107,7 @@ export const inhouseProvider: KycProvider = {
         }
         throw new Error(`kyc-verify ${res.status}: ${errText.slice(0, 300)}`);
       }
-      const result = await res.json() as KycVerifyResult & { flags?: string[] };
-      return result;
+      return await res.json() as KycVerifyResult;
 
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -116,7 +115,7 @@ export const inhouseProvider: KycProvider = {
       if (msg.includes("413") || msg.toLowerCase().includes("too large") || msg.toLowerCase().includes("payload")) {
         return { ok: false, referenceId, reason: "Your photo files are too large. Please use smaller images and try again." };
       }
-      return { ok: false, referenceId, reason: `Verification failed: ${msg}. Please try again or contact support.` };
+      return { ok: false, referenceId, reason: "We couldn't check your documents just now. Check your connection and try again." };
     }
   },
 };

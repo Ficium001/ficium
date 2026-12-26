@@ -10,6 +10,9 @@ const writes: { fn: string; args: any }[] = [];
 const calls: { fn: string; args: any }[] = [];
 let ownName = "Asha Ramdin";
 let faceScore = 97;
+let sameFace: { duplicate: boolean; similarity?: number; ran?: false } = { duplicate: false };
+/** What the tampering check answers; null: the AI service is down. */
+let ai: object | null = null;
 
 let ctxOk = true;
 vi.mock("../_lib/appSettings.js", async (orig) => {
@@ -32,7 +35,7 @@ vi.mock("../_kyc/aws.js", () => ({
   detectFaces: vi.fn(async () => [{ Confidence: 99.9 }]),
   detectLabels: vi.fn(async () => [{ Name: "Id Cards", Confidence: 95 }, { Name: "Person", Confidence: 99 }]),
   compareFaces: vi.fn(async () => faceScore),
-  searchFaceCollection: vi.fn(async () => ({ duplicate: false })),
+  searchFaceCollection: vi.fn(async () => sameFace),
   indexFace: vi.fn(async () => undefined),
 }));
 
@@ -53,11 +56,61 @@ function res() {
 describe("KYC verify records the outcome server-side", () => {
   beforeEach(() => {
     writes.length = 0; calls.length = 0; ownName = "Asha Ramdin"; faceScore = 97; ctxOk = true;
-    vi.stubEnv("AWS_ACCESS_KEY_ID", "test");
+    sameFace = { duplicate: false };
+    ai = { suspicious: false, confidence: "high", flags: [], summary: "Looks genuine" };
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "test"); vi.stubEnv("ANTHROPIC_API_KEY", "test");
+    vi.stubGlobal("fetch", vi.fn(async () => ai
+      ? new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(ai) }] }))
+      : new Response('{"error":{"type":"not_found_error"}}', { status: 404 })));
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
-  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  /** An applicant whose papers are fine: every field the ID shows, nothing to doubt. */
+  const clean = { documentNumber: undefined as unknown, dateOfBirth: "1990-01-01", city: "Port Louis", poaB64: undefined, poaPath: undefined };
+  const submit = async (over: Record<string, unknown> = {}) => {
+    const { verifyHandler } = await import("../_kyc/verify");
+    const aws = await import("../_kyc/aws");
+    vi.mocked(aws.detectText).mockResolvedValue("REPUBLIC OF MAURITIUS ASHA RAMDIN R1234567890123 01/01/1990");
+    const r = res();
+    await verifyHandler({ method: "POST", authUserId: UID, body: body({ ...clean, documentNumber: "R1234567890123", ...over }) }, r);
+    return { answer: r.body, saved: writes.at(-1)?.args };
+  };
+
+  it("verifies someone when every check was done and passed", async () => {
+    const { answer, saved } = await submit();
+    expect(saved.p_status).toBe("verified");
+    expect(answer).toEqual({ ok: true, referenceId: expect.any(String), needsReview: false, status: "verified" });
+  });
+
+  it.each([
+    ["the tampering check can't be reached", () => { ai = null; }, {}],
+    ["the search for the same face fails", () => { sameFace = { duplicate: false, ran: false }; }, {}],
+    ["the two faces couldn't be compared", () => { faceScore = -1; }, {}],
+    ["the proof of address is a PDF, which nobody read", () => {}, { poaB64: "cGRm", poaPath: `${UID}/proof_of_address-1.pdf`, poaFileName: "bill.pdf" }],
+  ])("asks a person to look when %s", async (_when, set, over) => {
+    set();
+    const { answer, saved } = await submit(over);
+    expect(saved.p_status).toBe("pending_review");
+    expect(saved.p_submission.flags.join()).toMatch(/Look by hand/);
+    expect(answer.needsReview).toBe(true);
+  });
+
+  it("takes no liveness result from the app", async () => {
+    const { saved } = await submit({ livenessSessionId: "made-up", livenessConfidence: 99 });
+    expect(saved.p_submission.details.liveness).toEqual({ checked: false, passed: false, confidence: 0 });
+  });
+
+  it("never tells an applicant which check stopped them", async () => {
+    sameFace = { duplicate: true, similarity: 96 };
+    const { answer, saved } = await submit();
+    expect(saved.p_status).toBe("rejected");
+    expect(saved.p_submission.flags.join()).toMatch(/another account/);
+    expect(Object.keys(answer).sort()).toEqual(["ok", "reason", "referenceId"]);
+    expect(answer.reason).toMatch(/Contact Ficium support/);
+    expect(JSON.stringify(answer)).not.toMatch(/another account|similarity|96/);
+  });
 
   it("refuses without a signed-in user", async () => {
     const { verifyHandler } = await import("../_kyc/verify");
@@ -109,7 +162,7 @@ describe("KYC verify records the outcome server-side", () => {
     expect(r.code).toBe(200);
     const w = writes.find((x) => x.fn === "kyc_record_outcome")!;
     expect(w.args.p_submission.proof_of_address_path).toBeUndefined();
-    expect(r.body.flags.join(" ")).not.toMatch(/proof of address/i);
+    expect(w.args.p_submission.flags.join(" ")).not.toMatch(/proof of address/i);
   });
 
   it("a field the policy requires is refused before anything runs or is saved", async () => {
