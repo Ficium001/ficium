@@ -3,7 +3,8 @@
  * project is at Vercel Hobby's 12-function limit, so no new function file):
  *
  *   POST /api/internal?op=events    inbound events from the institution app
- *                                   (I2B signature, validated, institution-only)
+ *                                   (I2B signature, validated, institution-only).
+ *                                   &bank=<name>: from that bank's own copy, signed with its key
  *   POST /api/internal?op=admin-sync  change from the app admin site (ADMIN_SYNC signed)
  *   POST /api/internal?op=admin-kyc   KYC review queue reads for the app admin site (ADMIN_SYNC signed)
  *   POST /api/internal?op=admin-clients  borrower lookup for the app admin site (ADMIN_SYNC signed)
@@ -19,6 +20,7 @@ import { getServiceDb } from "../db.js";
 import { Env } from "../env.js";
 import { dispatchOnce, receive } from "./core.js";
 import { appliers, outboxStore } from "./supabase.js";
+import { bankApi, ownCopies, sharedApi, SHARED } from "./banks.js";
 import { receiveAdminSync } from "./admin-sync.js";
 import { LINK_TTL_S, receiveAdminKyc } from "./admin-kyc.js";
 import { receiveAdminClients } from "./admin-clients.js";
@@ -44,17 +46,31 @@ function bearerOk(header: string | undefined, secret: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const joined = new Set<string>();
+/** A bank new in the settings starts receiving, first with the requests that are open now. Once per process. */
+async function joinBanks(db: ReturnType<typeof getServiceDb>, names: string[]): Promise<void> {
+  for (const name of names.filter((n) => !joined.has(n))) {
+    const { data, error } = await db.rpc("integration_add_bank_api", { p_bank: name });
+    if (error) throw new Error(`add_bank_api: ${error.message}`);
+    if (Number(data) > 0) console.log(JSON.stringify({ evt: "bank_api_joined", bank: name, events: data }));
+    joined.add(name);
+  }
+}
+
 export async function handleIntegration(req: any, res: any): Promise<void> {
-  const op = new URL(req.url ?? "", "http://localhost").searchParams.get("op");
+  const params = new URL(req.url ?? "", "http://localhost").searchParams;
+  const op = params.get("op");
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   if (op === "events") {
     const raw = await readRaw(req);
+    // Who it says it is only picks the key: the signature proves it.
+    const bank = params.get("bank") ?? SHARED;
     const result = await receive(
       raw,
       String(req.headers["ficium-signature"] ?? ""),
-      Env.integrationI2bVerifyKeys(),
-      appliers(getServiceDb()),
+      bankApi(bank)?.verifyKeys ?? [],
+      appliers(getServiceDb(), bank),
     );
     return res.status(result.status).json(result.body);
   }
@@ -139,14 +155,24 @@ export async function handleIntegration(req: any, res: any): Promise<void> {
 
   if (op === "dispatch") {
     if (!bearerOk(req.headers.authorization, Env.cronSecret())) return res.status(401).json({ error: "Unauthorized" });
-    const url = Env.integrationPeerUrl();
-    const key = Env.integrationB2iSigningKey();
-    if (!url || !key) return res.status(503).json({ error: "integration_disabled" });
-    const counts = await dispatchOnce(outboxStore(getServiceDb()), fetch, url, key, 20, {
+    const db = getServiceDb();
+    const own = ownCopies();
+    const receivers = [sharedApi(), ...own].filter((b) => b !== null && b.eventsUrl && b.eventsKey) as typeof own;
+    if (!receivers.length) return res.status(503).json({ error: "integration_disabled" });
+    await joinBanks(db, own.map((b) => b.name));
+    // Side by side: a bank that is slow or down keeps nobody waiting.
+    const runs = await Promise.allSettled(receivers.map((b) => dispatchOnce(outboxStore(db, b.name), fetch, b.eventsUrl, b.eventsKey, 20, {
       isPaused: () => traffic.paused("integration.events_out"),
       timer: () => traffic.start("integration.events_out"),
-    });
+    })));
     await traffic.flushIfDue();
+    const counts: Record<string, number> = { delivered: 0, pending: 0, dead: 0 };
+    let failed: unknown = null;
+    runs.forEach((r, i) => {
+      if (r.status === "fulfilled") for (const [k, n] of Object.entries(r.value)) counts[k] = (counts[k] ?? 0) + n;
+      else { failed = r.reason; console.error("[integration] dispatch", receivers[i].name, r.reason); }
+    });
+    if (failed) throw failed;
     return res.status(200).json(counts);
   }
 

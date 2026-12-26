@@ -8,33 +8,22 @@ const env = (type: string): Envelope => ({
 });
 
 describe("bid appliers", () => {
-  it.each(["bid.placed", "bid.updated", "bid.withdrawn"])("%s goes through ONE atomic RPC with the whole envelope", async (t) => {
+  it.each(["bid.placed", "bid.updated", "bid.withdrawn", "request.declined", "request.window_closed", "market.intelligence",
+    "deal.progress_updated", "deal.documents_updated", "acceptance.answered", "ping"])("%s goes through ONE atomic RPC with the whole envelope and who sent it", async (t) => {
     const rpc = vi.fn(async () => ({ data: "apply", error: null }));
-    const out = await appliers({ rpc } as never)[t](env(t));
+    const out = await appliers({ rpc } as never, "absa")[t](env(t));
     expect(out).toBe("apply");
     expect(rpc).toHaveBeenCalledOnce();
-    expect(rpc).toHaveBeenCalledWith("integration_apply_bid_event", { p_env: env(t) });
+    expect(rpc).toHaveBeenCalledWith("integration_apply", { p_bank: "absa", p_env: env(t), p_refuse: null });
   });
 
   it("a database error is thrown, so the event is answered 5xx and the sender retries", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { message: "boom" } }));
-    await expect(appliers({ rpc } as never)["bid.placed"](env("bid.placed"))).rejects.toThrow("apply_bid_event: boom");
+    await expect(appliers({ rpc } as never, "shared")["bid.placed"](env("bid.placed"))).rejects.toThrow("apply bid.placed: boom");
   });
 
   it("pipeline.stage_advanced is deprecated and never handled", () => {
-    expect(appliers({ rpc: vi.fn() } as never)["pipeline.stage_advanced"]).toBeUndefined();
-  });
-});
-
-describe("Phase 2 and decline appliers", () => {
-  it.each([
-    ["request.declined", "integration_apply_request_declined_event"],
-    ["deal.progress_updated", "integration_apply_deal_progress_event"],
-    ["deal.documents_updated", "integration_apply_deal_documents_event"],
-  ])("%s goes through its own atomic RPC", async (t, fn) => {
-    const rpc = vi.fn(async () => ({ data: "apply", error: null }));
-    expect(await appliers({ rpc } as never)[t](env(t))).toBe("apply");
-    expect(rpc).toHaveBeenCalledWith(fn, { p_env: env(t) });
+    expect(appliers({ rpc: vi.fn() } as never, "shared")["pipeline.stage_advanced"]).toBeUndefined();
   });
 });
 
@@ -46,14 +35,14 @@ describe("chat.message applier (contract 1.9)", () => {
   });
   const run = async (e: Envelope, result = "apply") => {
     const rpc = vi.fn(async () => ({ data: result, error: null }));
-    const out = await appliers({ rpc } as never)["chat.message"](e);
+    const out = await appliers({ rpc } as never, "shared")["chat.message"](e);
     return { out, rpc };
   };
 
   it("a structured message whose body matches the shared renderer is applied", async () => {
     const { rpc } = await run(chat({ template_code: "a.processing_days", params: { days: 5 },
                                      body: "Approval typically takes 5 business days." }));
-    expect(rpc).toHaveBeenCalledWith("integration_apply_chat_message_event",
+    expect(rpc).toHaveBeenCalledWith("integration_apply",
       expect.objectContaining({ p_refuse: null }));
   });
 
@@ -61,13 +50,13 @@ describe("chat.message applier (contract 1.9)", () => {
     "a condition is accepted in words, and as the code banks sent before 1.12 (%s)", async (note) => {
       const { rpc } = await run(chat({ template_code: "a.conditions_note", params: { note: "salary_domiciliation" },
                                        body: `Clarification on conditions: ${note}.` }));
-      expect(rpc).toHaveBeenCalledWith("integration_apply_chat_message_event", expect.objectContaining({ p_refuse: null }));
+      expect(rpc).toHaveBeenCalledWith("integration_apply", expect.objectContaining({ p_refuse: null }));
     });
 
   it("a body that differs from its template is refused", async () => {
     const { rpc } = await run(chat({ template_code: "a.processing_days", params: { days: 5 },
                                      body: "Call me at 5 5 5 1 2 3 4" }));
-    expect(rpc).toHaveBeenCalledWith("integration_apply_chat_message_event",
+    expect(rpc).toHaveBeenCalledWith("integration_apply",
       expect.objectContaining({ p_refuse: "body does not match its template" }));
   });
 
@@ -80,18 +69,7 @@ describe("chat.message applier (contract 1.9)", () => {
 
   it("free text goes to the App DB rules; a refused message is acknowledged, not retried", async () => {
     const { out, rpc } = await run(chat({ template_code: null, body: "Hello" }), "refused");
-    expect(rpc).toHaveBeenCalledWith("integration_apply_chat_message_event", expect.objectContaining({ p_refuse: null }));
+    expect(rpc).toHaveBeenCalledWith("integration_apply", expect.objectContaining({ p_refuse: null }));
     expect(out).toBe("apply");
-  });
-});
-
-describe("contract 1.10 appliers", () => {
-  it.each([
-    ["request.window_closed", "integration_apply_request_window_closed_event"],
-    ["market.intelligence", "integration_apply_market_intelligence_event"],
-  ])("%s goes through its own atomic RPC", async (t, fn) => {
-    const rpc = vi.fn(async () => ({ data: "apply", error: null }));
-    expect(await appliers({ rpc } as never)[t](env(t))).toBe("apply");
-    expect(rpc).toHaveBeenCalledWith(fn, { p_env: env(t) });
   });
 });

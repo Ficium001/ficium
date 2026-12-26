@@ -20,14 +20,16 @@ import {
 
 export interface DocumentsConfig {
   enabled: boolean;
-  uploadsUrl: string;   // https://<interface>/integration/v1/deal-documents/uploads
-  signingKey: string;   // the acceptance call's key: same caller, same trust
+  /** The API that holds the deal: https://<interface>/integration/v1/deal-documents/uploads, and the acceptance
+   *  call's key (same caller, same trust). */
+  apiOfBid: (bidId: string) => Promise<{ api: { documentsUrl: string; callKey: string } | null }>;
   fetchFn: typeof fetch;
 }
 
 interface Checklist {
   pipeline_id: string;
   request_id: string;
+  bid_id: string;
   documents: ChecklistItem[];
   updated_at: string;
 }
@@ -98,12 +100,13 @@ export interface SendInput {
 }
 
 export async function sendDocument(db: ServiceDb, cfg: DocumentsConfig, clientId: string, input: SendInput) {
-  if (!cfg.enabled || !cfg.uploadsUrl || !cfg.signingKey) {
-    return { status: 503, body: { error: "Sending documents to the bank isn't switched on yet." } };
-  }
+  const off = { status: 503, body: { error: "Sending documents to the bank isn't switched on yet." } };
+  if (!cfg.enabled) return off;
   const checklist = await checklistFor(db, clientId, input.requestId);
   const item = checklist?.documents.find((d) => d.requirement_id === input.requirementId);
   if (!checklist || !item) return { status: 404, body: { error: "The bank hasn't requested this document." } };
+  const { api } = await cfg.apiOfBid(checklist.bid_id);
+  if (!api?.documentsUrl || !api.callKey) return off;
 
   const { data: doc, error: docErr } = await db
     .from("client_vault_document")
@@ -124,7 +127,7 @@ export async function sendDocument(db: ServiceDb, cfg: DocumentsConfig, clientId
 
   try {
     const out = await shareFromVault({
-      fetchFn: cfg.fetchFn, uploadsUrl: cfg.uploadsUrl, signingKey: cfg.signingKey,
+      fetchFn: cfg.fetchFn, uploadsUrl: api.documentsUrl, signingKey: api.callKey,
       async start() {
         const { data, error } = await (db as any).rpc("integration_start_document_submission", {
           p_client_id: clientId, p_pipeline_id: checklist.pipeline_id, p_requirement_id: input.requirementId,

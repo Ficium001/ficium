@@ -72,7 +72,14 @@ export async function receive(
   const apply = appliers[env.type];
   // Not recorded: the sender keeps retrying until this side can handle it.
   if (!apply) return err(501, "not_handled_yet", env.type);
-  const outcome = await apply(env);
+  let outcome: InboxOutcome;
+  try {
+    outcome = await apply(env);
+  } catch (e) {
+    // One bank's API speaking for another: refused, and nothing was stored.
+    if (e instanceof Error && e.message.includes("NOT_THIS_BANK")) return err(403, "not_this_bank", env.type);
+    throw e;
+  }
   return { status: 200, body: { status: outcome, id: env.id } };
 }
 
@@ -103,7 +110,14 @@ export async function dispatchOnce(
   // Paused here: claim nothing, so no attempt is used and nothing can dead-letter. Events go out in
   // order once the channel is resumed.
   if (hooks.isPaused && (await hooks.isPaused())) return counts;
+  let unreachable = false;
   for (const row of await store.claim(limit)) {
+    // It did not answer a moment ago: the rest waits for the next minute, without using an attempt.
+    if (unreachable && store.deferred) {
+      await store.deferred(row.id);
+      counts.pending += 1;
+      continue;
+    }
     // Never send anything that breaks the contract (e.g. an employer name in Phase 1). Events are built in SQL,
     // which cannot validate against the JSON Schema, so this is the gate. A violation is a failure like any other:
     // it is recorded and retried, and it blocks later events of the same aggregate (ordered delivery).
@@ -143,6 +157,7 @@ export async function dispatchOnce(
     } catch (e) {
       error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       timer?.fail(e);
+      unreachable = true;
     }
     if (ok) {
       await store.delivered(row.id);
