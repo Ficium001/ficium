@@ -16,7 +16,8 @@ import {
 import { TrackerTab } from "../tracker/tabs/TrackerTab";
 import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
-import { Button, Card, BottomNav } from "../../../shared/ui";
+import { Button, Card, BottomNav, LoadError, PageShell } from "../../../shared/ui";
+import { cantLoad } from "@/shared/lib/loadState";
 import ChatPanel from "../chat/components/ChatPanel";
 import { useChatOverview } from "../chat/hooks/useChat";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
@@ -25,7 +26,7 @@ import { useAppSettings } from "@/shared/settings/appSettings";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import OfferAccepted from "../components/OfferAccepted";
-import { useVault } from "../../vault/hooks/useVault";
+import { useVaultDocuments } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
 
 /* ── Tab definition ── */
@@ -149,7 +150,9 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
 /* ── Documents tab — the bank's request (accepted deals), then real vault data ── */
 function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted: boolean }) {
   const navigate = useNavigate();
-  const { documents, loading } = useVault();
+  const documentsQ = useVaultDocuments();
+  const documents  = documentsQ.data ?? [];
+  const loading    = documentsQ.isPending;
 
   // Required doc types for a loan request — map to friendly labels
   const REQUIRED_DOCS: { type: VaultDocType; label: string }[] = [
@@ -163,6 +166,15 @@ function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted
     documents.some(d => d.doc_type === type && (d.extract_status === "attested" || d.extract_status === "extracted"));
 
   const missingCount = REQUIRED_DOCS.filter(d => !verified(d.type)).length;
+
+  if (cantLoad(documentsQ)) {
+    return (
+      <div className="space-y-4">
+        {isAccepted && <BankDocuments requestId={requestId} />}
+        <LoadError what="Your documents" of={[documentsQ]} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -349,7 +361,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
             <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.sharedOnPosting.length ? `Shown to providers with your ${itemWords(request.sharedOnPosting)}` : "Shown anonymously to providers"}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <ProfileStat label="Credit Score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
+            <ProfileStat label="Health score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
             <ProfileStat label="Affordability"  value={profile.affordabilityScore != null ? `${profile.affordabilityScore}/100` : "—"} accent={profile.affordabilityScore != null ? (profile.affordabilityScore >= 70 ? "green" : profile.affordabilityScore >= 50 ? "amber" : "red") : undefined} />
             <ProfileStat label="Monthly Income" value={profile.monthlyIncome ? fmt(profile.monthlyIncome) : "—"} />
             <ProfileStat label="Net Worth"      value={profile.totalNetWorth ? fmt(profile.totalNetWorth) : "—"} />
@@ -441,19 +453,26 @@ export default function RequestDetail() {
   const [accepted, setAccepted] = useState<{ bankName: string; reveal: Phase2Reveal | null } | null>(null);
   const [bidSort, setBidSort] = useState<BidSort>("received");
 
-  const { data: request, isLoading: reqLoading }    = useRequest(id!);
-  const { data: bids = [], isLoading: bidsLoading } = useRequestBids(id!);
-  const { data: profile }                            = useProfile();
-  const { mutateAsync: accept }                      = useAcceptBid(id!);
-  useVault(); // preload vault docs so DocumentsTab renders instantly
-  const { data: chat } = useChatOverview(id!);
+  const requestQ = useRequest(id!);
+  const bidsQ    = useRequestBids(id!);
+  const { data: profile }       = useProfile();
+  const { mutateAsync: accept } = useAcceptBid(id!);
+  const { data: chat }          = useChatOverview(id!);
 
+  const request = requestQ.data;
+  const bids    = bidsQ.data;
   const isAccepted = request?.status === "accepted";
 
-  const loading  = reqLoading || bidsLoading;
-
-  if (loading) return <LoadingSkeleton />;
-  if (!request) return <NotFound />;
+  if (request === null) return <NotFound />;
+  if (cantLoad(requestQ) || cantLoad(bidsQ)) {
+    return (
+      <PageShell max="680px">
+        <Link to="/requests" className="inline-flex items-center gap-1.5 text-[13px] text-muted no-underline mb-5"><ArrowLeft size={15} /> All requests</Link>
+        <LoadError what="This request" of={[requestQ, bidsQ]} />
+      </PageShell>
+    );
+  }
+  if (!request || !bids) return <LoadingSkeleton />;
 
   /** Resolves to what to tell the user, or null once accepted. Server detail stays out of the UI. */
   const handleAccept = async (bid: Bid): Promise<string | null> => {

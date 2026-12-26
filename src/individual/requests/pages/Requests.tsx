@@ -14,7 +14,9 @@ import { timeAgo } from "@/individual/alerts/api/notifications";
 import type { NotificationKind } from "@/individual/alerts/api/notifications";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
 import { statusFilterKey } from "@/individual/requests/api/requests";
-import { BottomNav, CardScroller } from "@/shared/ui";
+import { BottomNav, CardScroller, LoadError } from "@/shared/ui";
+import { LiveDot } from "@/shared/ui/base/LiveDot";
+import { cantLoad } from "@/shared/lib/loadState";
 import {
   Hero, HeroButton, GradText, type HeroStat,
   Reveal, SectionHead, Panel, PanelHead, Feed, FeedItem, DarkCallout,
@@ -41,9 +43,11 @@ const KIND_TONE: Record<NotificationKind, "good" | "warn" | "bad" | "blue" | "vi
 
 export default function Requests() {
   const navigate = useNavigate();
-  const { data: requests = [], isLoading } = useMyRequests();
+  const requestsQ = useMyRequests();
+  const requests  = requestsQ.data ?? [];
   const { score: readiness } = useBankReadiness();
-  const { data: notifications = [] } = useNotifications();
+  const alertsQ   = useNotifications();
+  const notifications = alertsQ.data ?? [];
 
   const [statusFilter, setStatusFilter] = useState<"open" | "accepted" | "rejected" | "expired" | "closed">("open");
 
@@ -52,13 +56,14 @@ export default function Requests() {
   const totalOffers   = requests.reduce((s, r) => s + r.bidCount, 0);
 
   const heroStats: HeroStat[] = [
-    { label: "Active requests",    value: openRequests.length },
-    { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" },
-    { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length },
+    ...(requestsQ.data
+      ? [{ label: "Active requests",    value: openRequests.length },
+         { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" as const },
+         { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length }]
+      : ["Active requests", "Providers offering", "Requests with offers"].map((label) => ({ label, display: "—" }))),
     readiness === null ? { label: "Readiness", display: "—" } : { label: "Readiness", value: readiness, suffix: "%" },
   ];
 
-  const empty = !isLoading && requests.length === 0;
 
   return (
     <div className="min-h-screen bg-paper pb-28 lg:pb-10">
@@ -100,11 +105,13 @@ export default function Requests() {
               toLabel="Post a need"
             />
 
-            {isLoading ? (
+            {cantLoad(requestsQ) ? (
+              <LoadError what="Your requests" of={[requestsQ]} />
+            ) : !requestsQ.data ? (
               <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
                 {[1,2,3].map(i => <div key={i} className="shrink-0 w-[260px] bg-white rounded-card h-[440px] animate-pulse border border-line" />)}
               </div>
-            ) : empty ? (
+            ) : requests.length === 0 ? (
               <Panel className="text-center py-12">
                 <div className="w-16 h-16 rounded-[22px] bg-ficium/10 text-ficium grid place-items-center mx-auto mb-4">
                   <FileText size={28} />
@@ -204,10 +211,12 @@ export default function Requests() {
                 <PanelHead
                   title="Activity"
                   subtitle="Latest across your requests"
-                  action={<span className="w-2 h-2 rounded-full bg-good animate-pulse-ring-green" aria-hidden />}
+                  action={<LiveDot className="w-2 h-2 bg-good" />}
                 />
-                {notifications.length === 0 ? (
-                  <p className="text-[13px] text-muted text-center py-6">No activity yet.</p>
+                {cantLoad(alertsQ) ? (
+                  <LoadError what="Your activity" of={[alertsQ]} className="border-0 p-0" />
+                ) : notifications.length === 0 ? (
+                  <p className="text-[13px] text-muted text-center py-6">{alertsQ.data ? "No activity yet." : "Loading…"}</p>
                 ) : (
                   <Feed>
                     {notifications.slice(0, 6).map((n, i) => (

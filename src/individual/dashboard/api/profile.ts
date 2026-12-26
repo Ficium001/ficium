@@ -1,4 +1,4 @@
-import { api } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 
 type ProfileCompletion = {
   accountCreated: boolean; kycVerified: boolean; proofOfAddressDone: boolean;
@@ -33,7 +33,7 @@ type ProfileRow = {
 };
 
 export async function getProfileSummary(): Promise<ProfileSummary | null> {
-  const { data } = await api.get<ProfileRow | null>("/profile");
+  const data = need(await api.get<ProfileRow | null>("/profile"));
   if (!data) return null;
 
   const completion: ProfileCompletion = {

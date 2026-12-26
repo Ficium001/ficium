@@ -4,7 +4,7 @@
  * days after the last change). Saved as they go, so leaving the flow by mistake,
  * or the app closing, loses nothing.
  */
-import { api } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 
 export const DRAFT_VERSION = 1;
 
@@ -45,8 +45,9 @@ export function parseDraft(raw: unknown): RequestDraft | null {
   return d as RequestDraft;
 }
 
+/** Throws when it can't be read: taking that for "no draft" would let a new application replace the saved one. */
 export async function loadDraft(): Promise<SavedDraft | null> {
-  const { data } = await api.get<{ payload: unknown; updated_at: string } | null>("/request-draft");
+  const data = need(await api.get<{ payload: unknown; updated_at: string } | null>("/request-draft"));
   const draft = parseDraft(data?.payload);
   return data && draft ? { draft, updatedAt: data.updated_at } : null;
 }

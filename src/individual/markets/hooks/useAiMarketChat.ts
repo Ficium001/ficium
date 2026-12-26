@@ -1,5 +1,5 @@
-import { useState, useRef, useCallback } from "react";
-import { streamClaude }                  from "@/shared/lib/claude";
+import { useState, useRef, useCallback, useEffect } from "react";
+import { streamAnswer }                  from "@/shared/lib/streamAnswer";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useAiMarketChat — manages a streaming Q&A conversation about the markets.
@@ -49,7 +49,7 @@ export function useAiMarketChat(): UseAiMarketChatReturn {
       // History for context (exclude the blank assistant placeholder)
       const history = messages.map((m) => ({ role: m.role, content: m.content }));
 
-      streamClaude(
+      void streamAnswer(
         "/api/market?action=ask",
         { question, snapshot, history },
         {
@@ -73,10 +73,14 @@ export function useAiMarketChat(): UseAiMarketChatReturn {
             console.error("market-ask error:", err);
           },
         },
+        abortRef.current.signal,
       );
     },
     [isStreaming, messages],
   );
+
+  // Leaving the page stops an answer nobody will read.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const clear = useCallback(() => {
     abortRef.current?.abort();

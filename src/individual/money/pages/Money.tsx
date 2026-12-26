@@ -5,6 +5,8 @@
 import { useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { PageShell } from "@/shared/ui";
+import { LoadError } from "@/shared/ui/LoadError";
+import { cantLoad } from "@/shared/lib/loadState";
 import { formatAmount } from "@/shared/lib/format";
 import { useSnapshot } from "@/individual/money/networth/hooks/useSnapshot";
 import { useProfile } from "@/individual/dashboard/hooks/useDashboard";
@@ -18,8 +20,12 @@ import CalculatorsPanel from "@/individual/money/panels/CalculatorsPanel";
 export default function MoneyPage() {
   const [params, setParams] = useSearchParams();
   const tab = parseMoneyTab(params.get("tab"));
-  const { data: snap, isLoading } = useSnapshot();
-  const { data: profile } = useProfile();
+  const snapQ    = useSnapshot();
+  const profileQ = useProfile();
+  const snap     = snapQ.data;
+  const profile  = profileQ.data;
+  /** These tabs are made of the figures above; the others load their own. */
+  const missing = (tab === "overview" || tab === "assets" || tab === "health") && (cantLoad(snapQ) || cantLoad(profileQ));
 
   const go = (next: MoneyTab) => {
     const p = new URLSearchParams(params);
@@ -37,11 +43,12 @@ export default function MoneyPage() {
       <section className="relative overflow-hidden rounded-hero bg-hero text-white px-5 sm:px-9 py-7 mt-1">
         <h1 className="text-[13px] font-semibold text-white/60 mb-1">Net worth</h1>
         <div className="font-display text-[40px] sm:text-[56px] font-extrabold leading-none">
-          {isLoading ? <Loader2 size={28} className="animate-spin text-white/60" /> : formatAmount(Math.round(assets - debts), "MUR")}
+          {snap ? formatAmount(Math.round(assets - debts), "MUR")
+            : cantLoad(snapQ) ? "—" : <Loader2 size={28} className="animate-spin text-white/60" />}
         </div>
         <div className="flex gap-2 mt-5 flex-wrap text-[12px] font-semibold">
-          <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Assets {formatAmount(Math.round(assets), "MUR")}</span>
-          <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Debts {formatAmount(Math.round(debts), "MUR")}</span>
+          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Assets {formatAmount(Math.round(assets), "MUR")}</span>}
+          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Debts {formatAmount(Math.round(debts), "MUR")}</span>}
           {profile?.healthScore != null && (
             <button onClick={() => go("health")} className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80 hover:bg-white/20">
               Health {profile.healthScore}/100
@@ -74,10 +81,11 @@ export default function MoneyPage() {
       </nav>
 
       <div role="tabpanel" className="pb-8 pt-2 space-y-5">
-        {tab === "overview"    && <OverviewPanel onGo={go} />}
+        {missing && <LoadError what="Your money" of={[snapQ, profileQ]} />}
+        {tab === "overview"    && !missing && <OverviewPanel onGo={go} />}
         {tab === "accounts"    && <AccountsPanel />}
-        {tab === "assets"      && <AssetsPanel onGo={go} />}
-        {tab === "health"      && <HealthPanel onGo={go} />}
+        {tab === "assets"      && !missing && <AssetsPanel onGo={go} />}
+        {tab === "health"      && !missing && <HealthPanel onGo={go} />}
         {tab === "calculators" && <CalculatorsPanel initialTool={params.get("tool")} />}
       </div>
     </PageShell>

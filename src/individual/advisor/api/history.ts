@@ -6,7 +6,7 @@
  * @owner Ficium Engineering
  */
 
-import { api } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 
 export type StoredMessage = {
   id:        string;
@@ -17,10 +17,10 @@ export type StoredMessage = {
 
 type Row = { id: string; role: StoredMessage["role"]; content: string; created_at: string };
 
-/** Most recent `limit` messages, returned oldest → newest. Never throws. */
+/** Most recent `limit` messages, returned oldest → newest. */
 export async function loadHistory(limit = 50): Promise<StoredMessage[]> {
-  const { data } = await api.get<Row[]>(`/advisor/messages?limit=${limit}`);
-  return (data ?? []).map((r) => ({ id: r.id, role: r.role, content: r.content, createdAt: r.created_at })).reverse();
+  return need(await api.get<Row[]>(`/advisor/messages?limit=${limit}`))
+    .map((r) => ({ id: r.id, role: r.role, content: r.content, createdAt: r.created_at })).reverse();
 }
 
 const MOST = 8000; // characters kept of each message

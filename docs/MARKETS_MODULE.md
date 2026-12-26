@@ -259,7 +259,7 @@ Three AI touchpoints, all using `claude-haiku-4-5` for speed and cost:
 - Cost: ~$0.002/exchange
 
 ### 11.3 Ticker "Explain with AI" (`StoryCallout`)
-- Direct `streamClaude` call → `POST /api/market-ask`
+- Direct `streamAnswer` call → `POST /api/market-ask`
 - Deeper 3-sentence explanation of the selected ticker's current value
 - Static config line = instant teaser; AI = on-demand depth
 

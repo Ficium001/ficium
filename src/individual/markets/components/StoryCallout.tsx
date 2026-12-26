@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Sparkles, ChevronRight } from "lucide-react";
-import { streamClaude } from "@/shared/lib/claude";
+import { streamAnswer } from "@/shared/lib/streamAnswer";
 import type { Ticker } from "../types";
 import { alpha } from "@/shared/lib/colour";
 
@@ -34,7 +34,7 @@ export function StoryCallout({ ticker }: StoryCalloutProps) {
       `Be concrete about money impact. No jargon.`;
 
     let streamed = "";
-    streamClaude(
+    void streamAnswer(
       "/api/market?action=ask",
       { question, snapshot: { [label]: reading?.displayValue ?? "—" } },
       {

@@ -9,6 +9,7 @@ import { useInView, useElementProgress } from "@/features/marketing/hooks";
 import { SCENES } from "@/features/marketing/config/scenes";
 import type { Scene } from "@/features/marketing/config/scenes";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
+import { LiveDot } from "@/shared/ui/base/LiveDot";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Ficium marketing landing — 2026 skin.
@@ -96,7 +97,7 @@ function Phone({ scene, sceneIndex, activeOffer }: { scene: Scene; sceneIndex: n
         <div className="flex justify-between items-center mt-2 mb-5">
           <div className="text-white text-[13px] opacity-70">Example request</div>
           <div className="bg-white/15 px-2.5 py-1 rounded-pill text-white text-[11px] font-semibold flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-good animate-pulse-ring-green" /> LIVE
+            <LiveDot className="w-1.5 h-1.5 bg-good" /> LIVE
           </div>
         </div>
         <div className="text-white mb-6">

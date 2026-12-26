@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { LineChart as StockIcon, Landmark, Bitcoin, PieChart, Plus, Pencil, Trash2, Loader2, TrendingUp, TrendingDown } from "lucide-react";
 import { formatAmount } from "@/shared/lib/format";
+import { cantLoad } from "@/shared/lib/loadState";
+import { LoadError } from "@/shared/ui/LoadError";
 import { useHoldings, useDeleteHolding } from "@/individual/money/finance/hooks/useHoldings";
 import { ASSET_TYPE_LABELS } from "@/individual/money/finance/types";
 import type { Holding, AssetType } from "@/individual/money/finance/types";
@@ -15,25 +17,30 @@ const ICONS: Record<AssetType, React.ElementType> = {
 };
 
 export default function HoldingsList({ reportingCurrency }: { reportingCurrency: string }) {
-  const { data: holdings, isLoading } = useHoldings();
+  const query = useHoldings();
+  const holdings = query.data;
   const { mutateAsync: deleteHolding, isPending: deleting } = useDeleteHolding();
   const [editing, setEditing] = useState<Holding | null | "new">(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const handleDelete = async (h: Holding) => {
     if (!confirm(`Remove ${h.symbol}? This can't be undone.`)) return;
     setDeletingId(h.id);
-    await deleteHolding(h.id);
+    const { ok } = await deleteHolding(h.id);
+    setProblem(ok ? null : `${h.symbol} couldn't be removed. Check your connection and try again.`);
     setDeletingId(null);
   };
 
-  if (isLoading) {
+  if (cantLoad(query)) return <LoadError what="Your investments" of={[query]} />;
+  if (!holdings) {
     return <div className="py-10 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
   }
 
   return (
     <div className="space-y-3">
-      {(!holdings || holdings.length === 0) && (
+      {problem && <p role="alert" className="text-[13px] text-danger-strong px-1">{problem}</p>}
+      {holdings.length === 0 && (
         <div className="bg-white rounded-[22px] border border-dashed border-ink/15 p-8 text-center">
           <StockIcon size={22} className="mx-auto text-muted mb-2" />
           <div className="text-[14px] font-semibold text-ink">No investments yet</div>
@@ -41,7 +48,7 @@ export default function HoldingsList({ reportingCurrency }: { reportingCurrency:
         </div>
       )}
 
-      {holdings?.map((h) => {
+      {holdings.map((h) => {
         const Icon = ICONS[h.assetType];
         const hasPrice = h.price != null;
         const pl = h.unrealizedPlReporting;

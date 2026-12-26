@@ -11,6 +11,7 @@ import { UpdateGate }          from "./app/UpdateGate";
 import { AppClientReporter }   from "./app/AppClientReporter";
 import { ErrorReporter, captureError } from "./app/ErrorReporter";
 import { ConnectionBanner }    from "./app/ConnectionBanner";
+import { PageErrorBoundary }   from "./app/PageErrorBoundary";
 import { reloadForNewVersion }  from "./app/chunkReload";
 import "./index.css";
 
@@ -29,18 +30,20 @@ createRoot(root, {
   },
 }).render(
   <StrictMode>
-    <UpdateGate>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <AppClientReporter />
-          <ErrorReporter />
-          <AppLockGate>
-            <RouterProvider router={router} />
-            <ConnectionBanner />
-          </AppLockGate>
-        </AuthProvider>
-      </QueryClientProvider>
-    </UpdateGate>
+    <PageErrorBoundary>
+      <UpdateGate>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <AppClientReporter />
+            <ErrorReporter />
+            <AppLockGate>
+              <RouterProvider router={router} />
+              <ConnectionBanner />
+            </AppLockGate>
+          </AuthProvider>
+        </QueryClientProvider>
+      </UpdateGate>
+    </PageErrorBoundary>
   </StrictMode>
 );
 

@@ -1,4 +1,4 @@
-import { api, type Answer } from "@/shared/lib/api";
+import { api, need } from "@/shared/lib/api";
 
 /* ---------- Types ---------- */
 
@@ -37,8 +37,7 @@ type Row = {
 
 /** The signed-in user's notifications, newest first. */
 export async function getMyNotifications(limit = 50): Promise<AppNotification[]> {
-  const { data } = await api.get<Row[]>(`/notifications?limit=${limit}`);
-  return (data ?? []).map((row) => ({
+  return need(await api.get<Row[]>(`/notifications?limit=${limit}`)).map((row) => ({
     id: row.id,
     kind: row.kind,
     title: row.title,
@@ -51,15 +50,10 @@ export async function getMyNotifications(limit = 50): Promise<AppNotification[]>
 
 /* ---------- Mark read, clear ---------- */
 
-/** Throws when it didn't work, so react-query rolls back what the screen already shows. */
-async function done(answer: Promise<Answer<null>>): Promise<void> {
-  const { error } = await answer;
-  if (error) throw new Error(error.message);
-}
-
-export const markAllRead = () => done(api.post("/notifications/read"));
-export const markOneRead = (id: string) => done(api.post(`/notifications/${id}/read`));
-export const clearAllNotifications = () => done(api.delete("/notifications"));
+// These throw when it didn't work, so react-query puts back what the screen already changed.
+export const markAllRead = async () => need(await api.post("/notifications/read"));
+export const markOneRead = async (id: string) => need(await api.post(`/notifications/${id}/read`));
+export const clearAllNotifications = async () => need(await api.delete("/notifications"));
 
 /* ---------- Helpers ---------- */
 

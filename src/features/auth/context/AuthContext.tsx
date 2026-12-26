@@ -1,8 +1,10 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode }     from "react";
-import type { Session, User } from "@supabase/auth-js";
+import { isAuthRetryableFetchError, type Session, type User } from "@supabase/auth-js";
 import { api }                from "../../../shared/lib/api";
-import { supabase }           from "../../../shared/lib/supabase";
+import { isProvingIdentity }  from "../../../shared/lib/identityProof";
+import { forgetSession, savedSession, supabase } from "../../../shared/lib/supabase";
+import { isNativeApp }        from "../../../shared/platform/runtime";
 import { queryClient }        from "../../../core/query-client";
 import { getProfileSummary }  from "../../../individual/dashboard/api/profile";
 import { getMyRequests }      from "../../../individual/requests/api/requests";
@@ -14,8 +16,26 @@ type AuthContextValue = {
   session:   Session | null;
   role:      UserRole | null;
   isLoading: boolean;
+  /** They entered a password or a code, or opened a link from their email, since the app started. */
+  proven:    boolean;
   signOut:   () => Promise<void>;
 };
+
+/** How long signing out waits for the server before it goes ahead on this device alone. */
+const SIGN_OUT_WAIT_MS = 4_000;
+
+/** Who is signed in when the app opens. */
+async function sessionAtStart(): Promise<Session | null> {
+  // The phone app shows its lock at once, and offline there is nobody to ask. Renewing a session that ran out
+  // goes on meanwhile: on a bad line it can take half a minute.
+  if (isNativeApp() || !navigator.onLine) {
+    const saved = await savedSession();
+    if (saved) return saved;
+  }
+  const { data, error } = await supabase.auth.getSession();
+  // Couldn't be renewed for want of a connection: still signed in on this device.
+  return data.session ?? (error && isAuthRetryableFetchError(error) ? await savedSession() : null);
+}
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -46,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // isLoading is only true until we know whether a session exists.
   // Reading the role happens in the background and does NOT block rendering.
   const [isLoading, setIsLoading] = useState(true);
+  const [proven,    setProven]    = useState(false);
   const cachedUserId = useRef<string | null>(null);
   // getSession() and the INITIAL_SESSION / TOKEN_REFRESHED events all report
   // the same user: resolve the role once per user, not once per event.
@@ -74,39 +95,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  const show = useCallback((next: Session | null): void => {
+    resetCacheForUser(next?.user?.id ?? null);
+    setSession(next);
+    if (next?.user) {
+      if (roleUserId.current !== next.user.id) setRole("client"); // optimistic default so nav renders immediately
+      resolveRole(next.user.id);
+    } else {
+      roleUserId.current = null;
+      setRole(null);
+      setProven(false);
+    }
+  }, []);
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      resetCacheForUser(data.session?.user?.id ?? null);
-      setSession(data.session);
-      // Unblock the app immediately — role resolves in background
+    let heard = false; // an event since the start is newer than what sessionAtStart() finds
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
+      // sessionAtStart() covers the start. This event says "nobody" whenever the session can't be renewed.
+      if (event === "INITIAL_SESSION") return;
+      heard = true;
+      if (event === "SIGNED_IN" && isProvingIdentity()) setProven(true);
+      show(next);
       setIsLoading(false);
-      if (data.session?.user && roleUserId.current !== data.session.user.id) {
-        setRole("client"); // optimistic default so nav renders immediately
-        resolveRole(data.session.user.id);
-      }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      resetCacheForUser(newSession?.user?.id ?? null);
-      setSession(newSession);
-      if (newSession?.user) {
-        if (roleUserId.current !== newSession.user.id) setRole("client"); // optimistic default
-        resolveRole(newSession.user.id);
-      } else {
-        roleUserId.current = null;
-        setRole(null);
-      }
+    // Storage that can't be read counts as signed out: a password gets them back in, a blank screen never does.
+    void sessionAtStart().catch(() => null).then((found) => {
+      if (!heard) show(found);
+      setIsLoading(false); // the role is still being read
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [show]);
 
+  /** Signs out this device even when the server can't be reached. */
   const signOut = async (): Promise<void> => {
-    await supabase.auth.signOut();
+    const onServer = supabase.auth.signOut().then(({ error }) => !error, () => false);
+    const tooLong = new Promise<false>((done) => setTimeout(() => done(false), SIGN_OUT_WAIT_MS));
+    if (await Promise.race([onServer, tooLong])) return; // the SIGNED_OUT event did the rest
+    await forgetSession();
+    show(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user: session?.user ?? null, session, role, isLoading, signOut }}>
+    <AuthContext.Provider value={{ user: session?.user ?? null, session, role, isLoading, proven, signOut }}>
       {children}
     </AuthContext.Provider>
   );

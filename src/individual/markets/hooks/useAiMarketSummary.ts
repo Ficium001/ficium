@@ -1,31 +1,20 @@
-import { useState, useEffect, useRef } from "react";
-import { streamClaude }                from "@/shared/lib/claude";
+import { useState, useEffect } from "react";
+import { streamAnswer }                from "@/shared/lib/streamAnswer";
 import type { MarketDataResult }       from "../types";
 import { aiValue } from "../lib/snapshot";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// useAiMarketSummary — streams an AI-generated one-sentence market summary.
-// Re-generates when market data changes meaningfully.
-// Caches result for 30 min to avoid redundant API calls.
-// ─────────────────────────────────────────────────────────────────────────────
-
+/**
+ * One sentence on today's market, written by the AI from the figures on the page. Written again when the figures
+ * change, but not within half an hour. Empty until it is there, and when it can't be written: the page then leaves
+ * it out. Never a sentence of our own: it would read as today's news.
+ */
 const CACHE_TTL_MS = 30 * 60 * 1000;
 let cachedSummary   = "";
 let cacheTimestamp  = 0;
 
-interface UseAiMarketSummaryReturn {
-  summary:     string;
-  isStreaming: boolean;
-  error:       string | null;
-}
-
-export function useAiMarketSummary(
-  marketData: MarketDataResult | null,
-): UseAiMarketSummaryReturn {
+export function useAiMarketSummary(marketData: MarketDataResult | undefined): { summary: string; isStreaming: boolean } {
   const [summary,     setSummary]     = useState(cachedSummary);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [error,       setError]       = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!marketData) return;
@@ -49,40 +38,21 @@ export function useAiMarketSummary(
       inflationChange: readings.inflation_yoy?.change          ?? 0,
     };
 
-    abortRef.current?.abort();
-    abortRef.current = new AbortController();
-
+    const leaving = new AbortController();
     let streamed = "";
     setIsStreaming(true);
-    setError(null);
-
-    streamClaude(
-      "/api/market?action=summary",
-      snap,
-      {
-        onToken: (t) => {
-          streamed += t;
-          setSummary(streamed);
-        },
-        onDone: (full) => {
-          cachedSummary  = full;
-          cacheTimestamp = Date.now();
-          setSummary(full);
-          setIsStreaming(false);
-        },
-        onError: (err) => {
-          setError(err);
-          setIsStreaming(false);
-          // Fallback to static summary so the bar never appears broken
-          if (!streamed) {
-            setSummary("Rates are stable. Check the tickers above for today's key numbers.");
-          }
-        },
+    void streamAnswer("/api/market?action=summary", snap, {
+      onToken: (t) => { streamed += t; setSummary(streamed); },
+      onDone: (full) => {
+        cachedSummary  = full;
+        cacheTimestamp = Date.now();
+        setSummary(full);
+        setIsStreaming(false);
       },
-    );
-
-    return () => abortRef.current?.abort();
+      onError: () => { setSummary(cachedSummary); setIsStreaming(false); },
+    }, leaving.signal);
+    return () => leaving.abort();
   }, [marketData]);
 
-  return { summary, isStreaming, error };
+  return { summary, isStreaming };
 }

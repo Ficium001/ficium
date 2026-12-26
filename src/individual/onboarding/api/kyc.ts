@@ -119,6 +119,6 @@ export async function submitKyc(input: KycInput): Promise<KycResult> {
 
   // The server has already recorded the submission and set the KYC status
   // (borrowers can't write either). Nothing to save from the browser.
-  await audit.kycSubmitted();
+  void audit.kycSubmitted();
   return { ok: true, needsReview: verification.needsReview ?? false };
 }
