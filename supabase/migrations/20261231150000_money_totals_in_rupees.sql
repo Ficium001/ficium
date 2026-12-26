@@ -88,5 +88,9 @@ COMMENT ON COLUMN public.client_financial_snapshot.currency IS
 -- Works out again whoever had chosen another currency.
 UPDATE public.client_financial_snapshot SET updated_at = now() WHERE currency <> 'MUR';
 
+-- A database rebuilt from these files gave our API's role rights on this table; the live one does not, and it needs none:
+-- only functions read it. The daily comparison of the two (schema-baseline) has failed since.
+REVOKE ALL ON public.alert_choice FROM service_role;
+
 SELECT admin.migration_applied('20261231150000_money_totals_in_rupees');
 COMMIT;
