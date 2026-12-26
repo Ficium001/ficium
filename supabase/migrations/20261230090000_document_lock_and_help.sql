@@ -180,8 +180,10 @@ CREATE TABLE public.help_message (
 CREATE INDEX help_message_request_idx ON public.help_message (request_id, id);
 ALTER TABLE public.help_request ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.help_message ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.help_request, public.help_message FROM PUBLIC, anon, authenticated;   -- only through the functions below
-REVOKE ALL ON SEQUENCE public.help_request_ref FROM PUBLIC, anon, authenticated;
+-- Only through the functions below, for the service key too. Said in full, because what a new table is given by default differs between databases.
+REVOKE ALL ON public.help_request, public.help_message FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON SEQUENCE public.help_request_ref FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON SEQUENCE public.help_message_id_seq FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE FUNCTION integration.help_view(h public.help_request) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path TO '' AS $$
