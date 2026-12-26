@@ -26,6 +26,7 @@ import { requireUser, sendAuthError } from "./_lib/auth.js";
 import { getServiceDb }               from "./_lib/db.js";
 import { invitationPreview, invitationCreate, invitationRespond, invitationRevoke, getCouple } from "./_lib/handlers/joint-requests.js";
 import { listDocuments, sendDocument } from "./_lib/handlers/deal-documents.js";
+import { apiOfBid } from "./_lib/integration/banks.js";
 import { chatTemplates, renderChatMessage, ContractError } from "@ficium/contract";
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
@@ -169,10 +170,10 @@ async function route(req: any, res: any): Promise<void> {
       await traffic.flushIfDue();
       return Response.error(res, "Sending documents is paused for a moment. Nothing was sent. Try again shortly.", 503, "DOCUMENTS_PAUSED");
     }
-    const out = await sendDocument(getServiceDb(), {
+    const db = getServiceDb();
+    const out = await sendDocument(db, {
       enabled: Env.integrationDocumentsEnabled(),
-      uploadsUrl: Env.integrationDocumentsUrl(),
-      signingKey: Env.integrationAcceptSigningKey(),
+      apiOfBid: (bidId) => apiOfBid(db, bidId),
       fetchFn: traffic.fetch("integration.documents_out"),
     }, consumerId, {
       requestId: b.requestId as string, requirementId: b.requirementId as string,

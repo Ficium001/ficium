@@ -26,6 +26,8 @@ export interface AcceptanceDeps {
   fetchFn: typeof fetch;
   url: string;
   signingKey: string;
+  /** Whose offer it is. Any other name in the answer is not believed. */
+  institutionId: string | null;
 }
 
 export interface AcceptanceResult {
@@ -116,6 +118,7 @@ export async function acceptViaContract(
   try {
     out = JSON.parse(text);
     validateAcceptanceResponse(out);
+    if (deps.institutionId && out.institution.institution_id !== deps.institutionId) throw new Error("answered for another institution");
   } catch (e) {
     await deps.complete(prep.consent_ref, "failed", null);
     return { status: 502, error: `portal answer outside the contract: ${msg(e)}` };

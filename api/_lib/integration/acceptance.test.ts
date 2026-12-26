@@ -24,7 +24,7 @@ function deps(over: Partial<AcceptanceDeps> = {}) {
     complete: vi.fn(async (ref, o, i) => void completed.push([ref, o, i])),
     fetchFn: vi.fn(async () => new Response(JSON.stringify(RESPONSE), { status: 200 })) as unknown as typeof fetch,
     url: "https://portal.test/integration/v1/acceptances",
-    signingKey: KEY,
+    signingKey: KEY, institutionId: null,
     ...over,
   };
   return { d, completed };
@@ -51,6 +51,14 @@ describe("acceptViaContract", () => {
     expect(out.status).toBe(200);
     expect(revealInstitution).toHaveBeenCalledWith(RESPONSE.bid_id, "MCB", null);
     expect(completed).toEqual([[PREP.consent_ref, "accepted", RESPONSE.institution.institution_id]]);
+  });
+
+  it("believes only the institution whose offer it is", async () => {
+    const mine = deps({ institutionId: RESPONSE.institution.institution_id });
+    expect((await run(mine.d)).status).toBe(200);
+    const other = deps({ institutionId: "00000000-0000-4000-8000-0000000000ff" });
+    expect((await run(other.d)).status).toBe(502);
+    expect(other.completed).toEqual([[PREP.consent_ref, "failed", null]]);
   });
 
   it("does not name anyone when the portal refused", async () => {
