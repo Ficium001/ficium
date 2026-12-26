@@ -2,7 +2,7 @@
  * server/index.ts
  * ─────────────────────────────────────────────────────────────
  * Borrower API as one long-running Node service (Railway, Singapore), behind
- * Cloudflare Tunnel. Replaces the Vercel functions without changing them.
+ * Cloudflare Tunnel.
  * See ficium-infra docs/adr/0007.
  *
  *   PORT                    listen port (Railway sets it)
@@ -12,7 +12,7 @@
  *                           CF-Connecting-IP is the real client and replaces
  *                           any client-sent X-Forwarded-For (rate limits key
  *                           on it). Otherwise the header could be forged.
- *   MAX_BODY_BYTES          default 4.5 MiB (Vercel parity)
+ *   MAX_BODY_BYTES          default 4.5 MiB
  *
  * Stateless by design so it can run as several replicas: anything that must
  * be shared lives in Postgres, never in process memory.
@@ -28,6 +28,7 @@ import {
   readBody,
 } from "./vercel-adapter.js";
 import { ROUTES, handlerFor } from "./routes.js";
+import { missingSettings } from "../api/_lib/env.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const HOST = process.env.HOST ?? "::";
@@ -132,6 +133,8 @@ server.on("listening", () => {
   const addr = server.address();
   const host = typeof addr === "object" && addr ? addr.address : String(addr);
   console.log(JSON.stringify({ level: "info", msg: "listening", host, port: PORT, routes: Object.keys(ROUTES).length }));
+  const missing = missingSettings();
+  if (missing.length) console.error(JSON.stringify({ level: "error", msg: "settings_missing", missing }));
 });
 
 function listen(host: string): void {

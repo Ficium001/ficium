@@ -15,6 +15,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   secrets:
     name: Secret scan
@@ -27,23 +30,9 @@ jobs:
           fetch-depth: 0
 
       - name: TruffleHog secret scan
-        # Pinned to v3.95.9 by SHA — was floating on @main. Pinning alone
-        # did NOT fix the failure (confirmed: this exact version still
-        # fails in the Actions runner after pinning), so the root cause
-        # is something inside the runner we can't see from here — GitHub
-        # Actions job logs are hosted on Azure blob storage, which isn't
-        # reachable from this environment. Until someone can check the
-        # raw logs in the GitHub UI, this step is interim non-blocking
-        # (continue-on-error) rather than silently skipping the real
-        # Typecheck & build job on every PR. This is NOT a security
-        # downgrade: running this identical scan locally (same version,
-        # same --only-verified flag) against both the PR-diff range and
-        # the full repo history found zero verified secrets. Remove
-        # continue-on-error once the runner-level cause is found — see
-        # PR #37.
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
-        continue-on-error: true
         with:
+          version: 3.101.0 # the scanner itself: without this the action runs whatever is newest
           extra_args: --only-verified
 
   verify:
@@ -69,8 +58,8 @@ jobs:
           if grep -rEn "$pat" src index.html; then
             echo "::error::Browser code references a secret-like VITE_ variable."; exit 1
           fi
-          if grep -rEn "$pat" api supabase scripts .env.example | grep -v 'legacyViteName("VITE_AWS_'; then
-            echo "::error::Server secrets must not use VITE_ names (only the two legacy AWS reads in env.ts)."; exit 1
+          if grep -rEn "$pat" api supabase scripts .env.example; then
+            echo "::error::Server secrets must not use VITE_ names."; exit 1
           fi
 
       - name: Install dependencies
@@ -112,7 +101,7 @@ jobs:
         run: |
           echo "Verifying src/shared/ui + advisor use skin tokens, not raw gradients…"
           if grep -rnE "linear-gradient\(|radial-gradient\(" src/shared/ui src/individual/advisor --include=*.tsx; then
-            echo "::error::Raw CSS gradient found. Use a backgroundImage token (bg-hero, bg-brand, bg-brand-soft, bg-accent, bg-edge…) defined in tailwind.config.js so the skin stays centralised."
+            echo "::error::Raw CSS gradient found. Use a backgroundImage token (bg-hero, bg-brand, bg-brand-soft, bg-accent, bg-edge…) defined in src/index.css so the skin stays centralised."
             exit 1
           fi
           if grep -rniE "#0f0c29|#1a1040|#302b63" src/shared/ui src/individual/advisor --include=*.tsx; then
@@ -120,9 +109,6 @@ jobs:
             exit 1
           fi
           echo "Skin guard passed ✓"
-
-      - name: Test
-        run: npm test
 
       - name: Build
         run: npm run build

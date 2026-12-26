@@ -6,6 +6,12 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
     groups:
+      # The native shell: these only work at matching versions, so they move in one pull request.
+      native-shell:
+        patterns:
+          - "@capacitor/*"
+          - "@aparajita/capacitor-*"
+          - "@capgo/capacitor-*"
       minor-and-patch:
         update-types:
           - "minor"
@@ -21,6 +27,12 @@ updates:
         versions: [">=7.0.0"]
 
   - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # The API's image (Dockerfile.api).
+  - package-ecosystem: "docker"
     directory: "/"
     schedule:
       interval: "weekly"

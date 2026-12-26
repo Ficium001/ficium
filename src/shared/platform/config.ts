@@ -5,8 +5,8 @@
  * On Cloudflare, one build is promoted unchanged from UAT to production, so
  * these values cannot be baked in at build time. The deploy step writes
  * /config.js for the target environment (scripts/write-runtime-config.mjs),
- * which index.html loads before the app. Locally, on Vercel and in the
- * native build, /config.js is the empty default in public/ and the VITE_
+ * which index.html loads before the app. Locally and in the native
+ * build, /config.js is the empty default in public/ and the VITE_
  * build values are used instead.
  *
  * Public values only: everything here is readable by anyone who opens the
