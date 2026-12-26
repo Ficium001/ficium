@@ -38,7 +38,7 @@ export const api = {
   route: <T>(method: "GET" | "POST", path: string, body?: unknown) => call<T>(method, path, body),
 };
 
-export class ApiError extends Error {
+class ApiError extends Error {
   code: string;
   constructor(message: string, code: string) {
     super(message);

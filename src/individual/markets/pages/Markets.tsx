@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw }          from "lucide-react";
-import { BottomNav }          from "@/shared/ui";
+import { BottomNav, LoadError } from "@/shared/ui";
+import { cantLoad }           from "@/shared/lib/loadState";
 import {
   Hero, HeroButton, GradText, Reveal, SectionHead, type HeroStat,
 }                             from "@/shared/ui/dashboard";
@@ -34,16 +35,15 @@ import type { TickerId, StoryMode } from "@/individual/markets/types";
 
 export default function Markets() {
   const navigate = useNavigate();
-  const {
-    tickers, fxRates, _rawResult,
-    isRefreshing, lastUpdated, refresh,
-  } = useMarketData();
+  const { query: market, tickers } = useMarketData();
+  const fxRates     = market.data?.fxRates ?? [];
+  const lastUpdated = market.data?.fetchedAt;
 
   const {
     preferences, hasSaved, isSaving, save: savePreferences,
   } = useMarketPreferences();
-  const { news, forYouIds, stories }          = useMarketNews(preferences);
-  const { summary, isStreaming: aiStreaming }  = useAiMarketSummary(_rawResult);
+  const { query: feed, news, forYouIds, stories } = useMarketNews(preferences);
+  const { summary, isStreaming: aiStreaming }     = useAiMarketSummary(market.data);
 
   const [activeId,  setActiveId]  = useState<TickerId | null>(null);
   const [storyMode, setStoryMode] = useState<StoryMode>("everyday");
@@ -68,7 +68,7 @@ export default function Markets() {
   const heroStats: HeroStat[] = [
     { label: "Indicators tracked", value: tickers.length },
     ...(fxRates.length > 0 ? [{ label: "Banks compared", value: new Set(fxRates.flatMap((r) => r.banks.map((b) => b.bank))).size }] : []),
-    { label: "Stories today",      value: news.length },
+    feed.data ? { label: "Stories today", value: news.length } : { label: "Stories today", display: "—" },
   ];
 
   return (
@@ -79,12 +79,12 @@ export default function Markets() {
         <div className="flex items-center justify-between">
           <FiciumLogo heightPx={24} withWordmark wordmarkClassName="text-[18px] text-ink" />
           <button
-            onClick={refresh}
-            disabled={isRefreshing}
+            onClick={() => { void market.refetch(); void feed.refetch(); }}
+            disabled={market.isFetching}
             aria-label="Refresh market data"
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-line text-ink/70 text-[12px] font-semibold hover:bg-ink/3 disabled:opacity-50 transition-colors"
           >
-            <RefreshCw size={13} className={isRefreshing ? "animate-spin" : ""} />
+            <RefreshCw size={13} className={market.isFetching ? "animate-spin" : ""} />
             Updated {timeLabel}
           </button>
         </div>
@@ -113,23 +113,25 @@ export default function Markets() {
           stats={heroStats}
         />
 
+        <LoadError what="Market data" of={[market, feed]} />
+
         {/* Ticker strip */}
-        <Reveal>
+        {!cantLoad(market) && <Reveal>
           <TickerStrip tickers={tickers} activeId={activeId} onSelect={setActiveId} />
-        </Reveal>
+        </Reveal>}
 
         {/* Ticker story callout */}
         {activeTicker && <StoryCallout ticker={activeTicker} />}
 
         {/* AI streaming market summary */}
-        <Reveal>
+        {(summary || aiStreaming) && <Reveal>
           <RatesSummaryBar summary={summary} isStreaming={aiStreaming} />
-        </Reveal>
+        </Reveal>}
 
         {/* AI market Q&A — grounded in live data */}
-        <Reveal>
-          <AiMarketChat marketData={_rawResult} />
-        </Reveal>
+        {market.data && <Reveal>
+          <AiMarketChat marketData={market.data} />
+        </Reveal>}
 
         {/* Best FX rates across all Mauritius banks */}
         {fxRates.length > 0 && (
@@ -141,17 +143,17 @@ export default function Markets() {
         )}
 
         {/* Market news — personalised, scope-filterable */}
-        <Reveal>
+        {feed.data && <Reveal>
           <MarketNewsFeed
             news={news}
             forYouIds={forYouIds}
             personalised={hasSaved}
             onPersonalise={() => setPrefsOpen(true)}
           />
-        </Reveal>
+        </Reveal>}
 
         {/* Financial stories with mode toggle */}
-        <Reveal>
+        {feed.data && <Reveal>
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
               <SectionHead
@@ -162,7 +164,7 @@ export default function Markets() {
             </div>
             <StoriesGrid stories={stories} mode={storyMode} />
           </div>
-        </Reveal>
+        </Reveal>}
 
         {/* CTA */}
         <FiciumCTA />

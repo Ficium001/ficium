@@ -1,4 +1,4 @@
-import { api }        from "@/shared/lib/api";
+import { api, need }  from "@/shared/lib/api";
 import { TICKER_CONFIGS } from "../config/tickers";
 import type {
   MarketDataResult, NewsResult,
@@ -60,8 +60,7 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
   // shown only when they are real bank quotes (rate_basis = "live"); rows
   // computed from one mid-market rate plus assumed spreads must not name a
   // "best bank". Both return when real per-bank feeds exist.
-  const { data, error } = await api.get<{ tickers: TickerRow[]; fx: FxRow[] }>("/markets");
-  if (error) console.error("[markets] markets error:", error);
+  const data = need(await api.get<{ tickers: TickerRow[]; fx: FxRow[] }>("/markets"));
 
   // ── Ticker readings ──
   const readings = {} as MarketDataResult["readings"];
@@ -81,7 +80,7 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
   }
 
   let newest: Date | null = null;
-  for (const row of data?.tickers ?? []) {
+  for (const row of data.tickers) {
     const id = row.ticker_id as TickerId;
     if (!TICKER_CONFIGS[id]) continue;
     const r: TickerReading = {
@@ -100,7 +99,7 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
 
   // ── FX rates — pivot to best/worst per currency ──
   const fxMap = new Map<string, { bank: string; rate: number; sellRate: number; basis: string }[]>();
-  for (const row of data?.fx ?? []) {
+  for (const row of data.fx) {
     const code = row.currency_code;
     if (!fxMap.has(code)) fxMap.set(code, []);
     fxMap.get(code)!.push({
@@ -151,10 +150,9 @@ export async function fetchMarketData(): Promise<MarketDataResult> {
 // ── fetchMarketNews ─────────────────────────────────────────────────────────
 
 export async function fetchMarketNews(): Promise<NewsResult> {
-  const { data, error } = await api.get<{ news: NewsRow[]; stories: StoryRow[] }>("/markets/news");
-  if (error) console.error("[markets] news error:", error);
+  const data = need(await api.get<{ news: NewsRow[]; stories: StoryRow[] }>("/markets/news"));
 
-  const items: NewsItem[] = (data?.news ?? []).map((row) => ({
+  const items: NewsItem[] = data.news.map((row) => ({
     id:               row.id,
     headline:         row.headline,
     category:         row.category as NewsCategory,
@@ -168,7 +166,7 @@ export async function fetchMarketNews(): Promise<NewsResult> {
     relatedTickerId:  row.related_ticker_id as TickerId | undefined,
   }));
 
-  const stories: StoryItem[] = (data?.stories ?? []).map((row) => ({
+  const stories: StoryItem[] = data.stories.map((row) => ({
     id:          row.id,
     emoji:       row.emoji,
     category:    row.category as NewsCategory,

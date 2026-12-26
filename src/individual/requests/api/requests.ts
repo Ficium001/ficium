@@ -469,7 +469,7 @@ export async function acceptBid(
 
     // From here the bank has the acceptance: an unreadable answer must never be shown as a failure.
     const body = await res.json().catch(() => null) as { data?: Phase2Reveal } | null;
-    await audit.bidAccepted(bidId, requestId);
+    void audit.bidAccepted(bidId, requestId);
     return { ok: true, reveal: body?.data?.institution_name ? body.data : null };
   } catch (e) {
     return { ok: false, error: (e as Error).message };

@@ -6,7 +6,7 @@
  *     _kyc/setup.ts's hashHex — raw token never touches the DB)
  *   - invitation email
  *
- * Used by: invitation-create.ts, invitation-respond.ts, invitation-revoke.ts
+ * Used by: joint-requests.ts
  */
 import { randomBytes, createHash } from "crypto";
 import { Env } from "../env.js";
@@ -58,10 +58,10 @@ interface InvitationEmailParams {
   requestOrigin?: string | null;
 }
 
-/** Sends the "you've been invited to a joint request" email. */
-export async function sendInvitationEmail(p: InvitationEmailParams): Promise<void> {
+/** Sends the "you've been invited to a joint request" email. False when it didn't go out. */
+export async function sendInvitationEmail(p: InvitationEmailParams): Promise<boolean> {
   const days = p.ttlDays ?? 7;
-  await sendMail({
+  const { ok } = await sendMail({
     to: p.toEmail,
     subject: `${p.inviterName} invited you to a joint request on Ficium`,
     paragraphs: [
@@ -70,4 +70,5 @@ export async function sendInvitationEmail(p: InvitationEmailParams): Promise<voi
     ],
     button: { label: "Review and respond", href: `${appBaseUrl(p.requestOrigin)}/invite/${encodeURIComponent(p.rawToken)}` },
   });
+  return ok;
 }

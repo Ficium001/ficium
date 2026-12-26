@@ -9,6 +9,7 @@
 import { useId } from 'react'
 import { GradText } from '@/shared/ui/dashboard'
 import { AssistantMark } from '@/shared/ui'
+import { LiveDot } from '@/shared/ui/base/LiveDot'
 import { ASSISTANT, greetingFor } from '../config/assistant'
 
 /** Decorative drifting Ficium blades (logo motif) behind the hero. */
@@ -57,7 +58,7 @@ export function AdvisorHero({ firstName }: { firstName: string }) {
               <span className="font-display font-bold tracking-display text-[21px] leading-none">{ASSISTANT.name}</span>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.06em]
                                bg-good/15 text-[var(--color-success-on-night)] border border-good/40 rounded-pill px-2 py-0.5">
-                <span className="w-[7px] h-[7px] rounded-full bg-[var(--color-success-glow)] motion-safe:animate-pulse-ring-green" aria-hidden />
+                <LiveDot className="w-[7px] h-[7px] bg-[var(--color-success-glow)]" />
                 On duty
               </span>
             </div>

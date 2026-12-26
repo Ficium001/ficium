@@ -15,6 +15,7 @@ import type { NotificationKind } from "@/individual/alerts/api/notifications";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
 import { statusFilterKey } from "@/individual/requests/api/requests";
 import { BottomNav, CardScroller, LoadError } from "@/shared/ui";
+import { LiveDot } from "@/shared/ui/base/LiveDot";
 import { cantLoad } from "@/shared/lib/loadState";
 import {
   Hero, HeroButton, GradText, type HeroStat,
@@ -210,7 +211,7 @@ export default function Requests() {
                 <PanelHead
                   title="Activity"
                   subtitle="Latest across your requests"
-                  action={<span className="w-2 h-2 rounded-full bg-good animate-pulse-ring-green" aria-hidden />}
+                  action={<LiveDot className="w-2 h-2 bg-good" />}
                 />
                 {cantLoad(alertsQ) ? (
                   <LoadError what="Your activity" of={[alertsQ]} className="border-0 p-0" />

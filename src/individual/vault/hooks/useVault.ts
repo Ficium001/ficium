@@ -12,13 +12,11 @@ import {
   getExtractionStatus,
   getVaultDocumentUrl,
   syncKycDocumentsToVault,
-  type VaultDocument,
-  type VaultProperty,
   type VaultDocType,
   type ExtractStatus,
 } from "../api/vault";
 
-export type { VaultDocument, VaultProperty, VaultDocType };
+export type { VaultDocType };
 
 export type UploadState =
   | { phase: "idle" }

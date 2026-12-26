@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from "@supabase/auth-js";
 import { supabase } from "./supabase";
 import { audit } from "./audit";
 import { provingIdentity } from "./identityProof";
@@ -85,7 +86,7 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
   if (error) return { ok: false, error: mapAuthError(error) };
   if (!data.user) return { ok: false, error: { code: "unknown", message: "Sign up did not return a user." } };
 
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id, needsEmailConfirmation: !data.session };
 }
 
@@ -111,15 +112,13 @@ export async function verifySignupCode(email: string, code: string): Promise<Ver
     if (msg.includes("expired") || msg.includes("invalid") || msg.includes("token")) {
       return { ok: false, error: { code: "invalid_code", message: "That code is wrong or has expired. Check it, or send a new one." } };
     }
-    if (msg.includes("network") || msg.includes("fetch")) {
-      return { ok: false, error: { code: "network", message: "Network error. Check your connection and try again." } };
-    }
+    if (unreachable(error)) return { ok: false, error: { code: "network", message: NO_CONNECTION } };
     return { ok: false, error: { code: "unknown", message: error.message || "Something went wrong. Please try again." } };
   }
   if (!data.user || !data.session) {
     return { ok: false, error: { code: "unknown", message: "Verification did not sign you in. Please try again." } };
   }
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id };
 }
 
@@ -190,7 +189,7 @@ export async function signIn(
   );
 
   if (error) {
-    await audit.loginFailed(error.message);
+    void audit.loginFailed(error.message);
     return { ok: false, error: mapAuthError(error) };
   }
 
@@ -198,13 +197,19 @@ export async function signIn(
     return { ok: false, error: { code: "unknown", message: "Sign in did not return a user." } };
   }
 
-  await audit.login();
+  void audit.login();
   return { ok: true, userId: data.user.id };
 }
 
 /* ============================================================
    ERROR MAPPING
    ============================================================ */
+
+const NO_CONNECTION = "Network error. Check your connection and try again.";
+
+/** The sign-in service couldn't be reached, or took too long to answer. */
+const unreachable = (err: { message?: string }): boolean =>
+  isAuthRetryableFetchError(err) || /network|fetch/i.test(err.message ?? "");
 
 function mapAuthError(err: { message?: string; code?: string; status?: number }): AuthError {
   const msg = (err.message || "").toLowerCase();
@@ -220,8 +225,6 @@ function mapAuthError(err: { message?: string; code?: string; status?: number })
   if (msg.includes("invalid login credentials") || msg.includes("invalid_credentials")) {
     return { code: "invalid_credentials", message: "Incorrect email or password. Please try again." };
   }
-  if (msg.includes("network") || msg.includes("fetch")) {
-    return { code: "network", message: "Network error. Check your connection and try again." };
-  }
+  if (unreachable(err)) return { code: "network", message: NO_CONNECTION };
   return { code: "unknown", message: err.message || "Something went wrong. Please try again." };
 }

@@ -1,12 +1,11 @@
-import { lazy, Suspense, Component } from "react";
-import type { ReactNode, ErrorInfo } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { PublicOnlyRoute, ClientOnlyRoute } from "./ProtectedRoute";
 
 // Splash is the anonymous landing route — keep it eager so it paints immediately.
 import Splash    from "../features/marketing/pages/Splash";
 import PortalRedirect from "../shared/components/PortalRedirect";
-import { isChunkError, reloadForNewVersion } from "./chunkReload";
+import { PageErrorBoundary } from "./PageErrorBoundary";
 import { isNativeApp } from "../shared/platform/runtime";
 
 // Login pulls in react-hook-form + zod + @hookform/resolvers. Importing it
@@ -64,38 +63,11 @@ function PageLoader() {
   );
 }
 
-class ChunkErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state: { error: Error | null } = { error: null };
-  static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(err: Error, _info: ErrorInfo) {
-    if (isChunkError(err)) reloadForNewVersion();
-  }
-  render() {
-    const { error } = this.state;
-    if (error) {
-      return (
-        <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-4 px-6 text-center">
-          <p className="text-ink font-semibold">Something went wrong loading this page.</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-ficium text-white rounded-xl text-sm font-semibold"
-          >
-            Reload
-          </button>
-          {/* Shown so a screenshot says what broke. Browser error text only, no data. */}
-          <p className="text-[11px] text-muted max-w-xs break-words">{String(error.message).slice(0, 160)}</p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-function S({ children }: { children: React.ReactNode }) {
+function S({ children }: { children: ReactNode }) {
   return (
-    <ChunkErrorBoundary>
+    <PageErrorBoundary>
       <Suspense fallback={<PageLoader />}>{children}</Suspense>
-    </ChunkErrorBoundary>
+    </PageErrorBoundary>
   );
 }
 
@@ -105,7 +77,7 @@ const NATIVE = isNativeApp();
 export const router = createBrowserRouter([
 
   // The app opens on a short intro (then sign-in); the web keeps the marketing page.
-  { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <Splash /> },
+  { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <S><Splash /></S> },
   { path: "/how-it-works",           element: <S><HowItWorks /></S> },
   { path: "/terms",                  element: <S><TermsPage /></S> },
   { path: "/privacy",                element: <S><PrivacyPage /></S> },
