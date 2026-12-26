@@ -111,7 +111,7 @@ export default function Vault() {
                 Your secure<br />document safe
               </h1>
               <p className="text-[12px] text-white/50 mt-2 leading-relaxed max-w-[260px]">
-                Your documents are encrypted. A bank gets a document only when you send it one.
+                Documents are encrypted and never shared with lenders. Only verified data points flow to your applications.
               </p>
             </div>
             <div className="shrink-0 text-right">
