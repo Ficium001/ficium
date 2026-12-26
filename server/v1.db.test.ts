@@ -173,8 +173,13 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     const holding = await does("POST", "/finance/holdings", { assetType: "stock", symbol: "MCBG", exchange: "SEM", quantity: 10, currency: "MUR", costBasis: 300 });
     await does("PATCH", `/finance/holdings/${holding.id}`, { assetType: "stock", symbol: "MCBG", exchange: "SEM", quantity: 12, currency: "MUR", costBasis: 300 });
     expect(await does("GET", "/finance/holdings")).toMatchObject([{ id: holding.id, quantity: 12 }]);
+    // Looking at accounts in dollars changes how they are shown. The totals stay in rupees, like the debts and the scores.
+    sql("INSERT INTO public.market_fx_rates (currency_code, currency_pair, bank_name, buy_rate, sell_rate, rate_basis) VALUES ('USD', 'USD/MUR', 'A Bank', 40, 60, 'live')");
+    await does("PATCH", "/finance/currency", { currency: "USD" });
+    expect(await does("GET", "/finance/accounts")).toMatchObject([{ id, balance: 7000, balance_reporting: 140 }]);
+    expect(await does("GET", "/finance/snapshot")).toMatchObject({ currency: "USD", cash_savings: 7000, net_worth: 7000 });
+    expect(await does("GET", "/finance/history?days=30")).toMatchObject([{ currency: "MUR", cash_savings: 7000, net_worth: 7000 }]);
     await does("PATCH", "/finance/currency", { currency: "MUR" });
-    expect(await does("GET", "/finance/history?days=30")).toEqual(expect.any(Array));
     await does("PATCH", "/finance/snapshot", {
       cashSavings: 1, fixedDeposits: 2, investmentsValue: 3, propertyValue: 4000, vehicleValue: 5, businessAssets: 6, otherAssets: 7, monthlyExpenses: 8, monthlySavings: 9,
     });
