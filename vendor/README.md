@@ -1,7 +1,7 @@
 # Vendored packages
 
 `ficium-integration` is private, so `@ficium/contract` is installed from a
-tarball here rather than from GitHub. CI, Vercel and local installs then need
+tarball here rather than from GitHub. CI, image builds and local installs then need
 no GitHub token, and the lockfile pins its exact SHA-512. ficium-portal-api
 does the same with the Python wheel (`vendor/ficium_contract-*.whl`).
 

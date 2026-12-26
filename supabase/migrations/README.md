@@ -186,7 +186,7 @@ SELECT jobid, schedule, command, active FROM cron.job ORDER BY jobid;
 Every table follows these rules:
 - `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`
 - Clients can only access their own rows (`user_id = auth.uid()` or `client_id = auth.uid()`)
-- `service_role` has unrestricted access for server-side Vercel handlers
+- `service_role` has unrestricted access, for our own API
 - Audit tables are append-only (no UPDATE/DELETE policies for non-service roles)
 
 > **Caveat:** `service_role` bypasses RLS entirely, and `ficium-portal-api` reaches this DB with a service session. Any rule that must also hold against the portal belongs in a trigger, not only in a policy — see `request_messages_enforce()` in the request-chat migration.

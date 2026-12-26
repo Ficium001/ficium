@@ -56,4 +56,4 @@ export default function MyScreen() {
 
 CI (`.github/workflows/ci.yml`) runs a **skin guard**: `src/shared/ui` and the
 advisor must contain zero raw CSS gradients and zero legacy hero hexes. Widen the
-guard's folder scope as each feature migrates (see `docs/skin-audit.md`).
+guard's folder scope as each feature migrates.

@@ -1,6 +1,5 @@
 /**
- * Integration contract v1, borrower side. Mounted on api/internal.ts (the
- * project is at Vercel Hobby's 12-function limit, so no new function file):
+ * Integration contract v1, borrower side. Mounted on api/internal.ts:
  *
  *   POST /api/internal?op=events    inbound events from the institution app
  *                                   (I2B signature, validated, institution-only).
