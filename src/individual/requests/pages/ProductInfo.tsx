@@ -8,7 +8,6 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2 } from "lucide-react";
 import { useProfile } from "@/individual/dashboard/hooks/useDashboard";
 import type { ProfileSummary } from "@/individual/dashboard/api/profile";
-import { formatMUR } from "@/shared/lib/format";
 import { PageShell } from "@/shared/ui";
 import { COLORS } from "../catalog/colors";
 import { PRODUCT_ICONS } from "../catalog/icons";
@@ -19,14 +18,10 @@ const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB",
 const howLong = (from: number, to: number) =>
   from % 12 === 0 && to % 12 === 0 ? `${from / 12} to ${to / 12} years` : `${from} to ${to} months`;
 
-/** The product's own limits, only where it asks for them. */
+/** The term only where it is asked. No amounts: the limits are our form's, and a bank may lend more or less. */
 function facts(p: CatalogProduct): [label: string, value: string][] {
-  const asks = (key: string) => p.questions.some((q) => q.key === key);
-  const borrow = inGroup("borrow")(p);
   return [
-    ...(asks("__amount") ? [[p.productType === "savings_plan" ? "Each month" : borrow ? "You can ask for" : "You can put in",
-      `${formatMUR(p.minAmount)} to ${formatMUR(p.maxAmount)}`] as [string, string]] : []),
-    ...(asks("__term") ? [["How long", howLong(p.minTerm, p.maxTerm)] as [string, string]] : []),
+    ...(p.questions.some((q) => q.key === "__term") ? [["How long", howLong(p.minTerm, p.maxTerm)] as [string, string]] : []),
     ...(!inGroup("invest")(p) ? [["Rate", "Each bank gives its own"] as [string, string]] : []),
   ];
 }
@@ -68,6 +63,7 @@ export default function ProductInfo() {
   const Icon = PRODUCT_ICONS[p.icon];
   const { color, iconBg } = COLORS[p.color];
   const { info } = p;
+  const rows = facts(p);
   const next = nextStep(profile?.kycStatus, p.code);
 
   return (
@@ -81,14 +77,14 @@ export default function ProductInfo() {
       </div>
       <p className="text-[15px] text-fg-2 leading-normal">{info?.about ?? p.hint}</p>
 
-      <dl className="mt-4 rounded-2xl bg-white border border-line px-4">
-        {facts(p).map(([label, value]) => (
+      {rows.length > 0 && <dl className="mt-4 rounded-2xl bg-white border border-line px-4">
+        {rows.map(([label, value]) => (
           <div key={label} className="flex items-baseline justify-between gap-4 py-2.5 border-b border-line last:border-0">
             <dt className="text-[13px] text-muted shrink-0">{label}</dt>
             <dd className="text-[14px] font-semibold text-ink text-right">{value}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
 
       {info && (
         <>

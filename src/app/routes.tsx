@@ -6,6 +6,7 @@ import { PublicOnlyRoute, ClientOnlyRoute } from "./ProtectedRoute";
 import Splash    from "../features/marketing/pages/Splash";
 import PortalRedirect from "../shared/components/PortalRedirect";
 import { PageErrorBoundary } from "./PageErrorBoundary";
+import { StartAtTop } from "./StartAtTop";
 import { isNativeApp } from "../shared/platform/runtime";
 
 // Login pulls in react-hook-form + zod + @hookform/resolvers. Importing it
@@ -75,7 +76,7 @@ function S({ children }: { children: ReactNode }) {
 // Decided once at startup: the shell never changes while the app runs.
 const NATIVE = isNativeApp();
 
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{ element: <StartAtTop />, children: [
 
   // The app opens on a short intro (then sign-in); the web keeps the marketing page.
   { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <S><Splash /></S> },
@@ -143,5 +144,5 @@ export const router = createBrowserRouter([
   { path: "/institution/*",          element: <PortalRedirect /> },
 
   { path: "*", element: <S><NotFound /></S> },
-]);
+]}]);
 
