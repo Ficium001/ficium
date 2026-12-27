@@ -242,7 +242,6 @@ describe("a loan in the currency of the pay", () => {
     await choose("I am paid in", "EUR");
     expect(screen.queryByLabelText("Currency")).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("6,000");
-    expect(screen.getByText("You repay in EUR, the currency you are paid in.")).toBeTruthy();
     await choose("I am paid in", "ZAR");
     expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("300,000");
     expect(screen.getByText(/You are paid in ZAR and would repay in MUR/)).toBeTruthy();
@@ -277,7 +276,7 @@ describe("a loan in the currency of the pay", () => {
     income.value = euros;
     await open_("/requests/new?type=leasing");
     await tap(/^Car$/); await tap(/^New$/); await tap(/Continue/);
-    await screen.findByText("You repay in EUR, the currency you are paid in.");
+    await screen.findByLabelText("I am paid in");
     fireEvent.change(screen.getByLabelText("Vehicle price"), { target: { value: "40000" } });
     await tap("20%");
     expect(screen.getByText(/^Price/).textContent).toBe("Price EUR 40,000 = financing EUR 32,000 + you EUR 8,000");
@@ -292,7 +291,7 @@ describe("a loan in the currency of the pay", () => {
   it("when the pay turns out to be in rupees, the amount is worked out again, never read as rupees", async () => {
     income.value = euros;
     await open_("/requests/new?type=personal_loan");
-    await screen.findByText("You repay in EUR, the currency you are paid in.");
+    await screen.findByLabelText("I am paid in");
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "10,000" } });
     await tap(/Continue/); await tap(/Continue/);
     fireEvent.change(await screen.findByPlaceholderText(/Debt consolidation/), { target: { value: "A roof" } });

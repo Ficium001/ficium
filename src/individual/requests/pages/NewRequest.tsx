@@ -1128,7 +1128,6 @@ export default function NewRequest() {
               {payMatters && <PaidIn value={paidIn} home={home} currencies={payCurrencies(catalog.fx, paidIn)}
                 hint={product.currencyRule === "pay" ? "You borrow in that one." : product.currencyRule === "pay_or_mur" ? "You can borrow in it." : ""}
                 onChange={(to) => changeCurrency(offeredIn.includes(to) ? to : home, { __paid_in: to })} />}
-              {payMatters && !exchange && currency !== home && <p className="mt-4 text-[14px] text-ink">You repay in {currency}, the currency you are paid in.</p>}
               {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
               {notice && <p role="status" className="mt-4 text-[14px] text-warning-strong">{notice}</p>}
             </>}
