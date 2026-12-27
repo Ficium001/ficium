@@ -16,7 +16,7 @@ vi.mock("@/shared/lib/api", async (o) => ({ ...(await o<object>()), api: {
 const told = { work: "employed", income: 45000, income_currency: "MUR", income_amount: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,
   loans: [{ loan_type: "personal", bank_name: "Blue Bay Bank", outstanding_amount: 90000, monthly_repayment: 5000, remaining_months: 18 }] };
 const sent = { kyc_verified: true, employment_status: "employed", years_employed: 3, gross_monthly_income: 45000, income_basis: "told", income_verified: false,
-  existing_monthly_repayment: 5000, dsr_current_pct: 11.1, dsr_post_pct: 32.3, dsr_example_rate: 0.09, age: 30, net_worth_band: "1M-5M", health_score: 71,
+  existing_monthly_repayment: 5000, dsr_current_pct: 11.1, dsr_post_pct: 32.3, dsr_example_rate: 0.09, age: 30, net_worth: 2345678, health_score: 71,
   loan_breakdown: [{ type: "personal", outstanding: 90000, monthly: 5000, bank: "Blue Bay Bank" }], something_new: "x" };
 beforeEach(() => { income.value = told; post.mockReset(); post.mockResolvedValue({ data: sent, error: null }); });
 
@@ -175,7 +175,7 @@ describe("income before a loan request", () => {
     expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, currency: "MUR", years: 3 }); // debts untouched
     await screen.findByText("What banks will see");
     for (const fact of ["Employed, 3 years", "Rs 45,000 a month, as you told us", "Rs 5,000 a month, 11% of your pay", "About 32% of your pay, at 9% as an example",
-      "Rs 1 to 5 million", "Health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
+      "A range only, never the exact figure", "Health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
     expect(screen.getByText(/Blue Bay Bank, Rs 90,000 left/)).toBeTruthy();
     await tap("Post request");
     expect(createRequest).toHaveBeenCalled();
