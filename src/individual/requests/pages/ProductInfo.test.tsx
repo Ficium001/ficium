@@ -21,9 +21,9 @@ const start = () => screen.getAllByRole("link").at(-1)!;
 beforeEach(() => { mock.catalog = structuredClone(DEFAULT_CATALOG); mock.kyc = "verified"; });
 
 describe("what a product is, before asking for it", () => {
-  it("says what it is, who can ask, the rules, the papers and what to know, with the product's own limits", () => {
+  it("says what it is, who can ask, the rules, the papers and what to know", () => {
     const text = open("mortgage").textContent!;
-    for (const words of ["Home Loan", "Rs 500,000 to Rs 20,000,000", "5 to 30 years", "half of your pay", "Title deed or sale agreement", "have the property sold",
+    for (const words of ["Home Loan", "5 to 30 years", "half of your pay", "Title deed or sale agreement", "have the property sold",
       "Last checked on 26 December 2026. Source: Bank of Mauritius."]) expect(text).toContain(words);
     expect(start().getAttribute("href")).toBe("/requests/new?type=mortgage");
   });
@@ -37,10 +37,13 @@ describe("what a product is, before asking for it", () => {
     }
   });
 
-  it("shows a limit only where the product asks for it", () => {
-    expect(open("credit_card").textContent).not.toMatch(/You can ask for|How long/);
-    expect(open("savings_plan").textContent).toContain("Each month");
-    expect(open("equities").textContent).not.toMatch(/Rate|How long/);
+  it("never states how much can be asked for, and the term only where it is asked", () => {
+    for (const p of DEFAULT_CATALOG.products.filter((x) => x.active)) {
+      expect(open(p.code).textContent, p.code).not.toMatch(/You can ask for|You can put in|Each month\s*Rs/);
+    }
+    expect(open("mortgage").textContent).toContain("5 to 30 years");
+    expect(open("credit_card").textContent).not.toMatch(/How long/);
+    expect(open("equities").querySelector("dl")).toBeNull();
   });
 
   it("reads before the ID check, which then comes first", () => {
