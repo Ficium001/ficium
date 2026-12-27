@@ -10,14 +10,18 @@ describe("the currency of a request", () => {
     for (const p of DEFAULT_CATALOG.products)
       expect(currenciesFor(p, fx), p.code).toEqual(["credit_card", "overdraft"].includes(p.code) ? ["MUR"] : ["MUR", "USD", "EUR", "GBP"]);
   });
-  it("a loan is in rupees or in the currency of the pay; savings are in any", () => {
+  it("a loan follows the pay; savings are in any", () => {
     for (const c of ["mortgage", "personal_loan", "leasing", "sme_loan"]) {
       expect(currenciesPaidIn(product(c), fx, "MUR"), c).toEqual(["MUR"]);
-      expect(currenciesPaidIn(product(c), fx, "EUR"), c).toEqual(["MUR", "EUR"]);
-      expect(currenciesPaidIn(product(c), fx, "ZAR"), c).toEqual(["MUR"]);
+      expect(currenciesPaidIn(product(c), fx, "EUR"), c).toEqual(["EUR"]);
+      expect(currenciesPaidIn(product(c), fx, "ZAR"), `${c}: not taken`).toEqual(["MUR"]);
+      expect(currenciesPaidIn(product(c), { USD: 46.5 }, "EUR"), `${c}: no rate today`).toEqual(["MUR"]);
     }
     expect(currenciesPaidIn(product("fixed_deposit"), fx, "MUR")).toEqual(["MUR", "USD", "EUR", "GBP"]);
-    expect(currenciesPaidIn({ ...product("mortgage"), paidInOnly: false }, fx, "MUR")).toEqual(["MUR", "USD", "EUR", "GBP"]);
+  });
+  it("unless the admin site says otherwise", () => {
+    expect(currenciesPaidIn({ ...product("mortgage"), currencyRule: "pay_or_mur" }, fx, "EUR")).toEqual(["MUR", "EUR"]);
+    expect(currenciesPaidIn({ ...product("mortgage"), currencyRule: "any" }, fx, "MUR")).toEqual(["MUR", "USD", "EUR", "GBP"]);
   });
   it("says what the exchange rate can do, in the admin's words when there are some", () => {
     expect(exchangeNote({}, "EUR", "EUR")).toBeNull();

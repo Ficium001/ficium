@@ -27,7 +27,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 60,
       "maxTerm": 360,
       "defaultTerm": 240,
@@ -140,7 +140,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -226,7 +226,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 60,
       "defaultTerm": 36,
@@ -320,7 +320,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -413,7 +413,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -656,7 +656,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 120,
       "defaultTerm": 60,
@@ -781,7 +781,7 @@ export const DEFAULT_CATALOG: Catalog = {
         "EUR",
         "GBP"
       ],
-      "paidInOnly": true,
+      "currencyRule": "pay",
       "minTerm": 12,
       "maxTerm": 120,
       "defaultTerm": 60,

@@ -218,9 +218,9 @@ describe("income before a loan request", () => {
 });
 
 describe("a loan in the currency of the pay", () => {
-  const open_ = async (path: string) => {
+  const open_ = async (path: string, currencyRule: "pay" | "pay_or_mur" = "pay") => {
     const { DEFAULT_CATALOG } = await import("../catalog/defaults");
-    get.mockResolvedValue({ data: { ...DEFAULT_CATALOG, fx: { USD: 47, EUR: 50 } }, error: null });
+    get.mockResolvedValue({ data: { ...DEFAULT_CATALOG, products: DEFAULT_CATALOG.products.map((p) => (p.currencyRule ? { ...p, currencyRule } : p)), fx: { USD: 47, EUR: 50, ZAR: 2.5 } }, error: null });
     vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
     await open(path);
   };
@@ -230,13 +230,26 @@ describe("a loan in the currency of the pay", () => {
 
   it("somebody paid in rupees sees rupees, and one line for the others", async () => {
     await open_("/requests/new?type=personal_loan");
-    await screen.findByText("Paid in another currency? You can borrow in it.");
+    await screen.findByText("Paid in another currency? You borrow in that one.");
     expect(screen.queryByLabelText("Currency")).toBeNull();
     expect(screen.queryByText(/exchange rate/)).toBeNull();
   });
 
-  it("paid in euros: asks in euros, warns when they pick rupees, and the pay is confirmed in euros", async () => {
+  it("paid in euros: the loan is in euros and nothing else; paid in rand, which it doesn't take, in rupees with a warning", async () => {
     await open_("/requests/new?type=personal_loan");
+    await tap("Paid in another currency? You borrow in that one.");
+    expect(options("I am paid in")).toEqual(["MUR", "USD", "EUR", "ZAR"]);
+    await choose("I am paid in", "EUR");
+    expect(screen.queryByLabelText("Currency")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("6,000");
+    expect(screen.getByText("You repay in EUR, the currency you are paid in.")).toBeTruthy();
+    await choose("I am paid in", "ZAR");
+    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("300,000");
+    expect(screen.getByText(/You are paid in ZAR and would repay in MUR/)).toBeTruthy();
+  });
+
+  it("where rupees are allowed too: a warning when they pick them, and the pay is confirmed in euros", async () => {
+    await open_("/requests/new?type=personal_loan", "pay_or_mur");
     await tap("Paid in another currency? You can borrow in it.");
     await choose("I am paid in", "EUR");
     expect(options("Currency")).toEqual(["MUR", "EUR"]);
@@ -264,9 +277,9 @@ describe("a loan in the currency of the pay", () => {
     income.value = euros;
     await open_("/requests/new?type=leasing");
     await tap(/^Car$/); await tap(/^New$/); await tap(/Continue/);
-    fireEvent.change(await screen.findByLabelText("Vehicle price"), { target: { value: "2000000" } });
+    await screen.findByText("You repay in EUR, the currency you are paid in.");
+    fireEvent.change(screen.getByLabelText("Vehicle price"), { target: { value: "40000" } });
     await tap("20%");
-    await choose("Currency", "EUR");
     expect(screen.getByText(/^Price/).textContent).toBe("Price EUR 40,000 = financing EUR 32,000 + you EUR 8,000");
     await tap(/Continue/); await tap(/Continue/);
     await screen.findByText("What banks will see");
@@ -276,11 +289,11 @@ describe("a loan in the currency of the pay", () => {
     expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ amount: 32000, currency: "EUR", productAnswers: expect.objectContaining({ vehicle_value: "40000", deposit_amount: "8000" }) }));
   });
 
-  it("an amount in a currency that can no longer be chosen is asked again, not read as rupees", async () => {
+  it("when the pay turns out to be in rupees, the amount is worked out again, never read as rupees", async () => {
     income.value = euros;
     await open_("/requests/new?type=personal_loan");
-    await screen.findByLabelText("Currency");
-    await choose("Currency", "EUR");
+    await screen.findByText("You repay in EUR, the currency you are paid in.");
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "10,000" } });
     await tap(/Continue/); await tap(/Continue/);
     fireEvent.change(await screen.findByPlaceholderText(/Debt consolidation/), { target: { value: "A roof" } });
     post.mockImplementation((path: string) => Promise.resolve({ data: path === "/income" ? told : { ...sent, income_currency: "EUR", income_amount: 4000 }, error: null }));
@@ -290,7 +303,7 @@ describe("a loan in the currency of the pay", () => {
     await choose("Paid in", "MUR");
     fireEvent.change(screen.getByLabelText("Monthly pay, before deductions"), { target: { value: "45000" } });
     await tap(/Continue/);
-    expect(await screen.findByText("You can't ask for this in EUR any more. Enter the amount again.")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("300,000");
+    expect(await screen.findByText("This is now in MUR. Check the amount.")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("500,000");
   });
 });

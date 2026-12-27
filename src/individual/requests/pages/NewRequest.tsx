@@ -24,7 +24,7 @@ import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
 import {
-  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, homeCurrency, inCurrency, limitsIn, moved, movedSplit, rateOf, type Rates,
+  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, homeCurrency, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
 } from "../lib/currency";
 import { AmountField, CurrencySelect } from "../components/AmountField";
 import { PaidIn } from "../components/PaidIn";
@@ -218,7 +218,7 @@ function QuestionScreen({
 
         {question.type === "amount" && (
           <AmountField value={amountVal} currency={currency} currencies={currencies} min={range.minAmount} max={range.maxAmount}
-            onAmount={(n) => onAnswer("__amount", String(n))}
+            onAmount={(n) => { onAnswer("__currency", currency); onAnswer("__amount", String(n)); }}
             onCurrency={onCurrency} />
         )}
 
@@ -258,7 +258,7 @@ function QuestionScreen({
             )}
             <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits} currency={currency}
               typicalMaxPct={product.typicalMaxFinancedPct}
-              onChange={(s) => { for (const [k, v] of Object.entries(splitAnswers(question, s))) onAnswer(k, v); }} />
+              onChange={(s) => { for (const [k, v] of Object.entries({ ...splitAnswers(question, s), __currency: currency })) onAnswer(k, v); }} />
             {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
           </>
         )}
@@ -417,22 +417,26 @@ export default function NewRequest() {
   const saidPay = answers["__paid_in"] || income.data?.income_currency;
   const paidIn = saidPay || (payMatters && answers["__currency"]) || home;
   const currencies = product ? currenciesPaidIn(product, catalog.fx, payMatters ? paidIn : home) : [home];
-  const currency = currencyOf(answers["__currency"], currencies, home);
+  // An amount kept without its currency (an older draft) is in rupees.
+  const askedIn = answers["__currency"] || (answers["__amount"] ? home : undefined);
+  const currency = currencyOf(askedIn, currencies, payMatters ? paidIn : home);
   const [notice, setNotice] = useState<string | null>(null);
   const changeCurrency = (to: string, also: Record<string, string> = {}) => {
     if (!product) return;
     setNotice(null);
     setAnswers(prev => ({ ...inOther(product, prev, currency, to, catalog.fx), ...also }));
   };
-  // Asked in a currency that is gone (no rate today, or another pay): the amount is asked again, never read as another currency.
-  const lost = !!product && !catalogLoading && (!payMatters || !!saidPay) && !!answers["__currency"] && !currencies.includes(answers["__currency"]) ? answers["__currency"] : null;
+  // Asked in a currency that can no longer be chosen (another pay, or no rate today): the amount is worked out again, or
+  // asked again without a rate. The number alone is never read as another currency.
+  const lost = !!product && !catalogLoading && (!payMatters || !!saidPay) && !!askedIn && !currencies.includes(askedIn) ? askedIn : null;
   useEffect(() => {
     if (!lost || !product) return;
-    setNotice(`You can't ask for this in ${lost} any more. Enter the amount again.`);
-    setAnswers(prev => withoutAmount(product, prev));
+    const known = lost === home || !!catalog.fx?.[lost];
+    setNotice(known ? `This is now in ${currency}. Check the amount.` : `You can't ask for this in ${lost} today. Enter the amount again.`);
+    setAnswers(prev => (known ? inOther(product, prev, lost, currency, catalog.fx) : withoutAmount(product, prev)));
     setQIndex(Math.max(0, product.questions.findIndex(isAmount)));
     setStage("questions");
-  }, [lost, product]);
+  }, [lost, product, currency, home, catalog.fx]);
   const exchange = payMatters && product ? exchangeNote(product, currency, paidIn) : null;
   const amount = Number(answers["__amount"] || (product ? limitsIn(product, currency, catalog.fx).defaultAmount : 0));
   const ask: Ask = {
@@ -1121,8 +1125,10 @@ export default function NewRequest() {
             onCurrency={changeCurrency}
             fx={catalog.fx}
             below={<>
-              {payMatters && <PaidIn value={paidIn} home={home} currencies={[...new Set([...offeredIn, paidIn])]} only={!!product.paidInOnly}
+              {payMatters && <PaidIn value={paidIn} home={home} currencies={payCurrencies(catalog.fx, paidIn)}
+                hint={product.currencyRule === "pay" ? "You borrow in that one." : product.currencyRule === "pay_or_mur" ? "You can borrow in it." : ""}
                 onChange={(to) => changeCurrency(offeredIn.includes(to) ? to : home, { __paid_in: to })} />}
+              {payMatters && !exchange && currency !== home && <p className="mt-4 text-[14px] text-ink">You repay in {currency}, the currency you are paid in.</p>}
               {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
               {notice && <p role="status" className="mt-4 text-[14px] text-warning-strong">{notice}</p>}
             </>}

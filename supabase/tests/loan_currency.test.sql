@@ -62,13 +62,25 @@ UPDATE public.client_dossier SET monthly_income = 60000 FROM t WHERE client_id =
 SELECT pg_temp.is('rupees', pg_temp.pay(), '60000.00 MUR');
 SELECT pg_temp.is('an older app', (SELECT public.save_my_income(p_work => 'employed', p_income => 45000, p_years => 3) ->> 'income_currency'), 'MUR');
 
--- The rule: rupees, or what you are paid in.
-SELECT pg_temp.product('mortgage', '{"currencies": ["MUR", "USD", "EUR"], "paidInOnly": true}');
-SELECT pg_temp.is('paid in rupees', pg_temp.post('EUR', 100000, 'mortgage'), 'You can ask for this in MUR, or in the currency you are paid in.');
+-- The rule: what you are paid in.
+SELECT pg_temp.product('mortgage', '{"currencies": ["MUR", "USD", "EUR"], "currencyRule": "pay"}');
+SELECT pg_temp.is('paid in rupees', pg_temp.post('EUR', 100000, 'mortgage'), 'Ask for this in MUR, the currency you are paid in.');
 SELECT pg_temp.is('paid in euros', pg_temp.save(4000, 'EUR'), 'ok');
-SELECT pg_temp.is('not dollars', pg_temp.post('USD', 100000, 'mortgage'), 'You can ask for this in MUR, or in the currency you are paid in.');
+SELECT pg_temp.is('not dollars', pg_temp.post('USD', 100000, 'mortgage'), 'Ask for this in EUR, the currency you are paid in.');
 SELECT pg_temp.is('euros', pg_temp.post('EUR', 100000, 'mortgage'), 'posted');
-SELECT pg_temp.is('rupees always', pg_temp.post('MUR', 5000000, 'mortgage'), 'posted');
+SELECT pg_temp.is('not rupees either', pg_temp.post('MUR', 5000000, 'mortgage'), 'Ask for this in EUR, the currency you are paid in.');
+-- Nobody is left with nothing: a pay the product doesn't take, or no rate for it today.
+SELECT pg_temp.is('paid in rand', pg_temp.save(100000, 'ZAR'), 'ok');
+SELECT pg_temp.is('rupees then', pg_temp.post('MUR', 5000000, 'mortgage'), 'posted');
+SELECT pg_temp.is('and nothing else', pg_temp.post('EUR', 100000, 'mortgage'), 'You can only ask for this in MUR.');
+SELECT pg_temp.is('euros back', pg_temp.save(4000, 'EUR'), 'ok');
+UPDATE public.market_fx_rates SET fetched_at = now() - interval '9 days' WHERE currency_code = 'EUR';
+SELECT pg_temp.is('no rate today', pg_temp.post('MUR', 5000000, 'mortgage'), 'posted');
+UPDATE public.market_fx_rates SET fetched_at = now() WHERE currency_code = 'EUR';
+-- Or rupees too, if the admin site says so.
+SELECT pg_temp.product('mortgage', '{"currencyRule": "pay_or_mur"}');
+SELECT pg_temp.is('rupees too', pg_temp.post('MUR', 5000000, 'mortgage'), 'posted');
+SELECT pg_temp.is('still not dollars', pg_temp.post('USD', 100000, 'mortgage'), 'Ask for this in EUR, the currency you are paid in.');
 
 -- What banks get. 100,000 over 240 months at the example rate, against 4,000 a month: the rate cancels out.
 CREATE FUNCTION pg_temp.sent(p_ccy text) RETURNS jsonb LANGUAGE sql AS $$
@@ -80,6 +92,6 @@ SELECT pg_temp.is('share of pay', (pg_temp.sent('EUR') ->> 'dsr_post_pct')::nume
   round(100 * (100000 * r / (1 - power(1 + r, -240))) / 4000, 1)) FROM (SELECT integration.example_rate('mortgage') / 12 AS r) x;
 
 -- The admin site can let everybody in.
-SELECT pg_temp.product('mortgage', '{"paidInOnly": false}');
+SELECT pg_temp.product('mortgage', '{"currencyRule": "any"}');
 SELECT pg_temp.is('anyone', pg_temp.post('USD', 100000, 'mortgage'), 'posted');
 ROLLBACK;

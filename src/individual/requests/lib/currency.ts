@@ -21,11 +21,12 @@ export function currenciesFor(p: Pick<CatalogProduct, "currencies" | "questions"
   return can.length ? can : [HOME];
 }
 
-/** Of those, what somebody paid in this currency can choose. */
-export function currenciesPaidIn(p: Pick<CatalogProduct, "currencies" | "questions" | "paidInOnly">, fx: Rates | undefined, paidIn: string): string[] {
+/** Of those, what somebody paid in this currency can choose. Rupees when the product doesn't take it, or it has no rate today. */
+export function currenciesPaidIn(p: Pick<CatalogProduct, "currencies" | "questions" | "currencyRule">, fx: Rates | undefined, paidIn: string): string[] {
   const all = currenciesFor(p, fx);
-  const can = p.paidInOnly ? all.filter((c) => c === HOME || c === paidIn) : all;
-  return can.length ? can : [HOME];
+  if ((p.currencyRule ?? "any") === "any") return all;
+  if (!all.includes(paidIn)) return [HOME];
+  return p.currencyRule === "pay" ? [paidIn] : all.filter((c) => c === HOME || c === paidIn);
 }
 
 /** What a client can say they are paid in: rupees, and what we have a rate for. `now` stays even without one. */
@@ -38,8 +39,8 @@ export const exchangeNote = (p: Pick<CatalogProduct, "currencyNote">, currency: 
     ?? `You are paid in ${paidIn} and would repay in ${currency}. If the exchange rate moves, your repayments can take more of your pay.`;
 
 /** The one chosen, if it can still be used; else the client's own; else the first. */
-export const currencyOf = (chosen: string | undefined, can: string[], home: string): string =>
-  chosen && can.includes(chosen) ? chosen : can.includes(home) ? home : can[0];
+export const currencyOf = (chosen: string | undefined, can: string[], own: string): string =>
+  chosen && can.includes(chosen) ? chosen : can.includes(own) ? own : can[0];
 
 const two = (n: number, round: (x: number) => number) => {
   if (n <= 0) return 0;

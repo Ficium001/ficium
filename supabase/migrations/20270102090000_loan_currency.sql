@@ -1,8 +1,12 @@
 -- Loans in another currency, for a client paid in one.
 --
 -- Somebody paid in euros who borrows in euros repays the same share of their pay whatever the rupee does. Somebody paid in
--- rupees does not. So a loan can be asked for in rupees or in the currency of the client's pay; the admin site says which
--- currencies each product takes and whether that rule holds ("currencies", "paidInOnly").
+-- rupees does not. The admin site says which currencies each product takes ("currencies") and what a client can choose
+-- among them ("currencyRule"):
+--    pay         the currency they are paid in, nothing else
+--    pay_or_mur  that one, or rupees
+--    any         every one of them (also when nothing is said: savings and investments)
+-- Paid in a currency the product doesn't take, or that has no recent rate: rupees, so that nobody is left with nothing.
 --
 --  * client_dossier.income_currency and income_amount: the pay as the client says it. monthly_income stays in rupees,
 --    worked out from them, so Money, the scores and every share of pay keep one currency.
@@ -21,8 +25,8 @@ COMMENT ON COLUMN public.client_dossier.monthly_income IS 'In rupees, whatever t
 COMMENT ON COLUMN public.client_dossier.income_currency IS 'What the client is paid in.';
 COMMENT ON COLUMN public.client_dossier.income_amount IS 'Monthly pay in income_currency. Null when that is MUR: monthly_income says it.';
 
-ALTER TABLE admin.product_limits ADD COLUMN paid_in_only boolean NOT NULL DEFAULT false;
-COMMENT ON COLUMN admin.product_limits.paid_in_only IS 'Another currency than MUR only for a client paid in it.';
+ALTER TABLE admin.product_limits ADD COLUMN currency_rule text NOT NULL DEFAULT 'any' CHECK (currency_rule IN ('pay', 'pay_or_mur', 'any'));
+COMMENT ON COLUMN admin.product_limits.currency_rule IS 'Which of the currencies a client can choose: pay (the one they are paid in), pay_or_mur, any.';
 
 /** Rupees for one unit, the last we know. For what somebody earns: an old rate is a better guess than none. Limits use home_rates(). */
 CREATE FUNCTION admin.last_home_rate(p_currency text) RETURNS numeric
@@ -124,11 +128,11 @@ CREATE OR REPLACE FUNCTION admin._catalog_limits_rebuild() RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 BEGIN
   DELETE FROM admin.product_limits WHERE true;   -- Supabase's API refuses a DELETE without a WHERE
-  INSERT INTO admin.product_limits (code, product_type, active, min_amount, max_amount, min_term, max_term, currencies, paid_in_only)
+  INSERT INTO admin.product_limits (code, product_type, active, min_amount, max_amount, min_term, max_term, currencies, currency_rule)
   SELECT p->>'code', (p->>'productType')::public.product_type, (p->>'active')::boolean,
          (p->>'minAmount')::numeric, (p->>'maxAmount')::numeric, (p->>'minTerm')::integer, (p->>'maxTerm')::integer,
          CASE WHEN jsonb_typeof(p->'currencies') = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(p->'currencies')) ELSE '{MUR}' END,
-         coalesce((p->>'paidInOnly')::boolean, false)
+         coalesce(p->>'currencyRule', 'any')
     FROM admin.product_catalog c, jsonb_array_elements(c.doc->'products') p
    WHERE c.id = 'global';
 END $$;
@@ -139,13 +143,18 @@ DECLARE
   e record; d text;
 BEGIN
   FOR e IN SELECT * FROM (VALUES
+    ('admin.check_request_catalog()', 'asked numeric;', 'asked numeric; v_pay text;'),
     ('admin.check_request_catalog()', '  IF NEW.home_rate IS NULL THEN
 ',
-     '  -- Several products can share a type: one that takes this client is enough.
-  IF NEW.currency <> ''MUR'' AND NOT EXISTS (SELECT 1 FROM admin.product_limits l WHERE l.product_type = NEW.product_type AND l.active
-       AND NEW.currency = ANY (l.currencies) AND (NOT l.paid_in_only OR EXISTS (
-         SELECT 1 FROM public.client_dossier c WHERE c.client_id = NEW.client_id AND c.income_currency = NEW.currency))) THEN
-    RAISE EXCEPTION ''You can ask for this in MUR, or in the currency you are paid in.'' USING ERRCODE = ''22023'';
+     '  -- Several products can share a type: one that takes this client in this currency is enough.
+  SELECT coalesce(max(c.income_currency), ''MUR'') INTO v_pay FROM public.client_dossier c WHERE c.client_id = NEW.client_id;
+  IF NOT EXISTS (SELECT 1 FROM admin.product_limits l WHERE l.product_type = NEW.product_type AND l.active AND NEW.currency = ANY (l.currencies)
+       AND (l.currency_rule = ''any'' OR NEW.currency = v_pay
+         OR (NEW.currency = ''MUR'' AND (l.currency_rule = ''pay_or_mur'' OR v_pay <> ALL (l.currencies) OR NOT admin.home_rates() ? v_pay)))) THEN
+    IF EXISTS (SELECT 1 FROM admin.product_limits l WHERE l.product_type = NEW.product_type AND l.active AND v_pay = ANY (l.currencies)) THEN
+      RAISE EXCEPTION ''Ask for this in %, the currency you are paid in.'', v_pay USING ERRCODE = ''22023'';
+    END IF;
+    RAISE EXCEPTION ''You can only ask for this in MUR.'' USING ERRCODE = ''22023'';
   END IF;
   IF NEW.home_rate IS NULL THEN
 '),
