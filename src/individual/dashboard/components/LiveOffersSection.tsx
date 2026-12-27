@@ -41,10 +41,11 @@ function productLabel(type: string) {
   return PRODUCT_LABELS[type] ?? "Request";
 }
 
-function fmtAmt(n: number) {
-  if (n >= 1_000_000) return `Rs ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `Rs ${(n / 1_000).toFixed(0)}k`;
-  return `Rs ${n}`;
+function fmtAmt(n: number, currency: string) {
+  const c = currency === "MUR" ? "Rs" : currency;
+  if (n >= 1_000_000) return `${c} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${c} ${(n / 1_000).toFixed(0)}k`;
+  return `${c} ${n}`;
 }
 
 // ─── sub-components ───────────────────────────────────────────
@@ -67,7 +68,7 @@ function BidRow({
   const { monthly } = bidFigures(bid, bidKind(request.productType));
   const figure = `${formatRate(yearly)}${aprName ? ` ${aprName}` : ""}`;
   const details = [
-    monthly !== null && `${formatAmount(Math.round(monthly))} a month`,
+    monthly !== null && `${formatAmount(Math.round(monthly), bid.currency)} a month`,
     bid.rateType === "variable" && "Variable",
     formatDistanceToNow(bid.submittedAt),
   ].filter(Boolean).join(" · ");
@@ -260,7 +261,7 @@ export function LiveOffersSection() {
       {/* Context line for the selected request */}
       {activeRequest && (
         <p className="text-[12px] text-muted font-medium mb-3">
-          {productLabel(activeRequest.productType)} · {fmtAmt(activeRequest.amount)}
+          {productLabel(activeRequest.productType)} · {fmtAmt(activeRequest.amount, activeRequest.currency)}
         </p>
       )}
 

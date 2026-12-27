@@ -4,8 +4,8 @@ import { useLoanTracker }          from "../hooks/useTracker";
 import { LoadError }               from "@/shared/ui/LoadError";
 import { cantLoad }                from "@/shared/lib/loadState";
 
-const fmtMUR = (v: number) =>
-  `MUR ${Number(v).toLocaleString("en-MU", { maximumFractionDigits: 0 })}`;
+const money = (v: number, currency: string) =>
+  `${currency} ${Number(v).toLocaleString("en-MU", { maximumFractionDigits: 0 })}`;
 
 const fmtDate = (s: string | null) =>
   s
@@ -16,9 +16,11 @@ const fmtDate = (s: string | null) =>
 
 interface TrackerTabProps {
   requestId: string;
+  /** The request's: the deal is in it. */
+  currency: string;
 }
 
-export function TrackerTab({ requestId }: TrackerTabProps) {
+export function TrackerTab({ requestId, currency }: TrackerTabProps) {
   const query = useLoanTracker(requestId);
   const tracker = query.data;
 
@@ -67,7 +69,7 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
         <div className="flex gap-4 text-[12px]">
           <div>
             <div className="text-[9px] text-muted uppercase tracking-widest font-bold">Amount</div>
-            <div className="font-bold text-ink">{fmtMUR(tracker.deal_amount)}</div>
+            <div className="font-bold text-ink">{money(tracker.deal_amount, currency)}</div>
           </div>
           <div>
             <div className="text-[9px] text-muted uppercase tracking-widest font-bold">Rate</div>

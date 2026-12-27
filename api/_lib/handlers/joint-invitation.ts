@@ -42,8 +42,8 @@ export function hashToken(rawToken: string): string {
   return `\\x${hex}`;
 }
 
-function fmtMUR(n: number): string {
-  return `MUR ${Number(n).toLocaleString()}`;
+function money(n: number, currency = "MUR"): string {
+  return `${currency} ${Number(n).toLocaleString()}`;
 }
 
 interface InvitationEmailParams {
@@ -51,6 +51,7 @@ interface InvitationEmailParams {
   inviterName: string;
   productType: string;
   amount: number;
+  currency?: string;
   rawToken: string;
   /** How long the link lives (app setting app.invitation_ttl_days). */
   ttlDays?: number;
@@ -65,7 +66,7 @@ export async function sendInvitationEmail(p: InvitationEmailParams): Promise<boo
     to: p.toEmail,
     subject: `${p.inviterName} invited you to a joint request on Ficium`,
     paragraphs: [
-      `${p.inviterName} has invited you to join a ${p.productType.replace(/_/g, " ")} request for ${fmtMUR(p.amount)} on Ficium.`,
+      `${p.inviterName} has invited you to join a ${p.productType.replace(/_/g, " ")} request for ${money(p.amount, p.currency)} on Ficium.`,
       `If you accept, you are both responsible for it. The link works for ${days} day${days === 1 ? "" : "s"}.`,
     ],
     button: { label: "Review and respond", href: `${appBaseUrl(p.requestOrigin)}/invite/${encodeURIComponent(p.rawToken)}` },

@@ -15,7 +15,7 @@ const api = (id: string, rate: number, at: string) => mapApiBid({
   amount_offered: 1_000_000, term_months: 60, submitted_at: at, benefits: [], allocations: [], conditions: {},
 });
 const show = (productType: string, bids: ReturnType<typeof api>[]) => {
-  hooks.requests = [{ id: "r", productType, amount: 1_000_000, status: "open", createdAt: "", bids, bidCount: bids.length, rateRange: null } satisfies RequestSummary];
+  hooks.requests = [{ id: "r", productType, amount: 1_000_000, currency: "MUR", status: "open", createdAt: "", bids, bidCount: bids.length, rateRange: null } satisfies RequestSummary];
   return render(<MemoryRouter><LiveOffersSection /></MemoryRouter>).container.textContent!;
 };
 

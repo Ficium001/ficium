@@ -73,12 +73,12 @@ async function _handler(req: any, res: any): Promise<void> {
   }
 
   const ownerRes = await fetch(
-    `${supabaseUrl}/rest/v1/requests?id=eq.${encodeURIComponent(requestId)}&select=client_id,status`,
+    `${supabaseUrl}/rest/v1/requests?id=eq.${encodeURIComponent(requestId)}&select=client_id,status,currency`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
   );
   if (!ownerRes.ok) return Response.error(res, "Request lookup failed", 502, "LOOKUP_FAILED");
 
-  const rows = (await ownerRes.json()) as Array<{ client_id: string; status: string }>;
+  const rows = (await ownerRes.json()) as Array<{ client_id: string; status: string; currency?: string }>;
   if (!rows.length) return Response.error(res, "Request not found", 404, "NOT_FOUND");
 
   try {
@@ -165,6 +165,7 @@ async function _handler(req: any, res: any): Promise<void> {
     rate:             Number(reveal.rate)           || 0,
     rate_type:        (reveal.rate_type as string)  ?? "fixed",
     amount_offered:   Number(reveal.amount_offered) || 0,
+    currency:         rows[0].currency,
     term_months:      reveal.term_months ? Number(reveal.term_months) : null,
     contact_days:     (reveal.contact_within_business_days as number | null) ?? null,
     answer_due_at:    (reveal.answer_due_at as string | null) ?? null,

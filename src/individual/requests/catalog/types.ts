@@ -82,6 +82,8 @@ const productSchema = z.object({
   minAmount:     z.number().int().min(0),
   maxAmount:     z.number().int().positive().max(10_000_000_000),
   defaultAmount: z.number().int().min(0),
+  /** Currencies it can be asked in; the limits stay in rupees. Rupees only when absent. */
+  currencies:    z.array(z.string().regex(/^[A-Z]{3}$/)).min(1).max(10).optional(),
   minTerm:       z.number().int().min(1),
   maxTerm:       z.number().int().max(600),
   defaultTerm:   z.number().int().min(1),
@@ -114,6 +116,8 @@ const catalogSchema = z.object({
   version:  z.literal(1),
   products: z.array(productSchema).max(60),
   quiz:     quizSchema,
+  /** Rupees for one unit of each currency, today. Added by the database, not part of what staff edit. */
+  fx:       z.record(z.string(), z.number().positive()).optional(),
 });
 
 export type Catalog = z.infer<typeof catalogSchema>;

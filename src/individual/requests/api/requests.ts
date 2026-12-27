@@ -40,6 +40,8 @@ export const statusLabel = (s: RequestStatus): string =>
 export type CreateRequestInput = {
   productType: ProductType;
   amount: number;
+  /** What amount is in. Rupees when absent. */
+  currency?: string;
   purpose: string;
   preferredTermMonths: number;
   maxRate?: number;
@@ -66,6 +68,7 @@ export type RequestDetail = {
   id: string;
   productType: ProductType;
   amount: number;
+  currency: string;
   purpose: string;
   preferredTermMonths: number;
   maxRate: number | null;
@@ -130,6 +133,8 @@ export type Bid = {
   rate: number;
   rateType: "fixed" | "variable";
   amountOffered: number;
+  /** The request's: every amount in the offer is in it. */
+  currency: string;
   termMonths: number;
   conditions: Record<string, unknown> | null;
   status: "submitted" | "accepted" | "rejected" | "expired" | "withdrawn";
@@ -192,6 +197,7 @@ export type RequestSummary = {
   id:          string;
   productType: string;
   amount:      number;
+  currency:    string;
   status:      RequestStatus;
   createdAt:   string;
   bids:        Bid[];
@@ -200,7 +206,7 @@ export type RequestSummary = {
   rateRange:   string | null;
 };
 
-type SummaryRow = { id: string; product_type: string; amount: number; status: RequestStatus; created_at: string };
+type SummaryRow = { id: string; product_type: string; amount: number; currency?: string; status: RequestStatus; created_at: string };
 
 /* ---------- Get my requests (list) ---------- */
 
@@ -209,11 +215,13 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
   const rows = need(await api.get<SummaryRow[]>("/requests"));
   const offers = await getOffers(rows.map((r) => r.id));
   return rows.map((r) => {
-    const bids = offers[r.id] ?? [];
+    const currency = r.currency ?? "MUR";
+    const bids = (offers[r.id] ?? []).map((b) => ({ ...b, currency }));
     return {
       id:          r.id,
       productType: r.product_type,
       amount:      r.amount,
+      currency,
       status:      r.status,
       createdAt:   r.created_at,
       bids,
@@ -318,16 +326,17 @@ export async function relistRequest(
 /* ---------- Get single request ---------- */
 
 type DetailRow = {
-  id: string; product_type: ProductType; amount: number; purpose: string; preferred_term_months: number; max_rate: number | null;
+  id: string; product_type: ProductType; amount: number; currency?: string; purpose: string; preferred_term_months: number; max_rate: number | null;
   decision_deadline: string | null; anonymized_brief: string; status: RequestStatus; created_at: string;
   named_bidder_consent: boolean | null; shared_on_posting: string[] | null;
   allocations: { product_type: ProductType; amount: number | null }[] | null;
   acceptance?: Record<string, unknown> | null;
 };
 
-function mapAcceptance(a: Record<string, unknown>, requestId: string): Acceptance {
+function mapAcceptance(a: Record<string, unknown>, requestId: string, currency?: string): Acceptance {
   return {
     bid: mapApiBid({
+      currency,
       id: a.bid_id, request_id: requestId, institution_id: a.institution_id, institution_name: a.institution_name, rate: a.rate,
       rate_type: a.rate_type, amount_offered: a.amount, term_months: a.term_months, fee_structure: a.terms, submitted_at: a.accepted_at,
     }),
@@ -350,6 +359,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     id:                  data.id,
     productType:         data.product_type,
     amount:              data.amount,
+    currency:            data.currency ?? "MUR",
     purpose:             data.purpose,
     preferredTermMonths: data.preferred_term_months,
     maxRate:             data.max_rate,
@@ -360,7 +370,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     allocations:         data.allocations?.map((a) => ({ productType: a.product_type, amount: a.amount })) ?? null,
     namedBidderConsent:  data.named_bidder_consent === true,
     sharedOnPosting:     data.shared_on_posting ?? [],
-    acceptance:          data.acceptance ? mapAcceptance(data.acceptance, data.id) : null,
+    acceptance:          data.acceptance ? mapAcceptance(data.acceptance, data.id, data.currency) : null,
   };
 }
 
@@ -406,6 +416,7 @@ export function mapApiBid(b: Record<string, unknown>): Bid {
     rate:            Number(b.rate) || 0,
     rateType:        (b.rate_type as "fixed" | "variable") ?? "fixed",
     amountOffered:   b.amount_offered as number,
+    currency:        (b.currency as string | undefined) ?? "MUR",
     termMonths:      b.term_months as number,
     conditions:      b.conditions as Record<string, unknown> | null,
     acceptBy:        (b.expires_at as string | null) ?? null,

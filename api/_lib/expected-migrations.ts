@@ -52,4 +52,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20261230090000_banks_own_copies",
   "20261231150000_money_totals_in_rupees",
   "20261231160000_catalogue_sync_delete",
+  "20270101090000_request_currency",
 ];

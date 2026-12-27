@@ -115,6 +115,23 @@ describe("home loan flow", () => {
       productAnswers: { purpose: "University fees", study_place: "Abroad", urgency: "No rush" } }));
   });
 
+  it("a deposit starts in rupees, can be asked in dollars, and is sent in them", async () => {
+    const { DEFAULT_CATALOG } = await import("../catalog/defaults");
+    get.mockResolvedValue({ data: { ...DEFAULT_CATALOG, fx: { USD: 50, EUR: 55 } }, error: null });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    await open("/requests/new?type=fixed_deposit");
+    const ccy = await screen.findByLabelText<HTMLSelectElement>("Currency");
+    expect(ccy.value).toBe("MUR");
+    expect([...ccy.options].map((o) => o.value)).toEqual(["MUR", "USD", "EUR"]);
+    await act(async () => { fireEvent.change(ccy, { target: { value: "USD" } }); });
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "10,000" } });
+    await tap(/Continue/); await tap("12 months"); await tap("No — fixed term");
+    await screen.findByText("Post request");
+    expect(document.body.textContent).toMatch(/10,000/);
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ productType: "fixed_deposit", amount: 10_000, currency: "USD" }));
+  });
+
   it("the list opens each product's own page, with no average on it", async () => {
     get.mockResolvedValue({ data: null, error: { message: "not there" } });
     await open("/requests/new");
