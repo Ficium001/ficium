@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { uploadVaultDocument } from "@/individual/vault/api/vault";
-import { formatMUR } from "@/shared/lib/format";
+import { formatAmount, formatMUR } from "@/shared/lib/format";
 import { LOANS, WORK, type Seen } from "./income";
 
 const n = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
@@ -19,8 +19,9 @@ function seenRows(s: Seen): [label: string, value: string][] {
   const work = take("employment_status"), years = n(take("years_employed")), kind = take("employment_type");
   add("Your work", work ? [WORK[String(work)] ?? String(work), kind ? String(kind) : "", years != null ? `${years} ${years === 1 ? "year" : "years"}` : ""].filter(Boolean).join(", ") : null);
   const income = n(take("gross_monthly_income"));
+  const paidIn = take("income_currency"), own = n(take("income_amount"));
   const basis = take("income_basis"); take("income_verified");
-  add("Pay", income != null ? `${money(income)} a month, ${basis === "payslip_provided" ? "with a payslip" : "as you told us"}` : null);
+  add("Pay", income != null ? `${own != null ? `${formatAmount(Math.round(own), String(paidIn))} a month, about ${money(income)}` : `${money(income)} a month`}, ${basis === "payslip_provided" ? "with a payslip" : "as you told us"}` : null);
   const repay = n(take("existing_monthly_repayment")), today = n(take("dsr_current_pct"));
   add("You repay now", repay == null ? null : repay === 0 ? "Nothing" : `${money(repay)} a month${today != null ? `, ${Math.round(today)}% of your pay` : ""}`);
   const post = n(take("dsr_post_pct")), rate = n(take("dsr_example_rate"));

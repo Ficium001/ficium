@@ -109,7 +109,7 @@ describe("KYC verify records the outcome server-side", () => {
     expect(saved.p_submission.flags.join()).toMatch(/another account/);
     expect(Object.keys(answer).sort()).toEqual(["ok", "reason", "referenceId"]);
     expect(answer.reason).toMatch(/Contact Ficium support/);
-    expect(JSON.stringify(answer)).not.toMatch(/another account|similarity|96/);
+    expect(JSON.stringify(answer).replaceAll(String(answer.referenceId), "")).not.toMatch(/another account|similarity|96/); // the reference is made of the time
   });
 
   it("refuses without a signed-in user", async () => {

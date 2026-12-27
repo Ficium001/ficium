@@ -44,7 +44,7 @@ SELECT pg_temp.is('a deposit', pg_temp.post('fixed_deposit'), 'posted');
 SELECT pg_temp.is('no income', pg_temp.save('employed', 0, 3, NULL), 'Enter what you earn each month.');
 SELECT pg_temp.is('no work', pg_temp.save('astronaut', 45000, 3, NULL), 'Choose how you earn.');
 SELECT pg_temp.is('saved', pg_temp.save('employed', 45000, 3, jsonb_build_array(pg_temp.debt('personal', 'Blue Bay Bank', 90000, 5000))), 'ok');
-SELECT pg_temp.is('kept', public.my_income() - 'confirmed_at' - 'loans', '{"work":"employed","income":45000.00,"years":3,"current":true}'::jsonb);
+SELECT pg_temp.is('kept', public.my_income() - 'confirmed_at' - 'loans', '{"work":"employed","income":45000.00,"income_currency":"MUR","income_amount":45000.00,"years":3,"current":true}'::jsonb);
 SELECT pg_temp.is('a loan now', pg_temp.post('personal_loan'), 'posted');
 
 -- What banks get: told, not checked, and interest counted. 300,000 over 36 months at 9% is 9,539.92 a month.

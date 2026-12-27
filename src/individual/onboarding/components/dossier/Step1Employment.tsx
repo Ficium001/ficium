@@ -12,10 +12,12 @@ interface Step1Props {
   errors:           FieldErrors<DossierInput>;
   setValue:         UseFormSetValue<DossierInput>;
   employmentStatus: DossierData["employmentStatus"] | undefined;
+  /** What the main income can be in. */
+  currencies:       string[];
   onNext:           () => void;
 }
 
-export function Step1Employment({ control, register, errors, setValue, employmentStatus, onNext }: Step1Props) {
+export function Step1Employment({ control, register, errors, setValue, employmentStatus, currencies, onNext }: Step1Props) {
   return (
     <div className="flex flex-col gap-6 pt-4 animate-in fade-in slide-in-from-right-4 duration-300">
       <div>
@@ -160,11 +162,16 @@ export function Step1Employment({ control, register, errors, setValue, employmen
       {employmentStatus && (
         <div className="flex flex-col gap-4 p-4 rounded-2xl bg-white border border-ink/[0.07] animate-in fade-in duration-200">
           <div className="text-xs font-bold text-muted uppercase tracking-wider">Monthly income</div>
+          {currencies.length > 1 && (
+            <Field label="I am paid in" htmlFor="incomeCurrency">
+              <Select id="incomeCurrency" {...register("incomeCurrency")}>{currencies.map((c) => <option key={c} value={c}>{c}</option>)}</Select>
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Main income (MUR)" htmlFor="monthlyIncome" error={errors.monthlyIncome?.message}>
+            <Field label={currencies.length > 1 ? "Main income" : "Main income (MUR)"} htmlFor="monthlyIncome" error={errors.monthlyIncome?.message}>
               <Input id="monthlyIncome" type="number" inputMode="numeric" placeholder="65 000" invalid={!!errors.monthlyIncome} {...register("monthlyIncome", { valueAsNumber: true })} />
             </Field>
-            <Field label="Additional income" htmlFor="additionalIncome" optional>
+            <Field label={currencies.length > 1 ? "Other, in MUR" : "Additional income"} htmlFor="additionalIncome" optional>
               <Input id="additionalIncome" type="number" inputMode="numeric" placeholder="0" {...register("additionalIncome", { valueAsNumber: true })} />
             </Field>
           </div>

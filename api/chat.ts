@@ -56,7 +56,7 @@ function fmtProfile(p: Record<string, unknown>): string {
   return [
     `Name: ${p.full_name ?? "Unknown"}`,
     `Employment: ${p.employment_status ?? "not provided"}`,
-    `Monthly income: ${fmt(p.monthly_income)}`,
+    `Monthly income: ${p.income_amount ? `${p.income_currency} ${Number(p.income_amount).toLocaleString()} (about ${fmt(p.monthly_income)})` : fmt(p.monthly_income)}`,
     `Monthly expenses: ${fmt(p.monthly_expenses)}`,
     `Monthly loan payments: ${fmt(p.monthly_loan_payments)}`,
     `Monthly savings: ${fmt(p.monthly_savings)}`,

@@ -22,9 +22,9 @@ export type HealthResult = {
 
 const n = (v: unknown) => Number(v) || 0;
 
-/** Totals from a possibly half-filled form. */
-export function summarise(data: Partial<DossierInput>) {
-  const totalIncome = n(data.monthlyIncome) + n(data.additionalIncome);
+/** Totals from a possibly half-filled form, in rupees. `rate`: rupees for one unit of the currency of the main income. */
+export function summarise(data: Partial<DossierInput>, rate = 1) {
+  const totalIncome = Math.round(n(data.monthlyIncome) * rate) + n(data.additionalIncome);
   const totalAssets = [
     data.savings, data.investments, data.propertyValue,
     data.vehicleValue, data.businessAssets, data.otherAssets,
@@ -51,6 +51,6 @@ export function presentScore(score: number | null) {
   return              { score, colour: "var(--color-danger-bright)", label: "Weak",      insight: "Banks will see this as high risk." };
 }
 
-export function calcHealth(data: Partial<DossierInput>, score: number | null): HealthResult {
-  return { ...summarise(data), ...presentScore(score) };
+export function calcHealth(data: Partial<DossierInput>, score: number | null, rate = 1): HealthResult {
+  return { ...summarise(data, rate), ...presentScore(score) };
 }

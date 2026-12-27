@@ -69,6 +69,8 @@ export type RequestDetail = {
   productType: ProductType;
   amount: number;
   currency: string;
+  /** Rupees for one unit of currency the day it was posted. */
+  homeRate: number;
   purpose: string;
   preferredTermMonths: number;
   maxRate: number | null;
@@ -326,7 +328,7 @@ export async function relistRequest(
 /* ---------- Get single request ---------- */
 
 type DetailRow = {
-  id: string; product_type: ProductType; amount: number; currency?: string; purpose: string; preferred_term_months: number; max_rate: number | null;
+  id: string; product_type: ProductType; amount: number; currency?: string; home_rate?: number; purpose: string; preferred_term_months: number; max_rate: number | null;
   decision_deadline: string | null; anonymized_brief: string; status: RequestStatus; created_at: string;
   named_bidder_consent: boolean | null; shared_on_posting: string[] | null;
   allocations: { product_type: ProductType; amount: number | null }[] | null;
@@ -360,6 +362,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     productType:         data.product_type,
     amount:              data.amount,
     currency:            data.currency ?? "MUR",
+    homeRate:            data.home_rate ?? 1,
     purpose:             data.purpose,
     preferredTermMonths: data.preferred_term_months,
     maxRate:             data.max_rate,

@@ -10,6 +10,7 @@ import { useAuth }                       from "@/features/auth/context/AuthConte
 import { useProfile, useBankReadiness }  from "@/individual/dashboard/hooks/useDashboard";
 import { PageShell, LoadError }          from "@/shared/ui";
 import { cantLoad }                      from "@/shared/lib/loadState";
+import { formatAmount }                  from "@/shared/lib/format";
 import {
   ProfileSection, InfoRow, EmptySection,
   LoadingScreen, IdentityEditForm, LockedIdentityNote, AddressEditForm,
@@ -296,7 +297,7 @@ export default function Profile() {
             {profile?.hasDossier ? (
               <>
                 <InfoRow icon={<Briefcase size={14} />}   label="Employment"     value={formatEmployment(profile.employmentStatus)} />
-                <InfoRow icon={<DollarSign size={14} />}  label="Monthly income" value={profile.monthlyIncome ? formatMUR(profile.monthlyIncome) : "—"} sensitive hidden={hidden} onToggle={() => setHidden((h) => !h)} />
+                <InfoRow icon={<DollarSign size={14} />}  label="Monthly income" value={profile.incomeAmount ? `${formatAmount(profile.incomeAmount, profile.incomeCurrency)}, about ${formatMUR(Math.round(profile.monthlyIncome ?? 0))}` : profile.monthlyIncome ? formatMUR(profile.monthlyIncome) : "—"} sensitive hidden={hidden} onToggle={() => setHidden((h) => !h)} />
                 <InfoRow icon={<Wallet size={14} />}      label="Net worth"      value={profile.totalNetWorth ? formatMUR(profile.totalNetWorth) : "—"} sensitive hidden={hidden} />
                 <InfoRow icon={<AlertCircle size={14} />} label="Existing loans" value={profile.hasExistingLoans ? "Yes" : "No"} />
                 <InfoRow icon={<ShieldCheck size={14} />} label="Compliance"     value={

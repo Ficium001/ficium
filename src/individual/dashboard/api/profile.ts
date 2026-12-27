@@ -12,7 +12,8 @@ type ProfileScores = {
 type ProfileCore = {
   userId: string; email: string; fullName: string | null; firstName: string | null;
   kycStatus: "pending" | "pending_review" | "under_review" | "verified" | "rejected"; employmentStatus: string | null;
-  monthlyIncome: number | null; totalNetWorth: number | null;
+  /** In rupees; incomeAmount is the pay in incomeCurrency when that is another currency. */
+  monthlyIncome: number | null; incomeCurrency: string; incomeAmount: number | null; totalNetWorth: number | null;
   hasExistingLoans: boolean; isPep: boolean; eddRequired: boolean;
   addressLine1: string | null; city: string | null; country: string | null;
 };
@@ -27,7 +28,7 @@ type ProfileRow = {
   kyc_verified: boolean | null; proof_of_address_done: boolean | null; financial_profile_done: boolean | null;
   source_of_wealth_done: boolean | null; completion_percent: number | null;
   address_line_1: string | null; city: string | null; country: string | null; employment_status: string | null;
-  monthly_income: number | null; total_net_worth: number | null; has_existing_loans: boolean | null; is_pep: boolean | null;
+  monthly_income: number | null; income_currency?: string | null; income_amount?: number | null; total_net_worth: number | null; has_existing_loans: boolean | null; is_pep: boolean | null;
   enhanced_due_diligence_required: boolean | null;
   health_score: number | null; risk_score: number | null; affordability_score: number | null;
 };
@@ -50,7 +51,7 @@ export async function getProfileSummary(): Promise<ProfileSummary | null> {
     firstName: data.first_name, kycStatus: data.kyc_status,
     addressLine1: data.address_line_1 ?? null, city: data.city ?? null,
     country: data.country ?? null, employmentStatus: data.employment_status ?? null,
-    monthlyIncome: data.monthly_income ?? null, totalNetWorth: data.total_net_worth ?? null,
+    monthlyIncome: data.monthly_income ?? null, incomeCurrency: data.income_currency ?? "MUR", incomeAmount: data.income_amount ?? null, totalNetWorth: data.total_net_worth ?? null,
     hasExistingLoans: data.has_existing_loans ?? false, isPep: data.is_pep ?? false,
     eddRequired: data.enhanced_due_diligence_required ?? false,
     healthScore: data.health_score ?? null, riskScore: data.risk_score ?? null,
