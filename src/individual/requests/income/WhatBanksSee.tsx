@@ -7,8 +7,6 @@ import { LOANS, WORK, type Seen } from "./income";
 
 const n = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const money = (v: unknown) => formatMUR(Math.round(Number(v)));
-const BANDS: Record<string, string> = { negative: "Below zero", "< 500k": "Under Rs 500,000", "500k-1M": "Rs 500,000 to 1 million", "1M-5M": "Rs 1 to 5 million",
-  "5M-10M": "Rs 5 to 10 million", "10M-25M": "Rs 10 to 25 million", "25M-50M": "Rs 25 to 50 million", "> 50M": "Over Rs 50 million" };
 
 /** One line per fact. A figure with no line of its own still shows, under its plain name: nothing is sent unseen. */
 function seenRows(s: Seen): [label: string, value: string][] {
@@ -34,8 +32,8 @@ function seenRows(s: Seen): [label: string, value: string][] {
   const owed = n(take("existing_loan_balance"));
   add("You owe in total", owed ? money(owed) : null);
   take("has_existing_loans");
-  const worth = take("net_worth_band");
-  add("What you own, less what you owe", worth ? BANDS[String(worth)] ?? String(worth) : null);
+  // The figure goes to Ficium, not to banks: each bank reads one of its own ranges.
+  add("What you own, less what you owe", n(take("net_worth")) != null ? "A range only, never the exact figure" : null);
   const age = n(take("age"));
   add("Your age", age != null ? String(age) : null);
   const scores = [["health", n(take("health_score"))], ["risk", n(take("risk_score"))], ["affordability", n(take("affordability_score"))]] as const;

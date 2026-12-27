@@ -55,5 +55,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20270101090000_request_currency",
   "20270102090000_loan_currency",
   "20270103090000_tier_a",
-  "20270104090000_wealth_bands",
+  "20270104090000_net_worth_for_each_bank",
 ];
