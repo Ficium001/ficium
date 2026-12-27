@@ -14,6 +14,7 @@ interface AcceptedPayload {
   rate:             number;   // decimal e.g. 0.02 = 2%
   rate_type:        string;
   amount_offered:   number;
+  currency?:        string;
   term_months:      number | null;
   /** Business days the bank promised, or null: no time is promised. */
   contact_days:     number | null;
@@ -21,10 +22,10 @@ interface AcceptedPayload {
   answer_due_at:    string | null;
 }
 
-function fmtMUR(n: number): string {
-  if (n >= 1_000_000) return `MUR ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `MUR ${Math.round(n / 1_000)}K`;
-  return `MUR ${n.toLocaleString()}`;
+function money(n: number, currency = "MUR"): string {
+  if (n >= 1_000_000) return `${currency} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${currency} ${Math.round(n / 1_000)}K`;
+  return `${currency} ${n.toLocaleString()}`;
 }
 
 export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<void> {
@@ -51,7 +52,7 @@ export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<
       user_id:  p.client_id,
       kind:     "bid_accepted",
       title:    due ? `${p.institution_name} is checking your file` : `Offer accepted — ${p.institution_name} will be in touch`,
-      body:     `You accepted ${fmtMUR(p.amount_offered)} at ${rateDisplay}% p.a.${termStr}.${contact}`,
+      body:     `You accepted ${money(p.amount_offered, p.currency)} at ${rateDisplay}% p.a.${termStr}.${contact}`,
       link:     `/requests/${p.request_id}`,
       metadata: { bid_id: p.bid_id, request_id: p.request_id },
     });

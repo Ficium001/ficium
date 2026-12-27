@@ -2,7 +2,7 @@
  * @module requests/catalog/defaults
  * The built-in product catalogue: the setup the app had in code before it moved
  * to the admin site, and the copy it falls back to if the admin one can't be read.
- * The admin database starts from the same content (ficium-admin, db/admin-db/app_admin/0022 and 0028).
+ * The admin database starts from the same content (ficium-admin, db/admin-db/app_admin/0022, 0028 and 0029).
  */
 import type { Catalog } from "./types";
 
@@ -858,6 +858,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 60,
       "defaultTerm": 12,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "deposit"
       ],
@@ -904,18 +910,6 @@ export const DEFAULT_CATALOG: Catalog = {
           "required": true
         },
         {
-          "key": "currency",
-          "question": "In which currency?",
-          "type": "select",
-          "options": [
-            "MUR",
-            "USD",
-            "EUR",
-            "GBP"
-          ],
-          "required": true
-        },
-        {
           "key": "withdrawal",
           "question": "Do you need early access?",
           "type": "select",
@@ -944,6 +938,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 12,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "savings"
       ],
@@ -995,18 +995,6 @@ export const DEFAULT_CATALOG: Catalog = {
             "Every month"
           ],
           "required": true
-        },
-        {
-          "key": "currency",
-          "question": "In which currency?",
-          "type": "select",
-          "options": [
-            "MUR",
-            "USD",
-            "EUR",
-            "GBP"
-          ],
-          "required": true
         }
       ]
     },
@@ -1026,6 +1014,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "monthly"
       ],
@@ -1122,6 +1116,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 60,
       "defaultTerm": 24,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [],
       "info": {
         "about": "You say how much you have, for how long and how much risk you accept. Providers then propose savings or investment products.",
@@ -1213,6 +1213,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 12,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "shares"
       ],
@@ -1319,6 +1325,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "funds"
       ],
@@ -1422,6 +1434,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 24,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "bonds"
       ],
@@ -1479,19 +1497,6 @@ export const DEFAULT_CATALOG: Catalog = {
           "required": true
         },
         {
-          "key": "currency",
-          "question": "In which currency?",
-          "type": "select",
-          "options": [
-            "MUR",
-            "USD",
-            "EUR",
-            "GBP",
-            "Mixed"
-          ],
-          "required": true
-        },
-        {
           "key": "rollover",
           "question": "At maturity, would you reinvest?",
           "type": "select",
@@ -1520,6 +1525,12 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 120,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
       "aliases": [
         "offshore"
       ],
@@ -1549,20 +1560,8 @@ export const DEFAULT_CATALOG: Catalog = {
         {
           "key": "__amount",
           "question": "How much do you want to invest offshore?",
-          "subtext": "Amount in MUR equivalent",
+          "subtext": "Amount in MUR",
           "type": "amount"
-        },
-        {
-          "key": "currency",
-          "question": "Preferred currency?",
-          "type": "select",
-          "options": [
-            "USD",
-            "EUR",
-            "GBP",
-            "Mixed / No preference"
-          ],
-          "required": true
         },
         {
           "key": "geography",

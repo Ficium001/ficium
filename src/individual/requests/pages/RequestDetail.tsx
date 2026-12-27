@@ -46,7 +46,7 @@ const TABS: { id: TabId; label: string; icon: React.ElementType; acceptedOnly?: 
 const JOURNEY_STEPS = ["Submitted", "Under Review", "Providers Bidding", "Offer Ready"];
 
 /* ── Helpers ── */
-const fmt     = (v: number) => v >= 1_000_000 ? `MUR ${(v/1_000_000).toFixed(1)}M` : `MUR ${Number(v).toLocaleString()}`;
+const fmt     = (v: number, currency = "MUR") => v >= 1_000_000 ? `${currency} ${(v/1_000_000).toFixed(1)}M` : `${currency} ${Number(v).toLocaleString()}`;
 const fmtDate = (s: string) => new Date(s).toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
 
 /* ── Plan tab ── */
@@ -72,7 +72,7 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
           <div>
             <div className="text-[12px] text-muted font-semibold mb-0.5">Amount requested</div>
             <div className="font-display text-[40px] font-extrabold text-ficium leading-none">
-              {fmt(request.amount)}
+              {fmt(request.amount, request.currency)}
             </div>
           </div>
           <div className="text-right">
@@ -319,7 +319,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4">
           <DetailRow label="Product"   value={formatProductType(request.productType)} />
-          <DetailRow label="Amount"    value={fmt(request.amount)} bold />
+          <DetailRow label="Amount"    value={fmt(request.amount, request.currency)} bold />
           <DetailRow label="Term"      value={`${request.preferredTermMonths} months`} />
           {request.maxRate && <DetailRow label="Max rate"  value={`${request.maxRate}% a year`} />}
           <DetailRow label="Submitted" value={fmtDate(request.createdAt)} />
@@ -345,7 +345,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
               <div key={a.productType} className="flex items-center justify-between px-3 py-2.5 bg-paper rounded-xl">
                 <span className="text-[14px] font-medium text-ink">{formatProductType(a.productType)}</span>
                 <span className="text-[14px] font-semibold text-ink">
-                  {a.amount != null ? fmt(a.amount) : <span className="text-muted font-normal">Institution to decide</span>}
+                  {a.amount != null ? fmt(a.amount, request.currency) : <span className="text-muted font-normal">Institution to decide</span>}
                 </span>
               </div>
             ))}
@@ -524,7 +524,7 @@ export default function RequestDetail() {
                 {formatProductType(request.productType)}
               </div>
               <h1 className="font-display text-[28px] sm:text-[34px] font-extrabold tracking-display leading-tight">
-                {fmt(request.amount)}
+                {fmt(request.amount, request.currency)}
               </h1>
             </div>
             <div className="ml-auto flex items-center gap-2">
@@ -598,7 +598,7 @@ export default function RequestDetail() {
         {tab === "bids"      && (
           <BidsTab bids={bids} request={request} sort={bidSort} onSort={setBidSort} onAccept={handleAccept} />
         )}
-        {tab === "tracker"   && <TrackerTab requestId={id!} />}
+        {tab === "tracker"   && <TrackerTab requestId={id!} currency={request.currency} />}
         {tab === "chat"      && (
           <div className="rounded-2xl overflow-hidden border border-ink/8 bg-white" style={{ height: "520px", display: "flex", flexDirection: "column" }}>
             <ChatPanel requestId={id!} />

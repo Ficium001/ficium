@@ -46,10 +46,11 @@ function journeyProgress(r: RequestSummary) {
   return 0;
 }
 
-function fmtAmt(n: number) {
-  if (n >= 1_000_000) return `Rs ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `Rs ${(n / 1_000).toFixed(0)}k`;
-  return `Rs ${n}`;
+function fmtAmt(n: number, currency: string) {
+  const c = currency === "MUR" ? "Rs" : currency;
+  if (n >= 1_000_000) return `${c} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${c} ${(n / 1_000).toFixed(0)}k`;
+  return `${c} ${n}`;
 }
 
 function timeAgo(dateStr: string) {
@@ -111,7 +112,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         <div>
           <p className="text-[11px] text-muted font-medium mb-0.5">{cfg.label}</p>
           <p className="font-display text-[32px] font-extrabold text-ink leading-none tracking-tight">
-            {fmtAmt(request.amount)}
+            {fmtAmt(request.amount, request.currency)}
           </p>
           <p className="text-[11px] text-muted mt-1 flex items-center gap-1">
             <Clock size={10} /> {timeAgo(request.createdAt)}

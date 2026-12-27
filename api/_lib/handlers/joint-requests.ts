@@ -50,7 +50,7 @@ export async function invitationPreview(req: { query?: Record<string, unknown> }
   if (!invitation) return Response.error(res, SAID.invitation_not_found[1], 404, "NOT_FOUND");
 
   const [{ data: request }, { data: inviter }] = await Promise.all([
-    db().from("requests").select("product_type, amount, purpose").eq("id", invitation.request_id).single(),
+    db().from("requests").select("product_type, amount, currency, purpose").eq("id", invitation.request_id).single(),
     db().from("clients").select("first_name, full_name").eq("id", invitation.inviter_client_id).single(),
   ]);
 
@@ -60,7 +60,7 @@ export async function invitationPreview(req: { query?: Record<string, unknown> }
     proposedRole: invitation.proposed_role,
     inviterFirstName: inviter?.first_name ?? (inviter?.full_name ?? "Your partner").split(" ")[0],
     request: request
-      ? { productType: request.product_type, amount: request.amount, purpose: request.purpose }
+      ? { productType: request.product_type, amount: request.amount, currency: request.currency, purpose: request.purpose }
       : null,
   });
 }
@@ -83,7 +83,7 @@ export async function invitationCreate(body: unknown, userId: string, res: Res, 
   const { requestId, invitedEmail, invitedPhone, proposedRole, proposedLiability, proposedOwnershipBps } = input.data;
 
   const { data: request, error } = await db()
-    .from("requests").select("id, client_id, product_type, amount, status").eq("id", requestId).maybeSingle();
+    .from("requests").select("id, client_id, product_type, amount, currency, status").eq("id", requestId).maybeSingle();
   if (error) return failed(res, "create: request", error);
   // Someone else's request reads as not there: its existence is not ours to confirm.
   if (!request || request.client_id !== userId) return Response.error(res, "We couldn't find this request.", 404, "NOT_FOUND");
@@ -121,6 +121,7 @@ export async function invitationCreate(body: unknown, userId: string, res: Res, 
     inviterName: inviter?.full_name ?? "Your partner",
     productType: request.product_type,
     amount: Number(request.amount),
+    currency: request.currency,
     rawToken,
     ttlDays,
     requestOrigin,
@@ -188,7 +189,7 @@ export async function getCouple(userId: string, res: Res): Promise<void> {
   for (const row of participantRows ?? []) partners.set(row.request_id, (partners.get(row.request_id) ?? 0) + 1);
   const shared = [...partners.entries()].filter(([, n]) => n === 2).map(([id]) => id);
   const { data: jointRequests } = shared.length
-    ? await db().from("requests").select("id, product_type, amount, status, created_at").in("id", shared).order("created_at", { ascending: false })
+    ? await db().from("requests").select("id, product_type, amount, currency, status, created_at").in("id", shared).order("created_at", { ascending: false })
     : { data: [] };
 
   return Response.ok(res, {

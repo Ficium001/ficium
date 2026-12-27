@@ -14,13 +14,14 @@ interface ExpiringPayload {
   client_id:    string;
   product_type: string;
   amount:       number;
+  currency?:    string;
   deadline:     string;
 }
 
-function fmtMUR(n: number): string {
-  if (n >= 1_000_000) return `MUR ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `MUR ${Math.round(n / 1_000)}K`;
-  return `MUR ${n.toLocaleString()}`;
+function money(n: number, currency = "MUR"): string {
+  if (n >= 1_000_000) return `${currency} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${currency} ${Math.round(n / 1_000)}K`;
+  return `${currency} ${n.toLocaleString()}`;
 }
 
 function fmtProductLabel(code: string): string {
@@ -41,7 +42,7 @@ export async function handle(body: unknown, res: any): Promise<void> {
 
   const db     = getServiceDb();
   const label  = fmtProductLabel(p.product_type ?? "");
-  const amount = fmtMUR(Number(p.amount) || 0);
+  const amount = money(Number(p.amount) || 0, p.currency);
   const now    = new Date().toISOString();
 
   // Idempotency

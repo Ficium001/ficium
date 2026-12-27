@@ -9,12 +9,12 @@ import type { Bid, RequestDetail } from "@/individual/requests/api/requests";
 
 const bid = (id: string, rate: number, over: Partial<Bid> = {}): Bid => ({
   id, requestId: "r", bankId: id, institutionName: `Bank ${id}`, rate, rateType: "fixed",
-  amountOffered: 1_000_000, termMonths: 60, terms: {}, acceptBy: null, conditions: {}, conditionsText: null, status: "submitted",
+  amountOffered: 1_000_000, currency: "MUR", termMonths: 60, terms: {}, acceptBy: null, conditions: {}, conditionsText: null, status: "submitted",
   submittedAt: `2026-12-20T0${id.charCodeAt(0) - 64}:00:00Z`, createdAt: "", source: "institution",
   benefits: [], allocations: [], institutionDisclosure: "named", identityShared: false, ...over,
 });
 const request = (over: Partial<RequestDetail> = {}): RequestDetail => ({
-  id: "r", productType: "personal_loan", amount: 1_000_000, purpose: "", preferredTermMonths: 60, maxRate: null,
+  id: "r", productType: "personal_loan", amount: 1_000_000, currency: "MUR", purpose: "", preferredTermMonths: 60, maxRate: null,
   decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, sharedOnPosting: [], acceptance: null, ...over,
 });
 

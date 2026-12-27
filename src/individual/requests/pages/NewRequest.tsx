@@ -23,6 +23,9 @@ import { WhatBanksSee } from "../income/WhatBanksSee";
 import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
+import { currenciesFor, currencyOf, homeCurrency, inCurrency, limitsIn, moved, rateOf, type Rates } from "../lib/currency";
+import { AmountField } from "../components/AmountField";
+import { formatAmount } from "@/shared/lib/format";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
 import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
@@ -92,7 +95,7 @@ function buildPurpose(answers: Record<string, string>): string {
 /* ─── Single question screen ─────────────────────────────── */
 function QuestionScreen({
   question: rawQuestion, product, answers, onAnswer, onAdvance, onBack, onSkip,
-  questionNum, totalQuestions,
+  questionNum, totalQuestions, currency, fx,
 }: {
   question:        Question;
   product:         Product;
@@ -103,6 +106,8 @@ function QuestionScreen({
   onSkip?:         () => void;
   questionNum:     number;
   totalQuestions:  number;
+  currency:        string;
+  fx?:             Rates;
 }) {
   const question = resolveQuestion(rawQuestion, answers);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -115,7 +120,8 @@ function QuestionScreen({
   }, [question.key, answers]);
 
   // For amount/term: read from __amount/__term special keys
-  const amountVal = Number(answers["__amount"] || product.defaultAmount);
+  const range = limitsIn(product, currency, fx);
+  const amountVal = Number(answers["__amount"] || range.defaultAmount);
   const termVal   = Number(answers["__term"]   || product.defaultTerm);
 
   // Price / financing / own contribution, for asset finance.
@@ -138,7 +144,7 @@ function QuestionScreen({
 
   const handleContinue = () => {
     if (question.type === "financing" || question.type === "choices") { onAdvance(); return; }
-    if (question.type === "amount") { onAnswer("__amount", String(amountVal)); onAdvance(); return; }
+    if (question.type === "amount") { onAnswer("__currency", currency); onAnswer("__amount", String(amountVal)); onAdvance(); return; }
     if (question.type === "term")   { onAnswer("__term",   String(termVal));   onAdvance(); return; }
     onAnswer(question.key, localVal);
     onAdvance();
@@ -166,30 +172,21 @@ function QuestionScreen({
 
       {/* Question */}
       <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">
-        {question.question}
+        {inCurrency(question.question, currency)}
       </h2>
       {question.subtext && (
         // The catalogue's wording may promise "not your name": true only while the name is not shown on posting.
-        <p className="text-[13px] text-muted mb-6">{namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, "")}</p>
+        <p className="text-[13px] text-muted mb-6">{inCurrency(namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, ""), currency)}</p>
       )}
       {!question.subtext && <div className="mb-6" />}
 
       {/* Input */}
       <div className="flex-1">
 
-        {/* Amount slider */}
         {question.type === "amount" && (
-          <div className="space-y-4">
-            <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(amountVal)}</div>
-            <input type="range" min={product.minAmount} max={product.maxAmount} step={product.minAmount} value={amountVal}
-              onChange={e => onAnswer("__amount", e.target.value)} className="w-full" />
-            <div className="flex justify-between text-[11px] text-muted">
-              <span>{fmtMUR(product.minAmount)}</span><span>{fmtMUR(product.maxAmount)}</span>
-            </div>
-            <input type="number" value={amountVal}
-              onChange={e => onAnswer("__amount", String(Math.min(product.maxAmount, Math.max(product.minAmount, Number(e.target.value)))))}
-              className="w-full bg-surface border border-ink/10 rounded-xl px-4 py-3 text-[16px] font-bold text-ink outline-hidden focus:border-ficium transition-colors" />
-          </div>
+          <AmountField value={amountVal} currency={currency} currencies={currenciesFor(product, fx)} min={range.minAmount} max={range.maxAmount}
+            onAmount={(n) => onAnswer("__amount", String(n))}
+            onCurrency={(to) => { onAnswer("__amount", String(moved(amountVal, currency, to, product, fx))); onAnswer("__currency", to); }} />
         )}
 
         {question.type === "choices" && (
@@ -317,7 +314,7 @@ function draftSummary(d: RequestDraft, products: Product[]): string {
   const p = d.productType ? products.find(x => x.code === d.productType) ?? products.find(x => x.type === d.productType) : null;
   if (p) {
     const amt = Number(d.answers["__amount"]);
-    return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
+    return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${formatAmount(amt, d.answers["__currency"])}` : p.label;
   }
   if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
   return "Finding the right product for you";
@@ -375,8 +372,11 @@ export default function NewRequest() {
   const credit = stage === "review" && !!product && needsIncome(product.type);
   const income = useIncome(credit);
   const [changeIncome, setChangeIncome] = useState(false);
+  const currency = product ? currencyOf(answers["__currency"], currenciesFor(product, catalog.fx), homeCurrency(profile?.country)) : homeCurrency(profile?.country);
+  const amount = Number(answers["__amount"] || (product ? limitsIn(product, currency, catalog.fx).defaultAmount : 0));
   const ask: Ask = {
-    productType: product?.type ?? "", amount: Number(answers["__amount"] || product?.defaultAmount || 0),
+    // Held against pay, which is in rupees.
+    productType: product?.type ?? "", amount: amount * rateOf(currency, catalog.fx),
     termMonths: Number(answers["__term"] || product?.defaultTerm || 0),
   };
   const askIncome = credit && !!income.data && (changeIncome || !income.data.current);
@@ -555,7 +555,7 @@ export default function NewRequest() {
     const matched = found ? toProduct(found) : null;
     if (matched) {
       setProduct(matched);
-      setAnswers({ __amount: String(matched.defaultAmount), __term: String(matched.defaultTerm) });
+      setAnswers({ __term: String(matched.defaultTerm) });
       setQIndex(0);
       setStage("questions");
     }
@@ -580,12 +580,12 @@ export default function NewRequest() {
   const submit = async () => {
     if (!product) return;
     setSubmitting(true); setError(null);
-    const amount      = Number(answers["__amount"] || product.defaultAmount);
     const termMonths  = Number(answers["__term"]   || product.defaultTerm);
     const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
       amount,
+      currency,
       purpose:             buildPurpose(activeAnswers(product, answers)),
       preferredTermMonths: termMonths,
       decisionDeadline,
@@ -1055,6 +1055,8 @@ export default function NewRequest() {
             onSkip={!currentQ.required ? handleSkip : undefined}
             questionNum={qIndex + 1}
             totalQuestions={questions.length}
+            currency={currency}
+            fx={catalog.fx}
           />
         )}
 
@@ -1075,7 +1077,7 @@ export default function NewRequest() {
               </div>
 
               <div className="px-6 py-5 space-y-3">
-                <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
+                <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={formatAmount(amount, currency)} />
                 {answers["__term"] && !["credit_card", "fixed_deposit", "savings_account"].includes(product.type) && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}

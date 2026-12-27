@@ -5,8 +5,8 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
 import { previewInvitation, respondToInvitation, type InvitationPreview } from "@/individual/couple/api/couple";
 
-function fmtMUR(n: number): string {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(n)}`;
+function money(n: number, currency = "MUR"): string {
+  return `${currency} ${new Intl.NumberFormat("en-MU").format(n)}`;
 }
 
 export default function InvitePage() {
@@ -88,7 +88,7 @@ export default function InvitePage() {
     );
   }
 
-  const amount = preview.request ? fmtMUR(preview.request.amount) : "";
+  const amount = preview.request ? money(preview.request.amount, preview.request.currency) : "";
   const product = preview.request?.productType.replace(/_/g, " ") ?? "request";
 
   return (

@@ -7,7 +7,7 @@ export type InvitationPreview = {
   expiresAt: string;
   proposedRole: string;
   inviterFirstName: string;
-  request: { productType: string; amount: number; purpose: string | null } | null;
+  request: { productType: string; amount: number; currency?: string; purpose: string | null } | null;
 };
 
 export type CoupleData = {

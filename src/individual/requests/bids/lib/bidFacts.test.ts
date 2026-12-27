@@ -4,7 +4,7 @@ import type { Bid, BidBenefit } from "@/individual/requests/api/requests";
 
 const bid = (id: string, rate: number, over: Partial<Bid> = {}): Bid => ({
   id, requestId: "r", bankId: id, institutionName: `Bank ${id}`, rate, rateType: "fixed",
-  amountOffered: 1_000_000, termMonths: 60, terms: {}, acceptBy: null, conditions: {}, conditionsText: null, status: "submitted",
+  amountOffered: 1_000_000, currency: "MUR", termMonths: 60, terms: {}, acceptBy: null, conditions: {}, conditionsText: null, status: "submitted",
   submittedAt: "2026-12-20T08:00:00Z", createdAt: "2026-12-20T08:00:00Z", source: "institution",
   benefits: [], allocations: [], institutionDisclosure: "named", identityShared: false, ...over,
 });
