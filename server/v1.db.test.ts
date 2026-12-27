@@ -157,13 +157,19 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(await call(ana, "PATCH", "/dossier", { ...input, loans: [{ ...input.loans[0], outstandingAmount: 1e13 }] })).toMatchObject({ status: 422, code: "NOT_VALID" });
     expect(await call(ana, "PATCH", "/dossier", { ...input, loans: [{ ...input.loans[0], loanType: "no_such_type" }] })).toMatchObject({ status: 422 });
     expect((await does("GET", "/dossier")).loans).toMatchObject([{ loan_type: "vehicle" }]);
+    // The main income in another currency, saved twice: rupees are worked out, not typed.
+    sql(`INSERT INTO public.market_fx_rates (currency_code, currency_pair, bank_name, buy_rate, sell_rate, fetched_at) VALUES ('GBP', 'GBP/MUR', 'A Bank', 46, 48, now())`);
+    for (let i = 0; i < 2; i++) {
+      await does("PATCH", "/dossier", { ...input, monthlyIncome: 2000, incomeCurrency: "GBP" });
+      expect((await does("GET", "/dossier")).dossier).toMatchObject({ monthly_income: 94000, income_currency: "GBP", income_amount: 2000 });
+    }
     // Scores that are sent are ignored; the database's own formula is the only one.
     expect(await does("PATCH", "/dossier", { ...input, health_score: 100, risk_score: 0, healthScore: 100 })).toEqual(scores);
     await does("PATCH", "/dossier", { ...input, hasExistingLoans: false, loans: [] });
     expect((await does("GET", "/dossier")).loans).toEqual([]);
     expect((await does("POST", "/dossier/preview", { income: 60000, netWorth: 100000, totalAssets: 100000, monthlyRepayment: 0 })).health_score).toEqual(expect.any(Number));
     const log = await does("GET", "/activity?limit=10");
-    expect(log.map((e: any) => e.event_label)).toEqual(["financial profile updated", "financial profile updated", "financial profile created"]);
+    expect(log.map((e: any) => e.event_label)).toEqual([...Array(4).fill("financial profile updated"), "financial profile created"]);
   });
 
   it("money: accounts, holdings, currency, history and the yearly picture", async () => {
@@ -219,6 +225,14 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
       .toMatchObject({ income: 45000, current: true, loans: [{ bank_name: "Blue Bay Bank", monthly_repayment: 5000 }] });
     expect(await does("POST", "/income/preview", { productType: "personal_loan", amount: 300000, termMonths: 36 }))
       .toMatchObject({ income_basis: "told", income_verified: false, gross_monthly_income: 45000, dsr_post_pct: 32.3, dsr_example_rate: 0.09 });
+    // Paid in euros: the rupees are worked out by the database. Then back to rupees.
+    sql(`INSERT INTO public.market_fx_rates (currency_code, currency_pair, bank_name, buy_rate, sell_rate, fetched_at) VALUES ('EUR', 'EUR/MUR', 'A Bank', 49, 51, now())`);
+    expect(await does("POST", "/income", { work: "employed", income: 4000, currency: "EUR", years: 3 })).toMatchObject({ income: 200000, income_currency: "EUR", income_amount: 4000 });
+    expect(await does("GET", "/profile")).toMatchObject({ monthly_income: 200000, income_currency: "EUR", income_amount: 4000 });
+    expect(await does("POST", "/income/preview", { productType: "personal_loan", amount: 300000, termMonths: 36 }))
+      .toMatchObject({ gross_monthly_income: 200000, income_currency: "EUR", income_amount: 4000 });
+    expect(await call(ana, "POST", "/income", { work: "employed", income: 4000, currency: "XXX", years: 3 })).toMatchObject({ status: 422, error: "Choose the currency you are paid in." });
+    await does("POST", "/income", { work: "employed", income: 45000, years: 3 });
     ({ id: request } = await does("POST", "/requests", ask));
 
     const seen = await does("GET", `/requests/${request}`);

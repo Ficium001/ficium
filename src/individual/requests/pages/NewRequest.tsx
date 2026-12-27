@@ -23,8 +23,11 @@ import { WhatBanksSee } from "../income/WhatBanksSee";
 import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
-import { currenciesFor, currencyOf, homeCurrency, inCurrency, limitsIn, moved, rateOf, type Rates } from "../lib/currency";
-import { AmountField } from "../components/AmountField";
+import {
+  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, homeCurrency, inCurrency, limitsIn, moved, movedSplit, rateOf, type Rates,
+} from "../lib/currency";
+import { AmountField, CurrencySelect } from "../components/AmountField";
+import { PaidIn } from "../components/PaidIn";
 import { formatAmount } from "@/shared/lib/format";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
@@ -80,6 +83,31 @@ function activeAnswers(p: Product, answers: Record<string, string>): Record<stri
   return out;
 }
 
+/** The price, what is financed and the client's part, once there is a price. */
+function splitOf(q: Question, answers: Record<string, string>): Split | null {
+  const cost = q.type === "financing" && q.costKey ? answers[q.costKey] : undefined;
+  return cost ? { cost: Number(cost), financing: Number(answers["__amount"] || 0), contribution: Number(answers["deposit_amount"] || 0) } : null;
+}
+const splitAnswers = (q: Question, s: Split): Record<string, string> =>
+  ({ [q.costKey!]: String(s.cost), __amount: String(s.financing), deposit_amount: String(s.contribution) });
+
+const isAmount = (q: Question) => q.type === "amount" || q.type === "financing";
+
+/** The same request in another currency: about the same money, inside the limits. */
+function inOther(p: Product, answers: Record<string, string>, from: string, to: string, fx?: Rates): Record<string, string> {
+  if (from === to) return { ...answers, __currency: to };
+  const q = p.questions.map(x => resolveQuestion(x, answers)).find(isAmount);
+  const split = q ? splitOf(q, answers) : null;
+  if (q && split) return { ...answers, ...splitAnswers(q, movedSplit(split, from, to, p, fx)), __currency: to };
+  return { ...answers, __currency: to, ...(answers["__amount"] && { __amount: String(moved(Number(answers["__amount"]), from, to, p, fx)) }) };
+}
+
+/** Without an amount: the currency it was in can no longer be chosen, and the number alone would be read as another one. */
+function withoutAmount(p: Product, answers: Record<string, string>): Record<string, string> {
+  const gone = new Set(["__amount", "__currency", "deposit_amount", ...p.questions.flatMap(q => (q.costKey ? [q.costKey] : []))]);
+  return Object.fromEntries(Object.entries(answers).filter(([k]) => !gone.has(k)));
+}
+
 /* ─── Helpers ────────────────────────────────────────────── */
 function fmtMUR(n: number) {
   return `MUR ${new Intl.NumberFormat("en-MU").format(n)}`;
@@ -95,7 +123,7 @@ function buildPurpose(answers: Record<string, string>): string {
 /* ─── Single question screen ─────────────────────────────── */
 function QuestionScreen({
   question: rawQuestion, product, answers, onAnswer, onAdvance, onBack, onSkip,
-  questionNum, totalQuestions, currency, fx,
+  questionNum, totalQuestions, currency, currencies, onCurrency, fx, below,
 }: {
   question:        Question;
   product:         Product;
@@ -107,7 +135,12 @@ function QuestionScreen({
   questionNum:     number;
   totalQuestions:  number;
   currency:        string;
+  /** Those this client can choose. */
+  currencies:      string[];
+  onCurrency:      (to: string) => void;
   fx?:             Rates;
+  /** Under the amount: the currency of their pay, and what an exchange rate can do. */
+  below?:          React.ReactNode;
 }) {
   const question = resolveQuestion(rawQuestion, answers);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -125,12 +158,11 @@ function QuestionScreen({
   const termVal   = Number(answers["__term"]   || product.defaultTerm);
 
   // Price / financing / own contribution, for asset finance.
-  const limits = { minFinancing: product.minAmount, maxFinancing: product.maxAmount };
-  const costAnswer = question.costKey ? answers[question.costKey] : undefined;
-  const split: Split | null = question.type === "financing" && costAnswer
-    ? { cost: Number(costAnswer), financing: Number(answers["__amount"] || 0), contribution: Number(answers["deposit_amount"] || 0) }
-    : null;
-  const splitError = question.type === "financing" ? splitProblem(split, limits, fmtMUR) : null;
+  const limits = { minFinancing: range.minAmount, maxFinancing: range.maxAmount };
+  const split = splitOf(question, answers);
+  const splitError = question.type === "financing" ? splitProblem(split, limits, (n) => formatAmount(n, currency)) : null;
+  // A loan's other figures, such as a turnover, are in rupees whatever it is asked in.
+  const worded = (t: string) => (needsIncome(product.type) && !isAmount(question) ? t : inCurrency(t, currency));
 
   const choicesDone = question.type === "choices" && (question.groups ?? []).every(g => !!answers[g.key]);
 
@@ -143,6 +175,7 @@ function QuestionScreen({
     : !!localVal.trim();
 
   const handleContinue = () => {
+    if (question.type === "financing") onAnswer("__currency", currency);
     if (question.type === "financing" || question.type === "choices") { onAdvance(); return; }
     if (question.type === "amount") { onAnswer("__currency", currency); onAnswer("__amount", String(amountVal)); onAdvance(); return; }
     if (question.type === "term")   { onAnswer("__term",   String(termVal));   onAdvance(); return; }
@@ -172,11 +205,11 @@ function QuestionScreen({
 
       {/* Question */}
       <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">
-        {inCurrency(question.question, currency)}
+        {worded(question.question)}
       </h2>
       {question.subtext && (
         // The catalogue's wording may promise "not your name": true only while the name is not shown on posting.
-        <p className="text-[13px] text-muted mb-6">{inCurrency(namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, ""), currency)}</p>
+        <p className="text-[13px] text-muted mb-6">{worded(namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, ""))}</p>
       )}
       {!question.subtext && <div className="mb-6" />}
 
@@ -184,9 +217,9 @@ function QuestionScreen({
       <div className="flex-1">
 
         {question.type === "amount" && (
-          <AmountField value={amountVal} currency={currency} currencies={currenciesFor(product, fx)} min={range.minAmount} max={range.maxAmount}
+          <AmountField value={amountVal} currency={currency} currencies={currencies} min={range.minAmount} max={range.maxAmount}
             onAmount={(n) => onAnswer("__amount", String(n))}
-            onCurrency={(to) => { onAnswer("__amount", String(moved(amountVal, currency, to, product, fx))); onAnswer("__currency", to); }} />
+            onCurrency={onCurrency} />
         )}
 
         {question.type === "choices" && (
@@ -216,16 +249,21 @@ function QuestionScreen({
 
         {question.type === "financing" && question.costKey && (
           <>
-            <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits}
+            <div className="mb-5 -mt-4">{below}</div>
+            {currencies.length > 1 && (
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <span className="text-[14px] text-ink">Currency</span>
+                <CurrencySelect value={currency} currencies={currencies} onChange={onCurrency} />
+              </div>
+            )}
+            <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits} currency={currency}
               typicalMaxPct={product.typicalMaxFinancedPct}
-              onChange={(s) => {
-                onAnswer(question.costKey!, String(s.cost));
-                onAnswer("__amount", String(s.financing));
-                onAnswer("deposit_amount", String(s.contribution));
-              }} />
+              onChange={(s) => { for (const [k, v] of Object.entries(splitAnswers(question, s))) onAnswer(k, v); }} />
             {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
           </>
         )}
+
+        {question.type === "amount" && below}
 
         {/* Term slider */}
         {question.type === "term" && (
@@ -370,17 +408,40 @@ export default function NewRequest() {
 
   // Loans, cards and overdrafts: what the client earns comes before the review, and is part of it.
   const credit = stage === "review" && !!product && needsIncome(product.type);
-  const income = useIncome(credit);
+  // A loan in another currency depends on what the client is paid in: what they just said, else their profile.
+  const home = homeCurrency(profile?.country);
+  const offeredIn = product ? currenciesFor(product, catalog.fx) : [home];
+  const payMatters = !!product && (stage === "questions" || stage === "review") && needsIncome(product.type) && offeredIn.length > 1;
+  const income = useIncome(credit || payMatters);
   const [changeIncome, setChangeIncome] = useState(false);
-  const currency = product ? currencyOf(answers["__currency"], currenciesFor(product, catalog.fx), homeCurrency(profile?.country)) : homeCurrency(profile?.country);
+  const saidPay = answers["__paid_in"] || income.data?.income_currency;
+  const paidIn = saidPay || (payMatters && answers["__currency"]) || home;
+  const currencies = product ? currenciesPaidIn(product, catalog.fx, payMatters ? paidIn : home) : [home];
+  const currency = currencyOf(answers["__currency"], currencies, home);
+  const [notice, setNotice] = useState<string | null>(null);
+  const changeCurrency = (to: string, also: Record<string, string> = {}) => {
+    if (!product) return;
+    setNotice(null);
+    setAnswers(prev => ({ ...inOther(product, prev, currency, to, catalog.fx), ...also }));
+  };
+  // Asked in a currency that is gone (no rate today, or another pay): the amount is asked again, never read as another currency.
+  const lost = !!product && !catalogLoading && (!payMatters || !!saidPay) && !!answers["__currency"] && !currencies.includes(answers["__currency"]) ? answers["__currency"] : null;
+  useEffect(() => {
+    if (!lost || !product) return;
+    setNotice(`You can't ask for this in ${lost} any more. Enter the amount again.`);
+    setAnswers(prev => withoutAmount(product, prev));
+    setQIndex(Math.max(0, product.questions.findIndex(isAmount)));
+    setStage("questions");
+  }, [lost, product]);
+  const exchange = payMatters && product ? exchangeNote(product, currency, paidIn) : null;
   const amount = Number(answers["__amount"] || (product ? limitsIn(product, currency, catalog.fx).defaultAmount : 0));
   const ask: Ask = {
     // Held against pay, which is in rupees.
     productType: product?.type ?? "", amount: amount * rateOf(currency, catalog.fx),
     termMonths: Number(answers["__term"] || product?.defaultTerm || 0),
   };
-  const askIncome = credit && !!income.data && (changeIncome || !income.data.current);
-  const seen = useSeen(ask, credit && !!income.data?.current);
+  const askIncome = credit && !!income.data && (changeIncome || !income.data.current || (!!answers["__paid_in"] && answers["__paid_in"] !== income.data.income_currency));
+  const seen = useSeen(ask, credit && !!income.data?.current && !askIncome);
   const incomeReady = !credit || !!seen.data;
 
   // "Not sure what fits?" quiz state
@@ -1056,7 +1117,15 @@ export default function NewRequest() {
             questionNum={qIndex + 1}
             totalQuestions={questions.length}
             currency={currency}
+            currencies={currencies}
+            onCurrency={changeCurrency}
             fx={catalog.fx}
+            below={<>
+              {payMatters && <PaidIn value={paidIn} home={home} currencies={[...new Set([...offeredIn, paidIn])]} only={!!product.paidInOnly}
+                onChange={(to) => changeCurrency(offeredIn.includes(to) ? to : home, { __paid_in: to })} />}
+              {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
+              {notice && <p role="status" className="mt-4 text-[14px] text-warning-strong">{notice}</p>}
+            </>}
           />
         )}
 
@@ -1066,7 +1135,9 @@ export default function NewRequest() {
               <button type="button" onClick={() => void income.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></div>
           : <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>)}
         {askIncome && product && income.data && (
-          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={product.exampleRatePct ?? 9} editing={changeIncome} onDone={() => setChangeIncome(false)} />
+          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={product.exampleRatePct ?? 9} fx={catalog.fx}
+            paidIn={answers["__paid_in"] || income.data.income_currency} editing={changeIncome}
+            onDone={() => { setChangeIncome(false); setAnswers(({ __paid_in: _saved, ...rest }) => rest); }} />
         )}
         {stage === "review" && product && !askIncome && (!credit || income.data) && (
           <div className="space-y-4">
@@ -1083,7 +1154,7 @@ export default function NewRequest() {
                 )}
                 {Object.entries(activeAnswers(product, answers))
                   .filter(([k, v]) => v && !k.startsWith("__"))
-                  .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
+                  .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v, currency)} />)
                 }
               </div>
 
@@ -1093,6 +1164,7 @@ export default function NewRequest() {
                     : seen.isError ? <p role="alert" className="text-[14px] text-ink">{seen.error.message}{" "}
                         <button type="button" onClick={() => void seen.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></p>
                       : <Loader2 size={20} className="text-ficium animate-spin" />}
+                  {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
                 </div>
               )}
 
@@ -1206,8 +1278,14 @@ const REVIEW_LABELS: Record<string, string> = {
 const MONEY_KEYS = new Set(["property_value", "vehicle_value", "asset_value", "deposit_amount", "annual_turnover",
   "credit_limit", "target_amount", "monthly_contribution"]);
 function reviewLabel(k: string): string { return REVIEW_LABELS[k] ?? k.replace(/_/g, " "); }
-function reviewValue(k: string, v: string): string {
-  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? fmtMUR(Number(v)) : v;
+/** Asked in rupees, whatever the request is in. */
+const HOME_KEYS = new Set(["annual_turnover", "credit_limit"]);
+function reviewValue(k: string, v: string, currency: string): string {
+  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? formatAmount(Number(v), HOME_KEYS.has(k) ? "MUR" : currency) : v;
+}
+
+function ExchangeNote({ children }: { children: string }) {
+  return <p className="mt-4 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-[14px] text-warning-strong leading-relaxed">{children}</p>;
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {

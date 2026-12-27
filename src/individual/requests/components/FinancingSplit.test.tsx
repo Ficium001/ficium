@@ -6,7 +6,7 @@ import type { Split } from "../lib/financingSplit";
 
 function Host() {
   const [s, setS] = useState<Split | null>(null);
-  return <FinancingSplit costLabel="Vehicle price" split={s} limits={{ minFinancing: 100_000, maxFinancing: 5_000_000 }} onChange={setS} />;
+  return <FinancingSplit costLabel="Vehicle price" currency="MUR" split={s} limits={{ minFinancing: 100_000, maxFinancing: 5_000_000 }} onChange={setS} />;
 }
 const val = (label: string) => (screen.getByLabelText(label, { selector: "input[type=text]" }) as HTMLInputElement).value;
 

@@ -113,7 +113,7 @@ export const requests = [
     method: "GET", path: "/requests/:id",
     run: async ({ db, params }) => {
       const request = got(await db.from("requests").select([
-        "id", "product_type", "amount", "currency", "purpose", "preferred_term_months", "max_rate", "decision_deadline", "anonymized_brief",
+        "id", "product_type", "amount", "currency", "home_rate", "purpose", "preferred_term_months", "max_rate", "decision_deadline", "anonymized_brief",
         "status", "created_at", "named_bidder_consent", "shared_on_posting",
       ].join(", ")).eq("id", params.id).maybeSingle());
       if (!request) throw new Refusal(404, "NOT_FOUND", "We couldn't find this request.");

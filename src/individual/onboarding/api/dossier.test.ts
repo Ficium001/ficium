@@ -10,7 +10,7 @@ vi.mock("@/shared/lib/api", () => ({ api }));
 import { submitDossier, getDossier, type DossierInput } from "./dossier";
 
 const input: DossierInput = {
-  employmentStatus: "employed", monthlyIncome: 80000, additionalIncome: 5000, dependants: 1,
+  employmentStatus: "employed", monthlyIncome: 80000, incomeCurrency: "MUR", additionalIncome: 5000, dependants: 1,
   employmentDetails: { employerName: "Acme", jobTitle: "Analyst", employmentType: "permanent", annualRevenue: 0 },
   assets: { savings: 100000, investments: 50000, propertyValue: 4000000, vehicleValue: 300000, businessAssets: 70000, otherAssets: 20000 },
   hasExistingLoans: true,
@@ -55,7 +55,7 @@ describe("getDossier — the editor opens with the saved profile", () => {
     const d = await getDossier();
     expect(d.exists).toBe(true);
     expect(d.values).toMatchObject({
-      employmentStatus: "employed", monthlyIncome: 80000, additionalIncome: 5000, dependants: 2,
+      employmentStatus: "employed", monthlyIncome: 80000, incomeCurrency: "MUR", additionalIncome: 5000, dependants: 2,
       employerName: "Acme", jobTitle: "Analyst", employmentType: "permanent", yearsOfEmployment: 4,
       savings: 100000, propertyValue: 4000000, businessAssets: 70000,
       hasExistingLoans: true,

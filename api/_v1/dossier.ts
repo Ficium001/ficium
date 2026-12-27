@@ -9,6 +9,7 @@ import { got, operation } from "./kernel.js";
 const money = z.number().min(-1e13).max(1e13);
 const count = z.number().int().min(0).max(1_000_000);
 const words = z.string().max(500);
+const currency = z.string().regex(/^[A-Z]{3}$/);
 
 const employment = z.object({
   employerName: words, industry: words, jobTitle: words, yearsOfEmployment: money, employmentType: words,
@@ -31,6 +32,8 @@ const debtRows = (loans: z.infer<typeof debts>) => loans.map((l) => ({
 const profile = z.object({
   employmentStatus: z.enum(["employed", "self_employed", "business_owner", "freelance", "retired", "student", "unemployed"]),
   monthlyIncome: money,
+  /** What monthlyIncome is in. The database works out the rupees. */
+  incomeCurrency: currency.default("MUR"),
   additionalIncome: money,
   dependants: count.optional(),
   employmentDetails: employment,
@@ -50,7 +53,7 @@ export const dossier = [
     method: "GET", path: "/dossier",
     run: async ({ db, me }) => {
       const [main, job, loans, compliance, assets, accounts, holdings] = await Promise.all([
-        db.from("client_dossier").select("employment_status, monthly_income, additional_income, dependants").eq("client_id", me).maybeSingle(),
+        db.from("client_dossier").select("employment_status, monthly_income, income_currency, income_amount, additional_income, dependants").eq("client_id", me).maybeSingle(),
         db.from("employment_details").select([
           "employer_name", "industry", "job_title", "years_of_employment", "employment_type", "work_email", "business_name", "brn_number",
           "years_in_business", "average_monthly_revenue", "tax_registration_number", "company_type", "number_of_employees", "annual_revenue",
@@ -79,8 +82,10 @@ export const dossier = [
     run: async ({ db, me, device, input }) => {
       const before = got(await db.from("client_dossier").select("client_id").eq("client_id", me).maybeSingle());
 
+      const inRupees = input.incomeCurrency === "MUR" || input.monthlyIncome <= 0;
       got(await db.from("client_dossier").upsert({
-        client_id: me, employment_status: input.employmentStatus, monthly_income: input.monthlyIncome,
+        client_id: me, employment_status: input.employmentStatus, monthly_income: inRupees ? input.monthlyIncome : null,
+        income_currency: inRupees ? "MUR" : input.incomeCurrency, income_amount: inRupees ? null : input.monthlyIncome,
         additional_income: input.additionalIncome, dependants: input.dependants ?? 0, updated_at: new Date().toISOString(),
         // Saving the whole profile says the income in it is right (migration income_first).
         income_confirmed_at: input.monthlyIncome > 0 ? new Date().toISOString() : null,
@@ -130,10 +135,10 @@ export const dossier = [
   operation({ method: "GET", path: "/income", run: async ({ db }) => got(await db.rpc("my_income")) }),
   operation({
     method: "POST", path: "/income",
-    input: z.object({ work: words, income: money, years: money.nullable(), loans: debts.optional() }),
+    input: z.object({ work: words, income: money, currency: currency.default("MUR"), years: money.nullable(), loans: debts.optional() }),
     run: async ({ db, me, device, input }) => {
       const saved = got(await db.rpc("save_my_income", {
-        p_work: input.work, p_income: input.income, p_years: input.years, p_loans: input.loans ? debtRows(input.loans) : null,
+        p_work: input.work, p_income: input.income, p_years: input.years, p_loans: input.loans ? debtRows(input.loans) : null, p_currency: input.currency,
       }));
       await writeDown({ db, me, device }, { event: "financial_profile_updated", resource: { type: "client_dossier", id: me } });
       return saved;

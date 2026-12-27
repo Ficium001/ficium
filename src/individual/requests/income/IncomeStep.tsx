@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui";
-import { formatMUR } from "@/shared/lib/format";
+import { formatAmount, formatMUR } from "@/shared/lib/format";
+import { payCurrencies, rateOf, type Rates } from "../lib/currency";
 import { LOANS, shareWith, useSaveIncome, WORK, type Ask, type Debt, type Income } from "./income";
 
 const sum = (loans: Debt[]) => Math.round(loans.reduce((t, l) => t + Number(l.monthly_repayment ?? 0), 0));
@@ -20,14 +21,23 @@ const PAY: Record<string, [label: string, hint: string]> = {
   freelance: ["What you earn a month", "On average, before tax"],
 };
 
-function Rupees({ id, label, hint, value, onChange }: { id: string; label: string; hint?: string; value: string; onChange: (v: string) => void }) {
+/** `pay`: the amount can be in another currency than rupees. */
+function Rupees({ id, label, hint, value, onChange, pay }: {
+  id: string; label: string; hint?: string; value: string; onChange: (v: string) => void;
+  pay?: { currency: string; currencies: string[]; onCurrency: (c: string) => void };
+}) {
+  const choose = !!pay && pay.currencies.length > 1;
   return (
     <div>
       <label htmlFor={id} className="block text-[13px] font-semibold text-ink mb-1.5">{label}</label>
-      <div className="relative">
-        <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted">Rs</span>
+      <div className={choose ? "flex gap-2" : "relative"}>
+        {choose ? (
+          <select aria-label="Paid in" value={pay.currency} onChange={(e) => pay.onCurrency(e.target.value)} className={`${field} w-auto! shrink-0 px-3`}>
+            {pay.currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        ) : <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted">Rs</span>}
         <input id={id} inputMode="numeric" autoComplete="off" value={shown(value)} onChange={(e) => onChange(digits(e.target.value))}
-          aria-describedby={hint ? `${id}-hint` : undefined} className={`${field} pl-11 pr-4`} />
+          aria-describedby={hint ? `${id}-hint` : undefined} className={`${field} ${choose ? "min-w-0 px-4" : "pl-11 pr-4"}`} />
       </div>
       {hint && <p id={`${id}-hint`} className="text-[13px] text-muted mt-1.5">{hint}</p>}
     </div>
@@ -80,10 +90,11 @@ function DebtCard({ n, d, onChange, onRemove }: { n: number; d: Draft; onChange:
   );
 }
 
-function Form({ saved, ask, ratePct, onDone }: { saved: Income; ask: Ask; ratePct: number; onDone: () => void }) {
+function Form({ saved, ask, ratePct, fx, paidIn, onDone }: { saved: Income; ask: Ask; ratePct: number; fx?: Rates; paidIn: string; onDone: () => void }) {
   const save = useSaveIncome();
   const [work, setWork] = useState(saved.work ?? "");
-  const [income, setIncome] = useState(saved.income ? String(Math.round(saved.income)) : "");
+  const [income, setIncome] = useState(saved.income_amount && paidIn === saved.income_currency ? String(Math.round(saved.income_amount)) : "");
+  const [currency, setCurrency] = useState(paidIn);
   const [years, setYears] = useState(saved.years == null ? "" : String(saved.years));
   const [debts, setDebts] = useState(() => saved.loans.map(draft));
   // "None" is an answer. Somebody we never asked has to give it.
@@ -99,7 +110,7 @@ function Form({ saved, ask, ratePct, onDone }: { saved: Income; ask: Ask; ratePc
     <form className="space-y-5" onSubmit={(e) => {
       e.preventDefault();
       save.mutate({
-        work, income: Number(income), years: asksYears && years !== "" ? Number(years) : null,
+        work, income: Number(income), currency, years: asksYears && years !== "" ? Number(years) : null,
         loans: listed.map((d) => ({ loanType: d.type, bankName: d.bank.trim(), outstandingAmount: Number(d.left), monthlyRepayment: Number(d.monthly), ...(d.months != null && { remainingMonths: d.months }) })),
       }, { onSuccess: onDone });
     }}>
@@ -118,7 +129,8 @@ function Form({ saved, ask, ratePct, onDone }: { saved: Income; ask: Ask; ratePc
           ))}
         </div>
       </fieldset>
-      <Rupees id="income-pay" label={payLabel} hint={payHint || undefined} value={income} onChange={setIncome} />
+      <Rupees id="income-pay" label={payLabel} hint={payHint || undefined} value={income} onChange={setIncome}
+        pay={{ currency, currencies: payCurrencies(fx, paidIn), onCurrency: setCurrency }} />
       {asksYears && (
         <div>
           <label htmlFor="income-years" className="block text-[13px] font-semibold text-ink mb-1.5">Years in this work <span className="font-normal text-muted">(optional)</span></label>
@@ -146,12 +158,14 @@ function Form({ saved, ask, ratePct, onDone }: { saved: Income; ask: Ask; ratePc
           </button>
         )}
       </fieldset>
-      <Share ask={ask} income={Number(income)} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
+      <Share ask={ask} income={currency === "MUR" || fx?.[currency] ? Math.round(Number(income) * rateOf(currency, fx)) : 0} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
       {save.isError && <p role="alert" className="text-[14px] text-danger-strong">{save.error.message}</p>}
       <Button type="submit" className="w-full" disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Continue"}</Button>
     </form>
   );
 }
+
+const pay = (s: Income) => (s.income_currency === "MUR" ? formatMUR(Math.round(s.income!)) : formatAmount(Math.round(s.income_amount!), s.income_currency));
 
 function Row({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -162,13 +176,15 @@ function Row({ label, value, note }: { label: string; value: string; note?: stri
   );
 }
 
-/** `editing`: straight to the form, for a client who wants to change something. */
-export function IncomeStep({ saved, ask, ratePct, editing = false, onDone }: { saved: Income; ask: Ask; ratePct: number; editing?: boolean; onDone: () => void }) {
+/** `editing`: straight to the form, for a client who wants to change something. `paidIn`: what they said on the way here. */
+export function IncomeStep({ saved, ask, ratePct, fx, paidIn = saved.income_currency, editing = false, onDone }: {
+  saved: Income; ask: Ask; ratePct: number; fx?: Rates; paidIn?: string; editing?: boolean; onDone: () => void;
+}) {
   const save = useSaveIncome();
   const known = !!saved.work && !!saved.income;
   const monthly = sum(saved.loans);
-  const [form, setForm] = useState(editing || !known);
-  if (form) return <Form saved={saved} ask={ask} ratePct={ratePct} onDone={onDone} />;
+  const [form, setForm] = useState(editing || !known || paidIn !== saved.income_currency);
+  if (form) return <Form saved={saved} ask={ask} ratePct={ratePct} fx={fx} paidIn={paidIn} onDone={onDone} />;
   return (
     <div className="space-y-5">
       <div>
@@ -178,7 +194,8 @@ export function IncomeStep({ saved, ask, ratePct, editing = false, onDone }: { s
       </div>
       <dl className="rounded-2xl bg-white border border-line px-4">
         <Row label="How you earn" value={WORK[saved.work!] ?? saved.work!} />
-        <Row label={saved.work === "retired" ? "Pension before deductions" : "Pay before deductions"} value={`${formatMUR(Math.round(saved.income!))} a month`} />
+        <Row label={saved.work === "retired" ? "Pension before deductions" : "Pay before deductions"} value={`${pay(saved)} a month`}
+          note={saved.income_currency !== "MUR" ? `About ${formatMUR(Math.round(saved.income!))}` : undefined} />
         {saved.work !== "retired" && saved.years != null && <Row label="Time in this work" value={saved.years < 1 ? "Less than a year" : `About ${saved.years} ${saved.years === 1 ? "year" : "years"}`} />}
         {saved.loans.map((l, i) => (
           <Row key={i} label={[LOANS[l.loan_type ?? ""] ?? "Loan", l.bank_name].filter(Boolean).join(", ")} value={`${formatMUR(Math.round(l.monthly_repayment ?? 0))} a month`}
@@ -188,7 +205,7 @@ export function IncomeStep({ saved, ask, ratePct, editing = false, onDone }: { s
       </dl>
       {save.isError && <p role="alert" className="text-[14px] text-danger-strong">{save.error.message}</p>}
       <div className="flex flex-col gap-2">
-        <Button disabled={save.isPending} onClick={() => save.mutate({ work: saved.work!, income: saved.income!, years: saved.years }, { onSuccess: onDone })}>
+        <Button disabled={save.isPending} onClick={() => save.mutate({ work: saved.work!, income: saved.income_amount!, currency: saved.income_currency, years: saved.years }, { onSuccess: onDone })}>
           {save.isPending ? "One moment…" : "Yes, still right"}
         </Button>
         <Button variant="secondary" disabled={save.isPending} onClick={() => setForm(true)}>Something changed</Button>

@@ -14,7 +14,7 @@ const bid = (id: string, rate: number, over: Partial<Bid> = {}): Bid => ({
   benefits: [], allocations: [], institutionDisclosure: "named", identityShared: false, ...over,
 });
 const request = (over: Partial<RequestDetail> = {}): RequestDetail => ({
-  id: "r", productType: "personal_loan", amount: 1_000_000, currency: "MUR", purpose: "", preferredTermMonths: 60, maxRate: null,
+  id: "r", productType: "personal_loan", amount: 1_000_000, currency: "MUR", homeRate: 1, purpose: "", preferredTermMonths: 60, maxRate: null,
   decisionDeadline: null, anonymizedBrief: "", status: "open", createdAt: "", allocations: null, namedBidderConsent: false, sharedOnPosting: [], acceptance: null, ...over,
 });
 

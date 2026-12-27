@@ -51,7 +51,7 @@ type ComplianceDetails = {
 };
 
 export type DossierInput = {
-  employmentStatus: EmploymentStatus; monthlyIncome: number; additionalIncome: number; dependants?: number;
+  employmentStatus: EmploymentStatus; monthlyIncome: number; incomeCurrency: string; additionalIncome: number; dependants?: number;
   employmentDetails: EmploymentDetails; assets: AssetDetails;
   hasExistingLoans: boolean; loans: LoanEntry[]; compliance: ComplianceDetails;
 };
@@ -96,7 +96,8 @@ export async function getDossier(): Promise<LoadedDossier> {
     itemised,
     values: {
       employmentStatus:      d.employment_status as DossierFormValues["employmentStatus"],
-      monthlyIncome:         num(d.monthly_income),
+      monthlyIncome:         num(d.income_amount ?? d.monthly_income),
+      incomeCurrency:        str(d.income_currency) || "MUR",
       additionalIncome:      num(d.additional_income),
       dependants:            num(d.dependants),
       employerName:          str(e.employer_name),

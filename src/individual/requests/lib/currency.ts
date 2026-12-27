@@ -3,6 +3,7 @@
  * comes with the catalogue (public.product_catalog, "fx"). The database works out the rate and the limits again.
  */
 import type { CatalogProduct } from "../catalog/types";
+import { withContribution, type Split } from "./financingSplit";
 
 const HOME = "MUR";
 /** The currency of the client's country, chosen for them at the start. */
@@ -13,12 +14,28 @@ export const homeCurrency = (country?: string | null): string => CURRENCY_OF[cou
 export type Rates = Record<string, number>;
 type Limits = Pick<CatalogProduct, "minAmount" | "maxAmount" | "defaultAmount">;
 
-/** What this product can be asked in today: what the admin site allows, where we have a rate. A price split is in rupees only. */
+/** What this product can be asked in today: what the admin site allows, where we have a rate. */
 export function currenciesFor(p: Pick<CatalogProduct, "currencies" | "questions">, fx: Rates = {}): string[] {
-  const only = !p.questions.some((q) => q.type === "amount") || p.questions.some((q) => q.type === "financing");
-  const can = only ? [] : (p.currencies ?? []).filter((c) => c === HOME || (fx[c] ?? 0) > 0);
+  const asks = p.questions.some((q) => q.type === "amount" || q.type === "financing");
+  const can = asks ? (p.currencies ?? []).filter((c) => c === HOME || (fx[c] ?? 0) > 0) : [];
   return can.length ? can : [HOME];
 }
+
+/** Of those, what somebody paid in this currency can choose. */
+export function currenciesPaidIn(p: Pick<CatalogProduct, "currencies" | "questions" | "paidInOnly">, fx: Rates | undefined, paidIn: string): string[] {
+  const all = currenciesFor(p, fx);
+  const can = p.paidInOnly ? all.filter((c) => c === HOME || c === paidIn) : all;
+  return can.length ? can : [HOME];
+}
+
+/** What a client can say they are paid in: rupees, and what we have a rate for. `now` stays even without one. */
+export const payCurrencies = (fx: Rates = {}, now = HOME): string[] =>
+  [...new Set([HOME, ...["USD", "EUR", "GBP", "ZAR"].filter((c) => (fx[c] ?? 0) > 0), now])];
+
+/** What to know about a loan that is not in the currency of the pay. Null when it is. */
+export const exchangeNote = (p: Pick<CatalogProduct, "currencyNote">, currency: string, paidIn: string): string | null =>
+  currency === paidIn ? null : p.currencyNote
+    ?? `You are paid in ${paidIn} and would repay in ${currency}. If the exchange rate moves, your repayments can take more of your pay.`;
 
 /** The one chosen, if it can still be used; else the client's own; else the first. */
 export const currencyOf = (chosen: string | undefined, can: string[], home: string): string =>
@@ -43,6 +60,12 @@ export function limitsIn(p: Limits, currency: string, fx?: Rates): Limits {
 export function moved(amount: number, from: string, to: string, p: Limits, fx?: Rates): number {
   const l = limitsIn(p, to, fx);
   return Math.min(l.maxAmount, Math.max(l.minAmount, two((amount * rateOf(from, fx)) / rateOf(to, fx), Math.round)));
+}
+
+/** The same for a price. The client puts in the same share of it, unless the most a bank finances says otherwise. */
+export function movedSplit(s: Split, from: string, to: string, p: Limits, fx?: Rates): Split {
+  const l = limitsIn(p, to, fx), cost = two((s.cost * rateOf(from, fx)) / rateOf(to, fx), Math.round);
+  return withContribution(s.cost > 0 ? (cost * s.contribution) / s.cost : 0, { cost, financing: cost, contribution: 0 }, { minFinancing: l.minAmount, maxFinancing: l.maxAmount });
 }
 
 /** The catalogue's wording names rupees: "Amount in MUR". */

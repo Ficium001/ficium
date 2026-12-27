@@ -5,7 +5,7 @@ import { got, operation } from "./kernel.js";
 
 const PROFILE = [
   "user_id", "email", "full_name", "first_name", "kyc_status", "kyc_verified", "address_line_1", "city", "country",
-  "employment_status", "monthly_income", "total_net_worth", "has_existing_loans", "is_pep",
+  "employment_status", "monthly_income", "income_currency", "income_amount", "total_net_worth", "has_existing_loans", "is_pep",
   "enhanced_due_diligence_required", "health_score", "risk_score", "affordability_score",
   "proof_of_address_done", "financial_profile_done", "source_of_wealth_done", "completion_percent",
 ].join(", ");

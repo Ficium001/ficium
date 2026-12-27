@@ -13,7 +13,7 @@ const income = vi.hoisted(() => ({ value: {} as object }));
 vi.mock("@/shared/lib/api", async (o) => ({ ...(await o<object>()), api: {
   get: (path: string) => (path === "/income" ? Promise.resolve({ data: income.value, error: null }) : get(path)), post,
 } }));
-const told = { work: "employed", income: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,
+const told = { work: "employed", income: 45000, income_currency: "MUR", income_amount: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,
   loans: [{ loan_type: "personal", bank_name: "Blue Bay Bank", outstanding_amount: 90000, monthly_repayment: 5000, remaining_months: 18 }] };
 const sent = { kyc_verified: true, employment_status: "employed", years_employed: 3, gross_monthly_income: 45000, income_basis: "told", income_verified: false,
   existing_monthly_repayment: 5000, dsr_current_pct: 11.1, dsr_post_pct: 32.3, dsr_example_rate: 0.09, age: 30, net_worth_band: "1M-5M", health_score: 71,
@@ -172,7 +172,7 @@ describe("income before a loan request", () => {
     for (const fact of ["Employed", "Rs 45,000 a month", "Personal loan, Blue Bay Bank", "Rs 5,000 a month", "Rs 90,000 left to pay"]) expect(screen.getByText(fact), fact).toBeTruthy();
     answers();
     await tap("Yes, still right");
-    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: 3 }); // debts untouched
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, currency: "MUR", years: 3 }); // debts untouched
     await screen.findByText("What banks will see");
     for (const fact of ["Employed, 3 years", "Rs 45,000 a month, as you told us", "Rs 5,000 a month, 11% of your pay", "About 32% of your pay, at 9% as an example",
       "Rs 1 to 5 million", "Health 71", "30", "Checked by Ficium", "Something new"]) expect(screen.getByText(fact), fact).toBeTruthy();
@@ -190,12 +190,12 @@ describe("income before a loan request", () => {
     expect(screen.getByText("32%")).toBeTruthy();
     answers();
     await tap(/Continue/);
-    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: 3,
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, currency: "MUR", years: 3,
       loans: [{ loanType: "personal", bankName: "Blue Bay Bank", outstandingAmount: 90000, monthlyRepayment: 5000, remainingMonths: 18 }] });
   });
 
   it("somebody who skipped it in onboarding fills it in, and says it if they owe nothing", async () => {
-    income.value = { work: null, income: null, years: null, loans: [], confirmed_at: null, current: false };
+    income.value = { work: null, income: null, income_currency: "MUR", income_amount: null, years: null, loans: [], confirmed_at: null, current: false };
     await toReview("personal_loan");
     await screen.findByText("What do you earn and owe?");
     const go = screen.getByRole<HTMLButtonElement>("button", { name: "Continue" });
@@ -207,12 +207,90 @@ describe("income before a loan request", () => {
     fireEvent.click(screen.getByLabelText("None"));
     answers();
     await tap(/Continue/);
-    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, years: null, loans: [] });
+    expect(post).toHaveBeenCalledWith("/income", { work: "employed", income: 45000, currency: "MUR", years: null, loans: [] });
   });
 
   it("a deposit is not asked for an income", async () => {
     const { needsIncome } = await import("../income/income");
     expect(["personal_loan", "mortgage", "leasing", "sme_loan", "business_loan", "credit_card", "overdraft"].every(needsIncome)).toBe(true);
     expect(["fixed_deposit", "savings_plan", "equities", "unit_trust"].some(needsIncome)).toBe(false);
+  });
+});
+
+describe("a loan in the currency of the pay", () => {
+  const open_ = async (path: string) => {
+    const { DEFAULT_CATALOG } = await import("../catalog/defaults");
+    get.mockResolvedValue({ data: { ...DEFAULT_CATALOG, fx: { USD: 47, EUR: 50 } }, error: null });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    await open(path);
+  };
+  const euros = { ...told, income: 200000, income_currency: "EUR", income_amount: 4000 };
+  const options = (label: string) => [...screen.getByLabelText<HTMLSelectElement>(label).options].map((o) => o.value);
+  const choose = (label: string, value: string) => act(async () => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); });
+
+  it("somebody paid in rupees sees rupees, and one line for the others", async () => {
+    await open_("/requests/new?type=personal_loan");
+    await screen.findByText("Paid in another currency? You can borrow in it.");
+    expect(screen.queryByLabelText("Currency")).toBeNull();
+    expect(screen.queryByText(/exchange rate/)).toBeNull();
+  });
+
+  it("paid in euros: asks in euros, warns when they pick rupees, and the pay is confirmed in euros", async () => {
+    await open_("/requests/new?type=personal_loan");
+    await tap("Paid in another currency? You can borrow in it.");
+    await choose("I am paid in", "EUR");
+    expect(options("Currency")).toEqual(["MUR", "EUR"]);
+    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("6,000"); // 300,000 rupees
+    expect(screen.queryByText(/exchange rate/)).toBeNull();
+    await choose("Currency", "MUR");
+    expect(screen.getByText(/You are paid in EUR and would repay in MUR/)).toBeTruthy();
+    await choose("Currency", "EUR");
+    await tap(/Continue/); await tap(/Continue/);
+    fireEvent.change(await screen.findByPlaceholderText(/Debt consolidation/), { target: { value: "A roof" } });
+    await tap(/Continue/); await tap("No rush");
+    // The profile said rupees: the pay is asked again, in euros.
+    expect((await screen.findByLabelText<HTMLSelectElement>("Paid in")).value).toBe("EUR");
+    fireEvent.change(screen.getByLabelText("Monthly pay, before deductions"), { target: { value: "4000" } });
+    post.mockImplementation((path: string) => Promise.resolve({ data: path === "/income" ? euros : { ...sent, gross_monthly_income: 200000, income_currency: "EUR", income_amount: 4000 }, error: null }));
+    await tap(/Continue/);
+    expect(post).toHaveBeenCalledWith("/income", expect.objectContaining({ income: 4000, currency: "EUR" }));
+    await screen.findByText("What banks will see");
+    expect(screen.getByText("EUR 4,000 a month, about Rs 200,000, as you told us")).toBeTruthy();
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ amount: 6000, currency: "EUR" }));
+  });
+
+  it("a price, a loan and a deposit in euros, for somebody whose profile says so", async () => {
+    income.value = euros;
+    await open_("/requests/new?type=leasing");
+    await tap(/^Car$/); await tap(/^New$/); await tap(/Continue/);
+    fireEvent.change(await screen.findByLabelText("Vehicle price"), { target: { value: "2000000" } });
+    await tap("20%");
+    await choose("Currency", "EUR");
+    expect(screen.getByText(/^Price/).textContent).toBe("Price EUR 40,000 = financing EUR 32,000 + you EUR 8,000");
+    await tap(/Continue/); await tap(/Continue/);
+    await screen.findByText("What banks will see");
+    expect(document.body.textContent).toContain("EUR 32,000");
+    expect(document.body.textContent).not.toContain("MUR 40,000");
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ amount: 32000, currency: "EUR", productAnswers: expect.objectContaining({ vehicle_value: "40000", deposit_amount: "8000" }) }));
+  });
+
+  it("an amount in a currency that can no longer be chosen is asked again, not read as rupees", async () => {
+    income.value = euros;
+    await open_("/requests/new?type=personal_loan");
+    await screen.findByLabelText("Currency");
+    await choose("Currency", "EUR");
+    await tap(/Continue/); await tap(/Continue/);
+    fireEvent.change(await screen.findByPlaceholderText(/Debt consolidation/), { target: { value: "A roof" } });
+    post.mockImplementation((path: string) => Promise.resolve({ data: path === "/income" ? told : { ...sent, income_currency: "EUR", income_amount: 4000 }, error: null }));
+    await tap(/Continue/); await tap("No rush");
+    await screen.findByText("What banks will see");
+    await tap("Change");
+    await choose("Paid in", "MUR");
+    fireEvent.change(screen.getByLabelText("Monthly pay, before deductions"), { target: { value: "45000" } });
+    await tap(/Continue/);
+    expect(await screen.findByText("You can't ask for this in EUR any more. Enter the amount again.")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("300,000");
   });
 });

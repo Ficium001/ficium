@@ -9,13 +9,15 @@ export const needsIncome = (productType: string) => INSTALMENTS.includes(product
 
 export interface Debt { loan_type: string | null; bank_name: string | null; outstanding_amount: number | null; monthly_repayment: number | null; remaining_months: number | null }
 export interface Income {
-  work: string | null; income: number | null; years: number | null;
+  work: string | null; /** In rupees. */ income: number | null; years: number | null;
+  /** The pay as the client says it. */
+  income_currency: string; income_amount: number | null;
   loans: Debt[];
   confirmed_at: string | null;
   /** Confirmed in the last 3 months: nothing to ask. */
   current: boolean;
 }
-export interface IncomeInput { work: string; income: number; years: number | null;
+export interface IncomeInput { work: string; /** In `currency`. */ income: number; currency: string; years: number | null;
   /** Left out when the client only confirms: the debts stay as they are. */
   loans?: { loanType: string; bankName: string; outstandingAmount: number; monthlyRepayment: number; remainingMonths?: number }[];
 }

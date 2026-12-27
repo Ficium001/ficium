@@ -2,7 +2,7 @@
  * @module requests/catalog/defaults
  * The built-in product catalogue: the setup the app had in code before it moved
  * to the admin site, and the copy it falls back to if the admin one can't be read.
- * The admin database starts from the same content (ficium-admin, db/admin-db/app_admin/0022, 0028 and 0029).
+ * The admin database starts from the same content (ficium-admin, db/admin-db/app_admin/0022 and 0028 to 0030).
  */
 import type { Catalog } from "./types";
 
@@ -21,6 +21,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 500000,
       "maxAmount": 20000000,
       "defaultAmount": 3000000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 60,
       "maxTerm": 360,
       "defaultTerm": 240,
@@ -127,6 +134,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 2000000,
       "defaultAmount": 300000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -206,6 +220,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 100000,
       "maxAmount": 5000000,
       "defaultAmount": 500000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 60,
       "defaultTerm": 36,
@@ -293,6 +314,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 2000000,
       "defaultAmount": 300000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -379,6 +407,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 2000000,
       "defaultAmount": 300000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 84,
       "defaultTerm": 36,
@@ -615,6 +650,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 200000,
       "maxAmount": 10000000,
       "defaultAmount": 1000000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 120,
       "defaultTerm": 60,
@@ -733,6 +775,13 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 500000,
       "maxAmount": 50000000,
       "defaultAmount": 2000000,
+      "currencies": [
+        "MUR",
+        "USD",
+        "EUR",
+        "GBP"
+      ],
+      "paidInOnly": true,
       "minTerm": 12,
       "maxTerm": 120,
       "defaultTerm": 60,
@@ -854,16 +903,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 10000000,
       "defaultAmount": 500000,
-      "minTerm": 3,
-      "maxTerm": 60,
-      "defaultTerm": 12,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 3,
+      "maxTerm": 60,
+      "defaultTerm": 12,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "deposit"
       ],
@@ -934,16 +983,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 1000,
       "maxAmount": 10000000,
       "defaultAmount": 50000,
-      "minTerm": 1,
-      "maxTerm": 120,
-      "defaultTerm": 12,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 1,
+      "maxTerm": 120,
+      "defaultTerm": 12,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "savings"
       ],
@@ -1010,16 +1059,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 2000,
       "maxAmount": 200000,
       "defaultAmount": 5000,
-      "minTerm": 12,
-      "maxTerm": 120,
-      "defaultTerm": 36,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 12,
+      "maxTerm": 120,
+      "defaultTerm": 36,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "monthly"
       ],
@@ -1112,16 +1161,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 100000,
       "maxAmount": 10000000,
       "defaultAmount": 500000,
-      "minTerm": 12,
-      "maxTerm": 60,
-      "defaultTerm": 24,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 12,
+      "maxTerm": 60,
+      "defaultTerm": 24,
+      "typicalMaxFinancedPct": 80,
       "aliases": [],
       "info": {
         "about": "You say how much you have, for how long and how much risk you accept. Providers then propose savings or investment products.",
@@ -1209,16 +1258,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 25000,
       "maxAmount": 10000000,
       "defaultAmount": 100000,
-      "minTerm": 6,
-      "maxTerm": 120,
-      "defaultTerm": 12,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 6,
+      "maxTerm": 120,
+      "defaultTerm": 12,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "shares"
       ],
@@ -1321,16 +1370,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 10000,
       "maxAmount": 10000000,
       "defaultAmount": 100000,
-      "minTerm": 12,
-      "maxTerm": 120,
-      "defaultTerm": 36,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 12,
+      "maxTerm": 120,
+      "defaultTerm": 36,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "funds"
       ],
@@ -1430,16 +1479,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 20000000,
       "defaultAmount": 250000,
-      "minTerm": 3,
-      "maxTerm": 120,
-      "defaultTerm": 24,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 3,
+      "maxTerm": 120,
+      "defaultTerm": 24,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "bonds"
       ],
@@ -1521,16 +1570,16 @@ export const DEFAULT_CATALOG: Catalog = {
       "minAmount": 50000,
       "maxAmount": 50000000,
       "defaultAmount": 500000,
-      "minTerm": 12,
-      "maxTerm": 120,
-      "defaultTerm": 36,
-      "typicalMaxFinancedPct": 80,
       "currencies": [
         "MUR",
         "USD",
         "EUR",
         "GBP"
       ],
+      "minTerm": 12,
+      "maxTerm": 120,
+      "defaultTerm": 36,
+      "typicalMaxFinancedPct": 80,
       "aliases": [
         "offshore"
       ],

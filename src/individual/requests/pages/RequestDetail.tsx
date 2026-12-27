@@ -235,7 +235,7 @@ function InsightsTab({ bids, request, profile }: {
   const rates      = rateRange(bids, bidKind(request.productType));
   const healthScore = profile?.healthScore ?? null;
   const dsr         = profile?.monthlyIncome && request.amount
-    ? Math.round((request.amount / (request.preferredTermMonths * (profile.monthlyIncome))) * 100)
+    ? Math.round(((request.amount * request.homeRate) / (request.preferredTermMonths * (profile.monthlyIncome))) * 100)
     : null;
 
   const coachInsight = (() => {

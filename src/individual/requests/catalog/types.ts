@@ -84,6 +84,10 @@ const productSchema = z.object({
   defaultAmount: z.number().int().min(0),
   /** Currencies it can be asked in; the limits stay in rupees. Rupees only when absent. */
   currencies:    z.array(z.string().regex(/^[A-Z]{3}$/)).min(1).max(10).optional(),
+  /** Another currency than rupees only for a client paid in it. The database holds to it (loan_currency). */
+  paidInOnly:    z.boolean().optional(),
+  /** Said when the loan is not in the currency of the client's pay; the app has its own words when there is none. */
+  currencyNote:  z.string().trim().min(1).max(240).optional(),
   minTerm:       z.number().int().min(1),
   maxTerm:       z.number().int().max(600),
   defaultTerm:   z.number().int().min(1),
