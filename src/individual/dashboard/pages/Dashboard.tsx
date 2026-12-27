@@ -283,9 +283,9 @@ export default function Dashboard() {
             action={{ label: "View all offers →", to: "/requests" }}
           />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <MarketTile icon={<HandCoins size={18} />} label="Personal Loan"  title="Loans that compete for you"   metric="How it works" metricValue="Banks bid for you"  bg="bg-ficium"      href="/requests/new?type=personal" />
-            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-brand-cta-2"  href="/requests/new?type=credit" />
-            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits with real yield"     metric="How it works" metricValue="Banks bid on yield" bg="bg-warning-bright"   dark href="/requests/new?type=deposit" />
+            <MarketTile icon={<HandCoins size={18} />} label="Personal Loan"  title="Loans that compete for you"   metric="How it works" metricValue="Banks bid for you"  bg="bg-ficium"      href="/products/personal_loan" />
+            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-brand-cta-2"  href="/products/credit_card" />
+            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits banks compete for"   metric="How it works" metricValue="Banks bid for them" bg="bg-warning-bright"   dark href="/products/fixed_deposit" />
             <MarketTile icon={<LineChart size={18} />}  label="Wealth"        title="Investments that find you"    metric="Not sure?"    metricValue="Find your fit"     bg="bg-success-bright" dark href="/requests/new?quiz=1" />
           </div>
         </div>

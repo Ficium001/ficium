@@ -40,6 +40,7 @@ const KycPending          = lazy(() => import("../individual/onboarding/pages/Ky
 const Dossier             = lazy(() => import("../individual/onboarding/pages/Dossier"));
 const Requests            = lazy(() => import("../individual/requests/pages/Requests"));
 const NewRequest          = lazy(() => import("../individual/requests/pages/NewRequest"));
+const ProductInfo         = lazy(() => import("../individual/requests/pages/ProductInfo"));
 const RequestDetail       = lazy(() => import("../individual/requests/pages/RequestDetail"));
 const Alerts              = lazy(() => import("../individual/alerts/pages/Alerts"));
 const Markets             = lazy(() => import("../individual/markets/pages/Markets"));
@@ -111,6 +112,8 @@ export const router = createBrowserRouter([
   { path: "/onboarding/kyc-pending", element: <ClientOnlyRoute><S><KycPending /></S></ClientOnlyRoute> },
   { path: "/onboarding/dossier",     element: <ClientOnlyRoute><S><Dossier /></S></ClientOnlyRoute> },
   { path: "/requests",               element: <ClientOnlyRoute><S><Requests /></S></ClientOnlyRoute> },
+  // What a product is, before asking for it. Open before the ID check, unlike the request itself.
+  { path: "/products/:code",         element: <ClientOnlyRoute><S><ProductInfo /></S></ClientOnlyRoute> },
   { path: "/requests/new",           element: <ClientOnlyRoute><S><NewRequest /></S></ClientOnlyRoute> },
   { path: "/requests/:id",           element: <ClientOnlyRoute><S><RequestDetail /></S></ClientOnlyRoute> },
   { path: "/offers",                 element: <ClientOnlyRoute><S><Offers /></S></ClientOnlyRoute> },

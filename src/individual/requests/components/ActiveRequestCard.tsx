@@ -199,7 +199,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         {/* Dual CTAs */}
         <div className="flex gap-2 pt-1">
           <button
-            onClick={e => { e.stopPropagation(); navigate(`/requests/new?type=${request.productType.replace("_loan","").replace("_account","").replace("_deposit","deposit")}`); }}
+            onClick={e => { e.stopPropagation(); navigate(`/requests/new?type=${request.productType}`); }}
             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[12px] font-bold border-2 transition-all hover:opacity-80"
             style={{ borderColor: cfg.accent, color: cfg.accent }}
           >

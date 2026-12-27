@@ -13,6 +13,7 @@ const RULES = [
   { re: /\b(?:expect|qualify for|likely to (?:attract|receive|get))\b[^.{}<]{0,30}\b(?:offers?|bids?)\b/i, why: "the client's chances" },
   { re: /★|\buser satisfaction\b/i, why: "a rating nobody gave" },
   { re: /\bMUR\s*[\d.,]+\s*(?:B|bn|billion)\b/i, why: "a volume of business" },
+  { re: /\b(?:guaranteed|enhanced|real) (?:returns?|yields?)\b|\b(?:best|lowest) (?:mortgage |loan |interest )?rates\b|\bhigh[- ]interest savings\b/i, why: "a rate or return nobody promised" },
   { re: /\bFSC[- ](?:compliant|licen[sc]ed|approved|regulated by)\b|\bfully compliant\b/i, why: "a regulator's approval" },
 ];
 

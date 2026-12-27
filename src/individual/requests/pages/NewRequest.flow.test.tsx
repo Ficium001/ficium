@@ -4,7 +4,6 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("../../dashboard/hooks/useDashboard", () => ({ useProfile: () => ({ data: { kycStatus: "verified" }, isLoading: false }) }));
-vi.mock("@/shared/lib/intelligence", () => ({ useIntelligence: () => ({ getRates: () => null }) }));
 vi.mock("../../../shared/ui", async (o) => ({ ...(await o<object>()), BottomNav: () => null }));
 vi.mock("../api/draft", async (o) => ({ ...(await o<object>()), loadDraft: vi.fn().mockResolvedValue(null), saveDraft: vi.fn().mockResolvedValue(true), deleteDraft: vi.fn() }));
 vi.mock("../api/requests", async (o) => ({ ...(await o<object>()), createRequest: vi.fn() }));
@@ -103,6 +102,25 @@ describe("home loan flow", () => {
     await tap(/Continue/);
     await screen.findByText("Over how many years?"); await tap(/Continue/);
     expect(await screen.findByText("Is this your first home?")).toBeTruthy();
+  });
+
+  it("an education loan reaches banks as a personal loan that says what it is for", async () => {
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    await open("/requests/new?type=education_loan");
+    await tap(/Continue/); await tap("University fees"); await tap("Abroad"); await tap(/Continue/); await tap("No rush");
+    await screen.findByText("What banks will see");
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ productType: "personal_loan",
+      productAnswers: { purpose: "University fees", study_place: "Abroad", urgency: "No rush" } }));
+  });
+
+  it("the list opens each product's own page, with no average on it", async () => {
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
+    await open("/requests/new");
+    const link = (await screen.findByText("Personal Loan")).closest("a")!;
+    expect(link.getAttribute("href")).toBe("/products/personal_loan");
+    expect(document.body.textContent).not.toMatch(/% avg/);
   });
 
   it("hides a product the admin switched off", async () => {

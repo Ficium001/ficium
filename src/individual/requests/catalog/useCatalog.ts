@@ -5,12 +5,16 @@
  * leaves the borrower without products.
  */
 import { useQuery } from "@tanstack/react-query";
+import { groups } from "@ficium/contract/schemas/catalogs/product-groups.v1.json";
 import { api } from "@/shared/lib/api";
 import { DEFAULT_CATALOG } from "./defaults";
-import { parseCatalog, type Catalog, type CatalogProduct } from "./types";
+import type { Catalog, CatalogProduct } from "./types";
 
 async function fetchCatalog(): Promise<Catalog> {
-  return parseCatalog((await api.get("/catalogue")).data) ?? DEFAULT_CATALOG;
+  const { data } = await api.get("/catalogue");
+  // The checker comes after the first paint: Home shows its tiles without waiting for it.
+  const { parseCatalog } = await import("./types");
+  return parseCatalog(data) ?? DEFAULT_CATALOG;
 }
 
 export function useCatalog(): { catalog: Catalog; loading: boolean } {
@@ -20,6 +24,10 @@ export function useCatalog(): { catalog: Catalog; loading: boolean } {
 
 /** The products a borrower is offered, in order. */
 export const offered = (c: Catalog): CatalogProduct[] => c.products.filter(p => p.active);
+
+/** What a client does with it: borrow, save or invest. The contract with the banks' side decides, not this app. */
+type Group = keyof typeof groups;
+export const inGroup = (group: Group) => (p: CatalogProduct): boolean => groups[group].includes(p.productType);
 
 /** The product a link word (?type=vehicle) or code opens, if it is offered. */
 export function productForLink(c: Catalog, word: string): CatalogProduct | undefined {

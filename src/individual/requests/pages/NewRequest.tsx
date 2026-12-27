@@ -6,13 +6,12 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
-  Loader2, AlertCircle, BarChart2, CalendarDays, Sparkles, UserCheck,
+  Loader2, AlertCircle, CalendarDays, Sparkles, UserCheck,
 } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { createRequest, createMultiProductRequest, type ProductType, type AllocationMode } from "../api/requests";
 import { createInvitation } from "@/individual/couple/api/couple";
 import { Users } from "lucide-react";
-import { useIntelligence } from "@/shared/lib/intelligence";
 import { BottomNav, LoadError } from "../../../shared/ui";
 import { cantLoad } from "@/shared/lib/loadState";
 import NamedBidderConsent from "../components/NamedBidderConsent";
@@ -27,7 +26,8 @@ import { splitProblem, type Split } from "../lib/financingSplit";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
 import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
-import { COLORS, type CatalogProduct, type CatalogQuestion } from "../catalog/types";
+import { COLORS } from "../catalog/colors";
+import type { CatalogProduct, CatalogQuestion } from "../catalog/types";
 import { PRODUCT_ICONS } from "../catalog/icons";
 import { offered, productForLink, useCatalog } from "../catalog/useCatalog";
 
@@ -329,7 +329,6 @@ export default function NewRequest() {
   const [searchParams] = useSearchParams();
   const profileQ = useProfile();
   const { data: profile, isLoading: profileLoading } = profileQ;
-  const { getRates } = useIntelligence();
 
   // The catalogue: products offered, their questions, the quiz.
   const { catalog, loading: catalogLoading } = useCatalog();
@@ -563,13 +562,6 @@ export default function NewRequest() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the draft and catalogue are known
   }, [searchParams, draftChecked, catalogLoading]);
 
-  const selectProduct = (p: Product) => {
-    setProduct(p);
-    setAnswers({ __amount: String(p.defaultAmount), __term: String(p.defaultTerm) });
-    setQIndex(0);
-    setStage("questions");
-  };
-
   const handleBack = () => {
     if (qIndex === 0) { navigate("/dashboard"); }
     else setQIndex(i => i - 1);
@@ -711,28 +703,19 @@ export default function NewRequest() {
             <p className="text-[14px] text-muted mb-5">What are you looking for?</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {PRODUCTS.map(p => {
-                const rates = getRates(p.type);
-                const Icon  = p.icon;
+                const Icon = p.icon;
                 return (
-                  <button key={p.code} onClick={() => selectProduct(p)}
-                    className="bg-white border border-ink/6 rounded-2xl p-5 text-left hover:border-ficium/30 hover:shadow-md transition-all group">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className={`w-10 h-10 rounded-xl grid place-items-center ${p.iconBg}`}>
-                        <Icon size={18} className={p.color} />
-                      </div>
-                      {rates && (
-                        <div className="flex items-center gap-1 bg-ficium/6 px-2 py-1 rounded-pill">
-                          <BarChart2 size={10} className="text-ficium" />
-                          <span className="text-[10px] font-bold text-ficium">{rates.avg_rate_pct}% avg</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="font-display text-[16px] font-bold text-ink mb-1">{p.label}</div>
-                    <div className="text-[12px] text-muted leading-snug">{p.hint}</div>
-                    <div className="mt-3 flex items-center gap-1 text-[12px] font-semibold text-ficium opacity-0 group-hover:opacity-100 transition-opacity">
-                      Select <ArrowRight size={12} />
-                    </div>
-                  </button>
+                  <Link key={p.code} to={`/products/${p.code}`}
+                    className="flex items-center gap-4 bg-white border border-ink/6 rounded-2xl p-5 no-underline hover:border-ficium/30 hover:shadow-md transition-all">
+                    <span aria-hidden className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${p.iconBg}`}>
+                      <Icon size={18} className={p.color} />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-display text-[16px] font-bold text-ink mb-1">{p.label}</span>
+                      <span className="block text-[12px] text-muted leading-snug">{p.hint}</span>
+                    </span>
+                    <ArrowRight size={16} aria-hidden className="text-ficium shrink-0" />
+                  </Link>
                 );
               })}
             </div>
@@ -1093,7 +1076,7 @@ export default function NewRequest() {
 
               <div className="px-6 py-5 space-y-3">
                 <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
-                {answers["__term"] && product.type !== "credit_card" && product.type !== "fixed_deposit" && (
+                {answers["__term"] && !["credit_card", "fixed_deposit", "savings_account"].includes(product.type) && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}
                 {Object.entries(activeAnswers(product, answers))
