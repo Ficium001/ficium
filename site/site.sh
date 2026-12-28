@@ -6,13 +6,14 @@
 #   site.sh backup  <folder> <file>   everything, encrypted with BACKUP_KEY
 #   site.sh restore <folder> <file>   on a machine where this site has no data yet
 set -euo pipefail
+trap 'echo "site: stopped at line $LINENO" >&2' ERR
 usage() { sed -n '4,7s/^# \{0,3\}//p' "$0" >&2; exit 2; }
 fail() { echo "site: $*" >&2; exit 1; }
 [[ $# -ge 2 ]] || usage
 here="$(cd "$(dirname "$0")" && pwd)"; cmd="$1"; SITE_DIR="$(cd "$2" && pwd)"; file="${3:-}"
 export SITE_DIR
 [[ -f "$SITE_DIR/site.env" ]] || fail "$SITE_DIR/site.env not found (start from site/example.env)"
-setting() { sed -n "s/^$1=//p" "$SITE_DIR/site.env" "$SITE_DIR/secrets.env" 2>/dev/null | tail -1; }
+setting() { cat "$SITE_DIR/site.env" "$SITE_DIR/secrets.env" 2>/dev/null | sed -n "s/^$1=//p" | tail -1 || true; }
 
 for k in SITE_COUNTRY SITE_NAME SITE_DOMAIN SITE_PORTAL_URL SITE_TLS SMTP_HOST SMTP_PORT SMTP_FROM; do
   [[ -n "$(setting $k)" ]] || fail "$k is empty in site.env"
