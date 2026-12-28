@@ -64,7 +64,7 @@ export function BankDocuments({ requestId }: { requestId: string }) {
         </span>
       </div>
       <p className="text-[12px] text-muted mb-4">
-        Share a copy from your vault or upload a new one. Each document goes to this bank, for this loan only.
+        Share a copy from your vault or upload a new one. Each document goes to this bank, for this request only.
       </p>
       <ul className="space-y-3">
         {mine.map((item) => (
