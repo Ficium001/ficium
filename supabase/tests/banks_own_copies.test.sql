@@ -118,7 +118,7 @@ SELECT pg_temp.is('told to all', pg_temp.sent(req) LIKE '%| request.status_chang
 
 -- Nobody signed in can touch any of it.
 SELECT pg_temp.is('closed to clients', has_function_privilege('authenticated', 'public.integration_apply(text, jsonb, text)', 'execute')
-  OR has_function_privilege('anon', 'public.integration_add_bank_api(text)', 'execute') OR has_table_privilege('authenticated', 'integration.delivery', 'select')
+  OR has_function_privilege('anon', 'public.integration_add_bank_api(text, text)', 'execute') OR has_table_privilege('authenticated', 'integration.delivery', 'select')
   OR has_function_privilege('authenticated', 'public.integration_claim_batch(integer, integer, text)', 'execute'), false);
 SELECT 'banks on their own copies: all ok' AS result;
 ROLLBACK;

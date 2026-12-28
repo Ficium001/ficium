@@ -6,6 +6,7 @@
  *
  *   BANKS_OWN_API=absa,mcb                              which banks (their portal address part)
  *   BANK_API_URL=https://{bank}-api.ficium.net          where each one is
+ *   BANK_COUNTRIES=absa:KE,mcb:MU                       whose requests each one gets; one not named gets all
  *   BANK_KEY_ROOT=<secret>[,<previous secret>]          what each bank's keys are derived from
  *
  * A copy holds only the keys derived for it, so what leaks from one bank opens nothing of another. The first
@@ -25,6 +26,7 @@ export interface BankApi {
   acceptUrl: string;
   documentsUrl: string;
   callKey: string;         // signs the acceptance and document calls
+  country?: string;        // whose requests it gets; not set: every country's
 }
 
 /** b2i: events to the bank. i2b: events from it. accept: the calls. */
@@ -65,7 +67,24 @@ function serviceUrl(pattern: string, bank: string): string {
   return u.origin;
 }
 
-export const ownCopies = (): BankApi[] => parseBanks(Env.banksOwnApi(), Env.bankApiUrl(), Env.bankKeyRoots());
+/** absa:KE,mcb:MU. A mistake stops everything rather than send a client's request to another country's bank. */
+export function parseBankCountries(list: string, banks: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of list.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const [, bank, country] = /^([a-z][a-z0-9-]*):([A-Z]{2})$/.exec(part) ?? [];
+    if (!bank || !country) throw new Error(`BANK_COUNTRIES: "${part}" must look like absa:KE`);
+    if (!banks.includes(bank)) throw new Error(`BANK_COUNTRIES: "${bank}" is not in BANKS_OWN_API`);
+    if (out[bank]) throw new Error(`BANK_COUNTRIES names "${bank}" twice`);
+    out[bank] = country;
+  }
+  return out;
+}
+
+export function ownCopies(): BankApi[] {
+  const banks = parseBanks(Env.banksOwnApi(), Env.bankApiUrl(), Env.bankKeyRoots());
+  const countries = parseBankCountries(Env.bankCountries(), banks.map((b) => b.name));
+  return banks.map((b) => (countries[b.name] ? { ...b, country: countries[b.name] } : b));
+}
 
 /** The shared API. Null when this environment has none. */
 export function sharedApi(): BankApi | null {
