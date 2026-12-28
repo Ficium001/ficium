@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail, ScanLine, Pencil } from "lucide-react";
 import { signUpIndividual, verifySignupCode, resendSignupCode } from "@/shared/lib/auth";
 import { scanIdDocument } from "@/shared/lib/kycScan";
+import { CountrySitePicker } from "@/shared/components/CountrySitePicker";
+import { siteChoices } from "@/shared/platform/sites";
 import { usePasswordMin } from "@/shared/settings/passwordMin";
 import { Button, Field, Input, DocumentCapture, ScanStatusBanner } from "@/shared/ui";
 import { formatMauritianMobile, isMauritianMobile, toE164Mauritius } from "../lib/phone";
@@ -194,12 +196,14 @@ function ScanStep({ onScanned, onManual }: {
 
   return (
     <>
+      {/* Before the photo: it must go to this country's server, so the camera waits too. */}
+      <CountrySitePicker />
       <Heading title="Scan your NIC" sub="We read your name and date of birth from the card, and keep the photo for your identity check so you won't scan it again." />
       <DocumentCapture icon={<ScanLine size={20} />} title="Scan the front of your NIC" shape="card"
         hint="Place the card flat, in good light."
         file={file}
         onFile={(f) => { setFile(f); if (f) void run(f); else { setState("idle"); setMessage(null); } }}
-        inputId="appSignupNic" autoStart />
+        inputId="appSignupNic" autoStart={siteChoices().length < 2} />
       {state !== "idle" && (
         <div className="mt-4"><ScanStatusBanner state={state} message={message} scanningLabel="Reading your card…" /></div>
       )}

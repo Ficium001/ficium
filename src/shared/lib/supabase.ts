@@ -5,7 +5,7 @@
 import { AuthClient, type Session, type User } from "@supabase/auth-js";
 import { isNativeApp } from "@/shared/platform/runtime";
 import { secureAuthStorage } from "@/shared/platform/secureStorage";
-import { config } from "@/shared/platform/config";
+import { config, site } from "@/shared/platform/config";
 
 const url = config.supabaseUrl;
 const key = config.supabasePublishableKey;
@@ -17,7 +17,8 @@ if (!url || !key) {
 }
 
 /** Where the session is saved: Keychain / Keystore in the app, localStorage on the web. */
-const STORAGE_KEY = "ficium-auth";
+// One per country site: a session is never sent to another country's server.
+const STORAGE_KEY = site ? `ficium-auth.${site.country}` : "ficium-auth";
 /** Without a limit, a connection that is up but carries nothing keeps the app waiting for minutes. */
 const TIMEOUT_MS = 15_000;
 

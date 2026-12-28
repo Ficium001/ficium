@@ -9,10 +9,20 @@ const getEnv = (key: string): string => process.env[key] ?? "";
 const DEFAULT_KYC_REGION = "ap-south-1";
 const DEFAULT_FACE_COLLECTION = "ficium-kyc-faces";
 
+/** Set on a country's own site only (docs/COUNTRY_SITES.md). There, nothing that sends data abroad has a default. */
+function siteCountry(): string {
+  const v = getEnv("SITE_COUNTRY").trim();
+  if (v && !/^[A-Z]{2}$/.test(v)) throw new Error(`SITE_COUNTRY must be two capital letters: "${v}"`);
+  return v;
+}
+/** A service outside the country: on for the main site, and on a country's site only when someone said "true". */
+const outside = (key: string): boolean => (siteCountry() ? getEnv(key).trim() === "true" : true);
+
 /** An AWS region name, or the KYC default. A malformed value fails closed rather than calling a
  *  region nobody chose. */
 function awsRegion(key: string): string {
   const v = getEnv(key).trim();
+  if (!v && siteCountry()) throw new Error(`${key} is not set: the site of ${siteCountry()} has no default region`);
   if (!v) return DEFAULT_KYC_REGION;
   if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(v)) throw new Error(`${key} is not an AWS region: "${v}"`);
   return v;
@@ -42,13 +52,18 @@ function portalApiUrl(): string {
 /** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
 function faceCollectionId(): string {
   const v = getEnv("KYC_FACE_COLLECTION_ID").trim();
+  if (!v && siteCountry()) throw new Error("KYC_FACE_COLLECTION_ID is not set");
   if (!v) return DEFAULT_FACE_COLLECTION;
   if (!/^[a-zA-Z0-9_.-]{1,255}$/.test(v)) throw new Error(`KYC_FACE_COLLECTION_ID is invalid: "${v}"`);
   return v;
 }
 
 export const Env = {
-  anthropicApiKey:    () => getEnv("ANTHROPIC_API_KEY"),
+  siteCountry,
+  /** AI outside the country may see clients' messages and documents. Off: no key, so nothing can be sent. */
+  aiAllowed:          () => outside("AI_ENABLED"),
+  emailAllowed:       () => outside("EMAIL_ENABLED"),
+  anthropicApiKey:    () => (outside("AI_ENABLED") ? getEnv("ANTHROPIC_API_KEY") : ""),
   supabaseUrl:        () => getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
   /** Public by design (it is in the web page too). What the borrower API uses, with the borrower's own token. */
   supabasePublishableKey: () => getEnv("SUPABASE_PUBLISHABLE_KEY") || getEnv("VITE_SUPABASE_PUBLISHABLE_KEY"),
@@ -117,4 +132,13 @@ const NEEDED = [
   "PUBLIC_APP_URL",                             // links in emails
   "RESEND_API_KEY",                             // emails
 ];
-export const missingSettings = (): string[] => NEEDED.filter((key) => !getEnv(key));
+const SITE_NEEDED = ["AI_ENABLED", "EMAIL_ENABLED"];  // "true" or "false": somebody has to decide
+export function missingSettings(): string[] {
+  if (!siteCountry()) return NEEDED.filter((key) => !getEnv(key));
+  const off = [...(outside("AI_ENABLED") ? [] : ["ANTHROPIC_API_KEY"]), ...(outside("EMAIL_ENABLED") ? [] : ["RESEND_API_KEY"])];
+  return [
+    ...NEEDED.filter((key) => !getEnv(key) && !off.includes(key)),
+    ...["KYC_AWS_REGION", "KYC_LIVENESS_REGION", "KYC_FACE_COLLECTION_ID"].filter((key) => !getEnv(key)),
+    ...SITE_NEEDED.filter((key) => !["true", "false"].includes(getEnv(key).trim())),
+  ];
+}

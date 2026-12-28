@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ArrowRight, Eye, EyeOff, Shield, HandCoins, UserCheck } from "lucide-react";
 import { signIn } from "../../../shared/lib/auth";
 import { Button, Field } from "../../../shared/ui";
+import { CountrySitePicker } from "@/shared/components/CountrySitePicker";
 import { GradText } from "@/shared/ui/dashboard";
 
 // Drifting background blade — same motif as the dashboard hero.
@@ -219,6 +220,7 @@ function LoginForm({ register, handleSubmit, onSubmit, errors, isSubmitting, sub
     <div className="lg:hidden-wrapper">
       {/* Glass card on mobile, plain on desktop */}
       <div className="bg-white/97 backdrop-blur-2xl rounded-3xl shadow-2xl p-6 mb-5 lg:bg-transparent lg:backdrop-blur-none lg:rounded-none lg:shadow-none lg:p-0 lg:mb-0">
+        <CountrySitePicker />
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
 
       {/* ── EMAIL ── */}

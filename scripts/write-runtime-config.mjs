@@ -12,12 +12,15 @@
  */
 import { writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { countrySites, publishableKey } from "./country-sites.mjs";
 
 const KEYS = {
   supabaseUrl: { env: "VITE_SUPABASE_URL", kind: "url", required: true },
   supabasePublishableKey: { env: "VITE_SUPABASE_PUBLISHABLE_KEY", kind: "publishable-key", required: true },
   portalUrl: { env: "VITE_PORTAL_URL", kind: "url", required: true },
   publicAppUrl: { env: "VITE_PUBLIC_APP_URL", kind: "url", required: false },
+  mainAppUrl: { env: "VITE_MAIN_APP_URL", kind: "url", required: false },
+  mainSiteName: { env: "VITE_MAIN_SITE_NAME", kind: "name", required: false },
 };
 
 function fail(msg) {
@@ -33,19 +36,9 @@ function checkUrl(name, value) {
   return u.origin;
 }
 
-function checkPublishableKey(name, value) {
-  if (/^sb_secret_/.test(value)) fail(`${name} is a Supabase SECRET key; refusing to publish it`);
-  if (value.split(".").length === 3) {
-    // Legacy JWT key: only the anon role is public.
-    let role;
-    try {
-      role = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8")).role;
-    } catch { fail(`${name} is not a valid key`); }
-    if (role !== "anon") fail(`${name} has role "${role}"; only the anon key may be published`);
-  } else if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(value)) {
-    fail(`${name} is not a Supabase publishable key`);
-  }
-  return value;
+/** Runs a check that throws, and stops the deploy with its message. */
+function orFail(check) {
+  try { return check(); } catch (e) { return fail(e.message); }
 }
 
 const dist = process.argv[2];
@@ -58,8 +51,10 @@ for (const [key, spec] of Object.entries(KEYS)) {
     if (spec.required) fail(`${spec.env} is not set`);
     continue;
   }
-  out[key] = spec.kind === "url" ? checkUrl(spec.env, value) : checkPublishableKey(spec.env, value);
+  out[key] = spec.kind === "name" ? value : spec.kind === "url" ? checkUrl(spec.env, value) : orFail(() => publishableKey(spec.env, value));
 }
+const sites = orFail(() => countrySites(process.env.VITE_COUNTRY_SITES));
+if (sites.length) out.sites = sites;
 
 const body =
   "// Generated at deploy by scripts/write-runtime-config.mjs. Public values only.\n" +
