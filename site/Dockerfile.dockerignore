@@ -1,0 +1,9 @@
+**/node_modules
+dist
+dist-server
+android
+ios
+.git
+.env
+**/secrets.env
+**/site.env

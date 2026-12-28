@@ -1,0 +1,67 @@
+# The only door of a country site. Pages, API, sign-in and files share one address, so nothing is cross-origin.
+{
+	admin off
+}
+
+(site) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle_path /auth/v1/* {
+		# The service's own endpoints for its administrators are for our API, inside.
+		@admin {
+			path /admin/*
+			not remote_ip private_ranges
+		}
+		respond @admin 404
+		reverse_proxy auth:9999
+	}
+	handle_path /storage/v1/* {
+		request_body {
+			max_size 50MB
+		}
+		reverse_proxy storage:5000 {
+			header_up X-Forwarded-Prefix /storage/v1
+		}
+	}
+	# Answers our API only (supabase/migrations/20261226090000_only_our_api.sql).
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+
+	handle {
+		root * /srv/app
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		@settings path /config.js
+		handle @settings {
+			root * /srv/settings
+			header Cache-Control no-store
+			file_server
+		}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@page not path /assets/*
+		header @page Cache-Control no-store
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$SITE_DOMAIN} {
+	tls {$SITE_TLS}
+	import site
+}
+
+# Inside only: the sign-in service reads its email texts here.
+:8090 {
+	root * /srv/mail
+	file_server
+}

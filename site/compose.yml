@@ -1,0 +1,147 @@
+# One country's site, complete. Started by site.sh, which gives the settings. Only `web` can be reached from outside.
+# Versions: Supabase's own self-hosted set of 28 December 2026, with the Postgres our CI tests on.
+name: ficium-${SITE_KEY}
+
+x-common: &common
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  db:
+    <<: *common
+    image: supabase/postgres:17.6.1.121
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_HOST: /var/run/postgresql
+    volumes:
+      - db:/var/lib/postgresql/data
+      - db-keys:/etc/postgresql-custom          # the key of the database's own vault: useless apart
+      - ./roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"], interval: 5s, timeout: 5s, retries: 60 }
+
+  auth:
+    <<: *common
+    image: supabase/gotrue:v2.200.0
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://${SITE_DOMAIN}/auth/v1
+      GOTRUE_SITE_URL: https://${SITE_DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${SITE_DOMAIN}/**
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_ISSUER: https://${SITE_DOMAIN}/auth/v1
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_MAILER_OTP_LENGTH: 6
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your Ficium code
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Reset your Ficium password
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://web:8090/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://web:8090/recovery.html
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT}
+      GOTRUE_SMTP_USER: ${SMTP_USER}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_FROM}
+      GOTRUE_SMTP_SENDER_NAME: Ficium
+    healthcheck: { test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"], interval: 5s, timeout: 5s, retries: 30 }
+
+  storage:
+    <<: *common
+    image: supabase/storage-api:v1.112.8
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_PUBLIC_URL: https://${SITE_DOMAIN}
+      FILE_SIZE_LIMIT: 52428800
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200
+      STORAGE_BACKEND: file
+      GLOBAL_S3_BUCKET: files
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: ${SITE_KEY}
+      REGION: local
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes: ["files:/var/lib/storage"]
+    healthcheck: { test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/status"], interval: 5s, timeout: 5s, retries: 30 }
+
+  # Run by site.sh once the services above have made their own tables, and before anything can be asked.
+  setup:
+    build: { context: .., dockerfile: site/Dockerfile, target: tools }
+    profiles: [setup]
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DSN: postgresql://supabase_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      API_URL: http://api:8080
+      SITE_COUNTRY: ${SITE_COUNTRY}
+      SITE_NAME: ${SITE_NAME}
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      SITE_PORTAL_URL: ${SITE_PORTAL_URL}
+      MAIN_APP_URL: ${MAIN_APP_URL:-}
+      ANON_KEY: ${ANON_KEY}
+      CRON_SECRET: ${CRON_SECRET}
+      APP_SERVICE_SECRET: ${APP_SERVICE_SECRET}
+    volumes: ["settings:/settings"]
+
+  rest:
+    <<: *common
+    image: postgrest/postgrest:v14.18
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_MAX_ROWS: 1000
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost
+    healthcheck: { test: ["CMD", "postgrest", "--ready"], interval: 5s, timeout: 5s, retries: 30 }
+
+  api:
+    <<: *common
+    build: { context: .., dockerfile: Dockerfile.api }
+    depends_on: { rest: { condition: service_healthy }, web: { condition: service_started } }
+    env_file: [{ path: "${SITE_DIR}/api.env", required: false }]   # INTEGRATION_* and the rest of INSTALLATION.md
+    environment:
+      SITE_COUNTRY: ${SITE_COUNTRY}
+      SUPABASE_URL: https://${SITE_DOMAIN}
+      SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      PUBLIC_APP_URL: https://${SITE_DOMAIN}
+      APP_SERVICE_SECRET: ${APP_SERVICE_SECRET}
+      CRON_SECRET: ${CRON_SECRET}
+      AI_ENABLED: ${AI_ENABLED}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      EMAIL_ENABLED: ${EMAIL_ENABLED}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      KYC_AWS_REGION: ${KYC_AWS_REGION:-}
+      KYC_LIVENESS_REGION: ${KYC_LIVENESS_REGION:-}
+      KYC_FACE_COLLECTION_ID: ${KYC_FACE_COLLECTION_ID:-}
+      NODE_EXTRA_CA_CERTS: /site/ca.crt          # empty unless SITE_TLS=internal
+    volumes: ["${SITE_DIR}/ca.crt:/site/ca.crt:ro"]
+
+  web:
+    <<: *common
+    build: { context: .., dockerfile: site/Dockerfile, target: web }
+    environment: { SITE_DOMAIN: "${SITE_DOMAIN}", SITE_TLS: "${SITE_TLS}" }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["settings:/srv/settings:ro", "caddy:/data"]
+    networks: { default: { aliases: ["${SITE_DOMAIN}"] } }   # our API reaches it here too, never by the internet
+
+volumes: { db: , db-keys: , files: , settings: , caddy: }

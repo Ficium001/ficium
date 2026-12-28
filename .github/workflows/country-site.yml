@@ -1,0 +1,28 @@
+name: country-site
+
+# site/: a whole country site from nothing, used by a client, lost, and restored. So that when a country asks for one,
+# it is known to work. No secrets.
+
+on:
+  pull_request:
+    paths: ["site/**", "Dockerfile.api", "api/**", "server/**", "supabase/**", "scripts/app_schema_baseline.py", "scripts/country-sites.mjs", "scripts/write-runtime-config.mjs", "package-lock.json", ".github/workflows/country-site.yml"]
+  schedule:
+    - cron: "10 4 * * 1"   # weekly: the images it is made from change too
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: country-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  from-nothing:
+    name: A country site from nothing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck site/site.sh site/test/run.sh
+      - run: ./site/test/run.sh
