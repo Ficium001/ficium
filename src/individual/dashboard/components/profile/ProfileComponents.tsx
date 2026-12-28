@@ -3,6 +3,7 @@ import { useQueryClient }     from "@tanstack/react-query";
 import { Edit3, X, AlertCircle, Eye, EyeOff, Save } from "lucide-react";
 import { api }               from "@/shared/lib/api";
 import type { ProfileSummary } from "@/individual/dashboard/api/profile";
+import { home } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Layout primitives
@@ -138,7 +139,7 @@ export function IdentityEditForm({ profile, onClose }: { profile: ProfileSummary
   const [form, setForm] = useState({
     firstName: profile?.firstName ?? "",
     lastName:  profile?.fullName?.split(" ").slice(1).join(" ") ?? "",
-    country:   profile?.country   ?? "Mauritius",
+    country:   profile?.country   ?? home().name,
     phone:     "",
   });
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -224,7 +225,7 @@ export function AddressEditForm({ profile, onClose }: { profile: ProfileSummary 
   const [form, setForm] = useState({
     addressLine1: profile?.addressLine1 ?? "",
     city:         profile?.city         ?? "",
-    country:      profile?.country      ?? "Mauritius",
+    country:      profile?.country      ?? home().name,
   });
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -257,7 +258,7 @@ export function AddressEditForm({ profile, onClose }: { profile: ProfileSummary 
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-export { formatMUR } from "@/shared/lib/format";
+export { formatHome } from "@/shared/lib/format";
 
 export function formatEmployment(status: string | null): string {
   if (!status) return "—";

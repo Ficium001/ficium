@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { Field, Input, Select, Button } from "@/shared/ui";
 import Modal from "@/individual/money/finance/components/Modal";
-import { CURRENCIES, ACCOUNT_TYPE_LABELS } from "@/individual/money/finance/types";
+import { currencies, ACCOUNT_TYPE_LABELS } from "@/individual/money/finance/types";
 import type { Account, AccountInput, AccountType, Currency } from "@/individual/money/finance/types";
 import { useCreateAccount, useUpdateAccount } from "@/individual/money/finance/hooks/useAccounts";
+import { homeCurrency } from "@/shared/settings/home";
 
 export default function AccountFormModal({
   account, onClose,
@@ -20,7 +21,7 @@ export default function AccountFormModal({
   const [form, setForm] = useState<AccountInput>({
     institutionName: account?.institutionName ?? "",
     accountType:     account?.accountType ?? "savings",
-    currency:        (account?.currency as Currency) ?? "MUR",
+    currency:        (account?.currency as Currency) ?? homeCurrency(),
     balance:         account?.balance ?? 0,
     notes:           account?.notes ?? "",
   });
@@ -74,7 +75,7 @@ export default function AccountFormModal({
               value={form.currency}
               onChange={(e) => setForm(f => ({ ...f, currency: e.target.value as Currency }))}
             >
-              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {currencies().map((c) => <option key={c} value={c}>{c}</option>)}
             </Select>
           </Field>
         </div>

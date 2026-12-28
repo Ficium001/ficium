@@ -1,10 +1,12 @@
+import { homeCurrency } from "@/shared/settings/home";
 // src/individual/money/finance/types/index.ts
 
 export type AccountType = "savings" | "current" | "fixed_deposit";
 export type AssetType   = "stock" | "etf" | "bond" | "crypto";
-export type Currency    = "MUR" | "USD" | "EUR" | "GBP" | "ZAR";
+export type Currency    = string;
 
-export const CURRENCIES: Currency[] = ["MUR", "USD", "EUR", "GBP", "ZAR"];
+/** The client's own first. A function: their home is known once they are signed in. */
+export const currencies = (): Currency[] => [...new Set([homeCurrency(), "USD", "EUR", "GBP", "ZAR"])];
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   savings:       "Savings",

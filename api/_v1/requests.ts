@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { writeDown } from "./audit.js";
 import { briefFor, portfolioBriefFor } from "./brief.js";
+import { homeOf } from "./home.js";
 import { got, operation, Refusal, type Db } from "./kernel.js";
 
 const product = z.string().regex(/^[a-z_]{2,40}$/);
@@ -52,7 +53,8 @@ export const requests = [
     method: "POST", path: "/requests",
     input: ask.extend({
       productType: product,
-      currency: z.string().regex(/^[A-Z]{3}$/).default("MUR"),
+      /** Not said: the currency of the client's home market. */
+      currency: z.string().regex(/^[A-Z]{3}$/).optional(),
       /** Someone else has to agree first: no bank hears of it until they do. */
       joint: z.boolean().default(false),
       /** Where the product is wanted. Not said: the client's own country (the database decides, and refuses one that isn't open). */
@@ -60,17 +62,18 @@ export const requests = [
       productAnswers: z.record(z.string().max(80), z.string().max(2000)).refine((a) => Object.keys(a).length <= 80, "too many answers").default({}),
     }),
     run: async ({ db, me, device, input }) => {
+      const home = await homeOf(db), currency = input.currency ?? home.currency;
       const { id } = got(await db.from("requests").insert({
         client_id: me,
         product_type: input.productType,
         amount: input.amount,
         ...(input.country && { country: input.country }),
-        currency: input.currency, // the database refuses one this product is not offered in, and sets the rate
+        currency, // the database refuses one this product is not offered in, and sets the rate
         purpose: input.purpose,
         preferred_term_months: input.preferredTermMonths,
         max_rate: input.maxRate ?? null,
         decision_deadline: input.decisionDeadline ?? null,
-        anonymized_brief: briefFor(input),
+        anonymized_brief: briefFor({ ...input, currency }, home),
         product_answers: input.productAnswers,
         named_bidder_consent: input.namedBidderConsent,
         // The database keeps only the items Ficium allows, and notes the time.
@@ -79,7 +82,7 @@ export const requests = [
         status: input.joint ? "awaiting_consent" : "open",
       }).select("id").single());
       await writeDown({ db, me, device }, {
-        event: "request_created", resource: { type: "requests", id }, after: { amount: input.amount, currency: input.currency, productType: input.productType },
+        event: "request_created", resource: { type: "requests", id }, after: { amount: input.amount, currency, productType: input.productType },
       });
       return { id };
     },
@@ -94,7 +97,7 @@ export const requests = [
       const id: string = got(await db.rpc("create_multi_product_request", {
         p_amount: input.amount,
         p_purpose: input.purpose,
-        p_anonymized_brief: portfolioBriefFor(input),
+        p_anonymized_brief: portfolioBriefFor(input, await homeOf(db)),
         p_preferred_term_months: input.preferredTermMonths,
         p_max_rate: input.maxRate ?? null,
         p_decision_deadline: input.decisionDeadline ?? null,

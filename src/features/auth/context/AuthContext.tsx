@@ -5,6 +5,7 @@ import { api }                from "../../../shared/lib/api";
 import { isProvingIdentity }  from "../../../shared/lib/identityProof";
 import { forgetSession, savedSession, supabase } from "../../../shared/lib/supabase";
 import { isNativeApp }        from "../../../shared/platform/runtime";
+import { goHome }             from "../../../shared/settings/home";
 import { queryClient }        from "../../../core/query-client";
 import { getProfileSummary }  from "../../../individual/dashboard/api/profile";
 import { getMyRequests }      from "../../../individual/requests/api/requests";
@@ -83,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   function resolveRole(userId: string): void {
     if (roleUserId.current === userId) return;
     roleUserId.current = userId;
-    void api.get<{ role: UserRole | null }>("/role").then(({ data }) => {
+    void api.get<{ role: UserRole | null; home?: unknown }>("/role").then(({ data }) => {
       if (roleUserId.current !== userId) return; // signed out or switched user meanwhile
       if (!data?.role) {
         roleUserId.current = null; // let the next auth event retry
@@ -91,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       setRole(data.role);
+      goHome(data.home);
       if (data.role === "client") prefetchDashboardData();
     });
   }

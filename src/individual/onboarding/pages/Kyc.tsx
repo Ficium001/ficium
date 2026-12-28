@@ -8,6 +8,7 @@ import { submitKyc, getIdentityForm, STRICT_REQUIREMENTS, type KycRequirements }
 import { scanIdDocument, claimSignupId } from "../../../shared/lib/kycScan";
 import { useAppSettings } from "../../../shared/settings/appSettings";
 import { Button, Card, Field, Input, Select, UploadZone, DocumentCapture, ScanStatusBanner } from "../../../shared/ui";
+import { home } from "@/shared/settings/home";
 
 /* ---------- Schema ---------- */
 
@@ -79,8 +80,8 @@ export default function Kyc() {
     }))(values, ctx, opts),
     mode: "onTouched",
     defaultValues: {
-      country: "Mauritius",
-      nationality: "Mauritius",
+      country: home().name,
+      nationality: home().name,
       sameNationalityResidence: true,
       residenceStatus: "citizen",
     },

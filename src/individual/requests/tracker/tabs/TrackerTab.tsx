@@ -4,13 +4,14 @@ import { useDocumentsOwed, useLoanTracker } from "../hooks/useTracker";
 import { StepsBar }                from "@/shared/ui/StepsBar";
 import { LoadError }               from "@/shared/ui/LoadError";
 import { cantLoad }                from "@/shared/lib/loadState";
+import { locale } from "@/shared/settings/home";
 
 const money = (v: number, currency: string) =>
-  `${currency} ${Number(v).toLocaleString("en-MU", { maximumFractionDigits: 0 })}`;
+  `${currency} ${Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 })}`;
 
 const fmtDate = (s: string | null) =>
   s
-    ? new Date(s).toLocaleDateString("en-MU", {
+    ? new Date(s).toLocaleDateString(locale(), {
         day: "numeric", month: "short", year: "numeric",
       })
     : null;

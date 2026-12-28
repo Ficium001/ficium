@@ -2,11 +2,9 @@
 import { useState } from "react";
 import { Field, Input, Select, Button } from "@/shared/ui";
 import Modal from "@/individual/money/finance/components/Modal";
-import { ASSET_TYPE_LABELS } from "@/individual/money/finance/types";
+import { ASSET_TYPE_LABELS, currencies } from "@/individual/money/finance/types";
 import type { Holding, HoldingInput, AssetType } from "@/individual/money/finance/types";
 import { useCreateHolding, useUpdateHolding } from "@/individual/money/finance/hooks/useHoldings";
-
-const COMMON_CURRENCIES = ["USD", "EUR", "GBP", "MUR", "ZAR"];
 
 export default function HoldingFormModal({
   holding, onClose,
@@ -88,7 +86,7 @@ export default function HoldingFormModal({
               value={form.currency}
               onChange={(e) => setForm(f => ({ ...f, currency: e.target.value }))}
             >
-              {COMMON_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {currencies().map((c) => <option key={c} value={c}>{c}</option>)}
             </Select>
           </Field>
         </div>

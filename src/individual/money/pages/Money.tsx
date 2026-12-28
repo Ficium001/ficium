@@ -16,6 +16,7 @@ import AccountsPanel from "@/individual/money/panels/AccountsPanel";
 import AssetsPanel from "@/individual/money/panels/AssetsPanel";
 import HealthPanel from "@/individual/money/panels/HealthPanel";
 import CalculatorsPanel from "@/individual/money/panels/CalculatorsPanel";
+import { homeCurrency } from "@/shared/settings/home";
 
 export default function MoneyPage() {
   const [params, setParams] = useSearchParams();
@@ -43,12 +44,12 @@ export default function MoneyPage() {
       <section className="relative overflow-hidden rounded-hero bg-hero text-white px-5 sm:px-9 py-7 mt-1">
         <h1 className="text-[13px] font-semibold text-white/60 mb-1">Net worth</h1>
         <div className="font-display text-[40px] sm:text-[56px] font-extrabold leading-none">
-          {snap ? formatAmount(Math.round(assets - debts), "MUR")
+          {snap ? formatAmount(Math.round(assets - debts), homeCurrency())
             : cantLoad(snapQ) ? "—" : <Loader2 size={28} className="animate-spin text-white/60" />}
         </div>
         <div className="flex gap-2 mt-5 flex-wrap text-[12px] font-semibold">
-          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Assets {formatAmount(Math.round(assets), "MUR")}</span>}
-          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Debts {formatAmount(Math.round(debts), "MUR")}</span>}
+          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Assets {formatAmount(Math.round(assets), homeCurrency())}</span>}
+          {snap && <span className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80">Debts {formatAmount(Math.round(debts), homeCurrency())}</span>}
           {profile?.healthScore != null && (
             <button onClick={() => go("health")} className="px-3 py-1.5 rounded-pill bg-white/10 text-white/80 hover:bg-white/20">
               Health {profile.healthScore}/100

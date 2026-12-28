@@ -10,6 +10,7 @@ import { api, need } from "@/shared/lib/api";
 import { cantLoad } from "@/shared/lib/loadState";
 import { isNativeApp } from "@/shared/platform";
 import { LoadError, PageShell } from "@/shared/ui";
+import { locale } from "@/shared/settings/home";
 
 interface Entry {
   id: string;
@@ -33,7 +34,7 @@ const said = (label: string) => {
   return SAID[words.toLowerCase()] ?? words.charAt(0).toUpperCase() + words.slice(1);
 };
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-MU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString(locale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** One cell. A leading =, +, - or @ would be run as a formula by a spreadsheet. */
 const cell = (value: string) => `"${/^[=+\-@\t\r]/.test(value) ? "'" : ""}${value.replace(/"/g, '""')}"`;

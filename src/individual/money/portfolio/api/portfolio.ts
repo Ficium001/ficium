@@ -8,6 +8,7 @@
 import { supabase } from "@/shared/lib/supabase";
 import type { Facility, FacilityStage } from "@/individual/money/portfolio/types";
 import { apiUrl } from "@/shared/platform";
+import { homeCurrency } from "@/shared/settings/home";
 
 
 function num(v: unknown): number | null {
@@ -39,7 +40,7 @@ function mapFacility(row: Record<string, unknown>): Facility {
     amount:             num(row.deal_amount),
     rate:               num(row.deal_rate),
     termMonths:         num(row.deal_term_months),
-    currency:           (row.currency as string | null)?.trim() || "MUR",
+    currency:           (row.currency as string | null)?.trim() || homeCurrency(),
     productLabel:       (row.product_label as string | null) ?? null,
     institutionName:    (row.institution_name as string | null) ?? null,
     institutionLogoUrl: (row.institution_logo_url as string | null) ?? null,

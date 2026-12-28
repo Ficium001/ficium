@@ -2,6 +2,7 @@
 // Real financial snapshot — assets, liabilities, cashflow
 import { api, need } from "@/shared/lib/api";
 import type { Currency } from "@/individual/money/finance/types";
+import { homeCurrency } from "@/shared/settings/home";
 
 export type FinancialSnapshot = {
   /** false when no snapshot row exists yet for this user (ZERO fallback). */
@@ -62,7 +63,7 @@ const ZERO: FinancialSnapshot = {
   vehicleLoanBalance: 0, otherLiabilities: 0, totalLiabilities: 0,
   netWorth: 0, debtToIncomeRatio: 0,
   monthlyIncome: 0, monthlyExpenses: 0, monthlyLoanPayments: 0, monthlySavings: 0,
-  currency: "MUR",
+  get currency() { return homeCurrency(); },
   snapshotDate: new Date().toISOString().split("T")[0],
   updatedAt: new Date().toISOString(),
 };
@@ -95,7 +96,7 @@ export async function getSnapshot(): Promise<FinancialSnapshot> {
     monthlyExpenses:     Number(data.monthly_expenses      ?? 0),
     monthlyLoanPayments: Number(data.monthly_loan_payments ?? 0),
     monthlySavings:      Number(data.monthly_savings       ?? 0),
-    currency:            (data.currency as Currency | null) ?? "MUR",
+    currency:            (data.currency as Currency | null) ?? homeCurrency(),
     snapshotDate:        String(data.snapshot_date ?? new Date().toISOString().split("T")[0]),
     updatedAt:           String(data.updated_at    ?? new Date().toISOString()),
   };

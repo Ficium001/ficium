@@ -3,6 +3,7 @@ import { Sparkline }    from "./Sparkline";
 import { ChangeBadge }  from "./ChangeBadge";
 import type { Ticker }  from "../types";
 import { alpha } from "@/shared/lib/colour";
+import { locale } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TickerCard — one scrollable market tile.
@@ -58,7 +59,7 @@ export function TickerCard({ ticker, isActive, onClick }: TickerCardProps) {
       )}
       {!isLoading && reading && reading.displayValue !== "—" && isStale(reading.fetchedAt) && (
         <div className="text-[9px] font-semibold text-warning-strong leading-tight mb-0.5">
-          as of {reading.fetchedAt.toLocaleDateString("en-MU", { day: "numeric", month: "short" })}
+          as of {reading.fetchedAt.toLocaleDateString(locale(), { day: "numeric", month: "short" })}
         </div>
       )}
 

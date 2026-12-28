@@ -9,6 +9,7 @@ import { Button, LoadError, PageShell } from "@/shared/ui";
 import { cantLoad } from "@/shared/lib/loadState";
 import { leaveJointRequest } from "@/individual/couple/api/couple";
 import { useCouple } from "@/individual/couple/hooks/useCouple";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 const PRODUCT_ICON: Record<string, React.ElementType> = {
   mortgage: Home,
@@ -187,7 +188,7 @@ function CoupleCard({
                 <Icon size={17} className="text-muted shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-[13px] font-semibold text-ink truncate capitalize">
-                    {r.product_type.replace(/_/g, " ")} · {r.currency ?? "MUR"} {new Intl.NumberFormat("en-MU").format(Number(r.amount))}
+                    {r.product_type.replace(/_/g, " ")} · {r.currency ?? homeCurrency()} {new Intl.NumberFormat(locale()).format(Number(r.amount))}
                   </p>
                   <p className="text-[12px] text-muted mt-0.5">{STATUS[r.status] ?? "Closed"}{r.mine ? "" : `, asked by ${partnerName}`}</p>
                 </div>

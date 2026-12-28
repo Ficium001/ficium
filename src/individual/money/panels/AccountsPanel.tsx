@@ -5,15 +5,16 @@ import { useMemo } from "react";
 import { formatAmount } from "@/shared/lib/format";
 import { useHoldings } from "@/individual/money/finance/hooks/useHoldings";
 import { useReportingCurrency, useSetReportingCurrency } from "@/individual/money/finance/hooks/useFinanceReporting";
-import { CURRENCIES, type Currency } from "@/individual/money/finance/types";
+import { currencies, type Currency } from "@/individual/money/finance/types";
 import AccountsList from "@/individual/money/finance/components/AccountsList";
 import HoldingsList from "@/individual/money/finance/components/HoldingsList";
+import { homeCurrency } from "@/shared/settings/home";
 
 export default function AccountsPanel() {
   const { data: reportingCurrency, isLoading } = useReportingCurrency();
   const { mutateAsync: setCurrency, isPending } = useSetReportingCurrency();
   const { data: holdings } = useHoldings();
-  const ccy = reportingCurrency ?? "MUR";
+  const ccy = reportingCurrency ?? homeCurrency();
 
   const perf = useMemo(() => {
     const list = holdings ?? [];
@@ -33,7 +34,7 @@ export default function AccountsPanel() {
           onChange={(e) => { const c = e.target.value as Currency; if (c !== ccy) void setCurrency(c); }}
           className="bg-white border border-ink/10 rounded-xl px-3 py-2 text-[13px] font-semibold text-ink"
         >
-          {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          {currencies().map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
 

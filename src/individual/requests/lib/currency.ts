@@ -1,37 +1,34 @@
 /**
- * The currency a client asks in. Limits are set in rupees; in another currency they are shown at the day's rate, which
+ * The currency a client asks in. Limits are set in the currency of their home market; in another currency they are shown at the day's rate, which
  * comes with the catalogue (public.product_catalog, "fx"). The database works out the rate and the limits again.
  */
 import type { CatalogProduct } from "../catalog/types";
+import { homeCurrency } from "@/shared/settings/home";
 import { withContribution, type Split } from "./financingSplit";
 
-const HOME = "MUR";
-/** The currency of the client's country, chosen for them at the start. */
-const CURRENCY_OF: Record<string, string> = { Mauritius: "MUR", MU: "MUR" };
-export const homeCurrency = (country?: string | null): string => CURRENCY_OF[country ?? ""] ?? HOME;
 
-/** Rupees for one unit, by currency. */
+/** What one unit is worth at home, by currency. */
 export type Rates = Record<string, number>;
 type Limits = Pick<CatalogProduct, "minAmount" | "maxAmount" | "defaultAmount">;
 
 /** What this product can be asked in today: what the admin site allows, where we have a rate. */
 export function currenciesFor(p: Pick<CatalogProduct, "currencies" | "questions">, fx: Rates = {}): string[] {
   const asks = p.questions.some((q) => q.type === "amount" || q.type === "financing");
-  const can = asks ? (p.currencies ?? []).filter((c) => c === HOME || (fx[c] ?? 0) > 0) : [];
-  return can.length ? can : [HOME];
+  const can = asks ? (p.currencies ?? []).filter((c) => c === homeCurrency() || (fx[c] ?? 0) > 0) : [];
+  return can.length ? can : [homeCurrency()];
 }
 
 /** Of those, what somebody paid in this currency can choose. Rupees when the product doesn't take it, or it has no rate today. */
 export function currenciesPaidIn(p: Pick<CatalogProduct, "currencies" | "questions" | "currencyRule">, fx: Rates | undefined, paidIn: string): string[] {
   const all = currenciesFor(p, fx);
   if ((p.currencyRule ?? "any") === "any") return all;
-  if (!all.includes(paidIn)) return [HOME];
-  return p.currencyRule === "pay" ? [paidIn] : all.filter((c) => c === HOME || c === paidIn);
+  if (!all.includes(paidIn)) return [homeCurrency()];
+  return p.currencyRule === "pay" ? [paidIn] : all.filter((c) => c === homeCurrency() || c === paidIn);
 }
 
 /** What a client can say they are paid in: rupees, and what we have a rate for. `now` stays even without one. */
-export const payCurrencies = (fx: Rates = {}, now = HOME): string[] =>
-  [...new Set([HOME, ...["USD", "EUR", "GBP", "ZAR"].filter((c) => (fx[c] ?? 0) > 0), now])];
+export const payCurrencies = (fx: Rates = {}, now = homeCurrency()): string[] =>
+  [...new Set([homeCurrency(), ...["USD", "EUR", "GBP", "ZAR"].filter((c) => (fx[c] ?? 0) > 0), now])];
 
 /** What to know about a loan that is not in the currency of the pay. Null when it is. */
 export const exchangeNote = (p: Pick<CatalogProduct, "currencyNote">, currency: string, paidIn: string): string | null =>
@@ -48,7 +45,7 @@ const two = (n: number, round: (x: number) => number) => {
   return round(n / unit) * unit;
 };
 
-export const rateOf = (currency: string, fx: Rates = {}): number => (currency === HOME ? 1 : fx[currency] ?? 1);
+export const rateOf = (currency: string, fx: Rates = {}): number => (currency === homeCurrency() ? 1 : fx[currency] ?? 1);
 
 /** The product's limits in this currency, in round figures that stay inside the rupee ones. */
 export function limitsIn(p: Limits, currency: string, fx?: Rates): Limits {
@@ -69,5 +66,5 @@ export function movedSplit(s: Split, from: string, to: string, p: Limits, fx?: R
   return withContribution(s.cost > 0 ? (cost * s.contribution) / s.cost : 0, { cost, financing: cost, contribution: 0 }, { minFinancing: l.minAmount, maxFinancing: l.maxAmount });
 }
 
-/** The catalogue's wording names rupees: "Amount in MUR". */
+/** Wording written with one currency in it: "Amount in MUR". */
 export const inCurrency = (text: string, currency: string): string => text.replace(/\bMUR\b/g, currency);

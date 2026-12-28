@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { RequestSummary } from "@/individual/requests/api/requests";
 import { statusLabel } from "@/individual/requests/api/requests";
+import { locale } from "@/shared/settings/home";
 
 const PRODUCT_CONFIG: Record<string, {
   icon:        React.ElementType;
@@ -59,7 +60,7 @@ function timeAgo(dateStr: string) {
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7)  return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString("en-MU", { day: "numeric", month: "short" });
+  return new Date(dateStr).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 
 export function ActiveRequestCard({ request }: { request: RequestSummary }) {

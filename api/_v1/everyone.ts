@@ -2,6 +2,7 @@
  * What is the same for everybody, signed in or not: settings, the product list, the markets page and
  * the oldest phone app still allowed. Kept for a minute, so a busy moment asks the database once.
  */
+import { z } from "zod";
 import { ServerCache } from "../_lib/cache.js";
 import { borrowerDb, got, operation, type Db } from "./kernel.js";
 
@@ -15,8 +16,13 @@ export const everyone = [
     run: () => kept("settings", async (db) => got(await db.rpc("app_settings"))),
   }),
   operation({
-    method: "GET", path: "/catalogue", open: true,
-    run: () => kept("catalogue", async (db) => got(await db.rpc("product_catalog"))),
+    method: "GET", path: "/countries", open: true,
+    run: () => kept("countries", async (db) => got(await db.rpc("open_countries"))),
+  }),
+  operation({
+    // Without a country, as apps from before countries ask: the first one's.
+    method: "GET", path: "/catalogue", open: true, input: z.object({ country: z.string().regex(/^[A-Z]{2}$/).optional() }),
+    run: ({ input }) => kept(`catalogue:${input.country ?? ""}`, async (db) => got(await db.rpc("product_catalog", { p_country: input.country ?? null }))),
   }),
   operation({
     method: "GET", path: "/release-policy", open: true,

@@ -32,7 +32,7 @@ export async function extractIdFields(idB64: string): Promise<ClaudeIdFields> {
   const apiKey = Env.anthropicApiKey();
   if (!apiKey) return EMPTY;
 
-  const prompt = `This is a photo of a government-issued identity document (Mauritius National Identity Card or a passport). Read the printed fields carefully and reply ONLY with JSON, no markdown, no commentary:
+  const prompt = `This is a photo of a government-issued identity document (a national identity card, such as Mauritius's, or a passport). Read the printed fields carefully and reply ONLY with JSON, no markdown, no commentary:
 {"documentNumber":"...or null","surname":"...or null","firstName":"...or null","sex":"M or F or null","dateOfBirth":"YYYY-MM-DD or null","confidence":"high or medium or low"}
 Rules:
 - documentNumber: the ID/NIC card number or passport number exactly as printed.

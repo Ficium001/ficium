@@ -4,6 +4,7 @@ import { Check, Loader2, Lock, MessageSquare, Send, ShieldCheck, UserCheck } fro
 import { itemWords, otherItems } from "@/shared/lib/clientInfo";
 import type { ChatMessage, ChatOverview, ChatThread, NewMessage } from "../api/chat";
 import { useMessages, useReadWhileOpen, useSendMessage } from "../hooks/useChat";
+import { locale } from "@/shared/settings/home";
 
 const CLOSED = {
   other_accepted: "Closed because you accepted another offer.",
@@ -22,9 +23,9 @@ function privacy(t: ChatThread): string {
 
 function when(iso: string): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString("en-MU", { hour: "2-digit", minute: "2-digit" });
+  const time = d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString()
-    ? time : `${d.toLocaleDateString("en-MU", { day: "numeric", month: "short" })}, ${time}`;
+    ? time : `${d.toLocaleDateString(locale(), { day: "numeric", month: "short" })}, ${time}`;
 }
 
 function Bubble({ m, name }: { m: ChatMessage; name: string }) {

@@ -1,29 +1,36 @@
 /**
- * Mauritian mobile numbers: 8 digits starting with 5 (+230 5XXX XXXX).
- * The app signup asks for a mobile only, because it will receive the
- * sign-in codes by SMS / WhatsApp.
+ * Mobile numbers of the client's country (shared/settings/home). Sign-up asks for a mobile only, because it will
+ * receive sign-in codes by SMS / WhatsApp.
  */
+import { home, type Home } from "@/shared/settings/home";
 
-/** Digits the user typed, with spaces, dashes and a leading +230 / 00230 removed. */
-function mauritianLocalDigits(input: string): string {
+/** The digits typed, without spaces, the country code (+230, 00230) or the 0 people dial at home. */
+function digitsOf(input: string, h: Home): string {
   let d = input.replace(/[^\d+]/g, "");
-  if (d.startsWith("+230")) d = d.slice(4);
-  else if (d.startsWith("00230")) d = d.slice(5);
-  return d.replace(/\D/g, "");
+  if (d.startsWith("+")) d = d.startsWith(`+${h.dialCode}`) ? d.slice(1 + h.dialCode.length) : "";   // another country's
+  else if (d.startsWith("00")) d = d.startsWith(`00${h.dialCode}`) ? d.slice(2 + h.dialCode.length) : "";
+  d = d.replace(/\D/g, "");
+  return d.startsWith("0") && !h.mobileStarts.some((s) => s.startsWith("0")) ? d.slice(1) : d;
 }
 
-export function isMauritianMobile(input: string): boolean {
-  return /^5\d{7}$/.test(mauritianLocalDigits(input));
+export function isMobile(input: string, h = home()): boolean {
+  const d = digitsOf(input, h);
+  return h.mobileLengths.includes(d.length) && (!h.mobileStarts.length || h.mobileStarts.some((s) => d.startsWith(s)));
 }
 
-/** E.164 (+2305XXXXXXX), or null when it isn't a Mauritian mobile. */
-export function toE164Mauritius(input: string): string | null {
-  const d = mauritianLocalDigits(input);
-  return /^5\d{7}$/.test(d) ? `+230${d}` : null;
+/** E.164 (+2305XXXXXXX), or null when it isn't a mobile there. */
+export function toE164(input: string, h = home()): string | null {
+  return h.dialCode && isMobile(input, h) ? `+${h.dialCode}${digitsOf(input, h)}` : null;
 }
 
-/** "5XXX XXXX" while typing, at most 8 digits. */
-export function formatMauritianMobile(input: string): string {
-  const d = mauritianLocalDigits(input).slice(0, 8);
-  return d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d;
+/** Spaced like the country's example while typing, and never longer than a number there. */
+export function formatMobile(input: string, h = home()): string {
+  let rest = digitsOf(input, h).slice(0, Math.max(...h.mobileLengths));
+  const parts: string[] = [];
+  for (const { length } of h.mobileExample.split(" ").slice(0, -1)) {
+    if (rest.length <= length || !length) break;
+    parts.push(rest.slice(0, length));
+    rest = rest.slice(length);
+  }
+  return [...parts, rest].join(" ");
 }

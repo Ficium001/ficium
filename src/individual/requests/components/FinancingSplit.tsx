@@ -9,8 +9,9 @@ import {
   financedPct, parseMoney, withContribution, withCost, withFinancing,
   type Limits, type Split,
 } from "../lib/financingSplit";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
-const fmt = (n: number) => new Intl.NumberFormat("en-MU").format(n);
+const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n);
 const QUICK_SHARES = [0, 10, 20, 30];
 
 export function FinancingSplit({ costLabel, split, limits, currency, onChange, typicalMaxPct = 80 }: {
@@ -33,13 +34,13 @@ export function FinancingSplit({ costLabel, split, limits, currency, onChange, t
   useEffect(() => { if (!split) setTimeout(() => costRef.current?.focus(), 100); }, [split]);
 
   const pct = split ? financedPct(split) : 0;
-  const unit = currency === "MUR" ? 1_000 : 100;
+  const unit = currency === homeCurrency() ? 1_000 : 100;
   const capped = !!split && split.cost > limits.maxFinancing;
 
   return (
     <div className="space-y-5">
       <MoneyField id="fs-cost" label={costLabel} inputRef={costRef} currency={currency}
-        value={split?.cost ?? null} placeholder={currency === "MUR" ? "e.g. 800,000" : "e.g. 80,000"}
+        value={split?.cost ?? null} placeholder={currency === homeCurrency() ? "e.g. 800,000" : "e.g. 80,000"}
         onValue={(v) => set(withCost(v, split && { ...split, contribution: wantOwn.current }, limits), false)} />
 
       {split && split.cost > 0 && (

@@ -61,7 +61,7 @@ SELECT pg_temp.is('the same as sent', pg_temp.preview(), (SELECT integration.bui
   - ARRAY['loan_purpose', 'collateral_type', 'collateral_sub', 'ltv_pct']);
 
 -- The admin's example rate for the product wins.
-UPDATE admin.product_catalog SET doc = jsonb_set(doc, '{products}', (SELECT jsonb_agg(CASE WHEN p ->> 'productType' = 'personal_loan' THEN p || '{"exampleRatePct": 12}' ELSE p END) FROM jsonb_array_elements(doc -> 'products') p)) WHERE id = 'global';
+UPDATE admin.product_catalog SET doc = jsonb_set(doc, '{products}', (SELECT jsonb_agg(CASE WHEN p ->> 'productType' = 'personal_loan' THEN p || '{"exampleRatePct": 12}' ELSE p END) FROM jsonb_array_elements(doc -> 'products') p)) WHERE country = 'MU';
 SELECT pg_temp.is('admin rate', pg_temp.preview() ->> 'dsr_example_rate', '0.12');
 
 -- Only confirming leaves the debts alone; it is the profile's own record, so the profile has it too.

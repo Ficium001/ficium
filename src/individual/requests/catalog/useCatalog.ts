@@ -8,18 +8,23 @@ import { useQuery } from "@tanstack/react-query";
 import { groups } from "@ficium/contract/schemas/catalogs/product-groups.v1.json";
 import { api } from "@/shared/lib/api";
 import { DEFAULT_CATALOG } from "./defaults";
+import { useHome } from "@/shared/settings/home";
 import type { Catalog, CatalogProduct } from "./types";
 
-async function fetchCatalog(): Promise<Catalog> {
-  const { data } = await api.get("/catalogue");
+/** Ours is Mauritius's: its products and limits mean nothing elsewhere. */
+const fallback = (country: string): Catalog => (country === "MU" ? DEFAULT_CATALOG : { ...DEFAULT_CATALOG, products: [] });
+
+async function fetchCatalog(country: string): Promise<Catalog> {
+  const { data } = await api.get(`/catalogue?country=${country}`);
   // The checker comes after the first paint: Home shows its tiles without waiting for it.
   const { parseCatalog } = await import("./types");
-  return parseCatalog(data) ?? DEFAULT_CATALOG;
+  return parseCatalog(data) ?? fallback(country);
 }
 
 export function useCatalog(): { catalog: Catalog; loading: boolean } {
-  const q = useQuery({ queryKey: ["product-catalog"], queryFn: fetchCatalog, staleTime: 5 * 60_000 });
-  return { catalog: q.data ?? DEFAULT_CATALOG, loading: q.isLoading };
+  const { country } = useHome();
+  const q = useQuery({ queryKey: ["product-catalog", country], queryFn: () => fetchCatalog(country), staleTime: 5 * 60_000 });
+  return { catalog: q.data ?? fallback(country), loading: q.isLoading };
 }
 
 /** The products a borrower is offered, in order. */

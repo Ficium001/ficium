@@ -18,6 +18,7 @@ import {
   ACCEPTED_TYPES,
   type BankDocStatus, type BankDocumentChecklist, type BankDocumentItem, type VaultOption,
 } from "../types";
+import { locale } from "@/shared/settings/home";
 
 const STATUS: Record<BankDocStatus, { label: string; cls: string; Icon: typeof Clock }> = {
   required: { label: "Needed",        cls: "text-warning-strong bg-warning-soft",     Icon: Clock },
@@ -34,7 +35,7 @@ const WHY: Record<NonNullable<VaultOption["reason"]>, (o: VaultOption, max?: num
 };
 
 const day = (s: string) =>
-  new Date(`${s}T00:00:00`).toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
+  new Date(`${s}T00:00:00`).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 
 export function BankDocuments({ requestId }: { requestId: string }) {
   const [data, setData] = useState<BankDocumentChecklist | null | undefined>(undefined);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CATALOG } from "../catalog/defaults";
-import { currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, homeCurrency, limitsIn, moved, movedSplit, payCurrencies } from "./currency";
+import { currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, limitsIn, moved, movedSplit, payCurrencies } from "./currency";
 
 const product = (code: string) => DEFAULT_CATALOG.products.find((p) => p.code === code)!;
 const fx = { USD: 46.5, EUR: 54, GBP: 61.5 };
@@ -46,7 +46,6 @@ describe("the currency of a request", () => {
     expect(currenciesFor({ ...product("fixed_deposit"), currencies: ["USD"] })).toEqual(["MUR"]);
   });
   it("starts on the client's own, else the first, and drops one that is gone", () => {
-    expect(homeCurrency("Mauritius")).toBe("MUR");
     expect(currencyOf(undefined, ["USD", "MUR"], "MUR")).toBe("MUR");
     expect(currencyOf(undefined, ["USD", "EUR"], "MUR")).toBe("USD");
     expect(currencyOf("GBP", ["MUR", "USD"], "MUR")).toBe("MUR");

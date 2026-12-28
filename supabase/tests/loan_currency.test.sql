@@ -36,7 +36,7 @@ CREATE FUNCTION pg_temp.pay() RETURNS text LANGUAGE sql AS $$
 CREATE FUNCTION pg_temp.product(p_code text, p jsonb) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE admin.product_catalog SET doc = jsonb_set(doc, '{products}', (SELECT jsonb_agg(CASE WHEN x ->> 'code' = p_code THEN x || p ELSE x END)
-    FROM jsonb_array_elements(doc -> 'products') x)) WHERE id = 'global';
+    FROM jsonb_array_elements(doc -> 'products') x)) WHERE country = 'MU';
   PERFORM admin._catalog_limits_rebuild();
 END $$;
 
@@ -89,7 +89,7 @@ SELECT pg_temp.is('the pay', (SELECT jsonb_object_agg(k, v) FROM jsonb_each(pg_t
   '{"gross_monthly_income": 220000, "income_currency": "EUR", "income_amount": 4000.00}'::jsonb);
 SELECT pg_temp.is('the price is in the loan''s currency too', pg_temp.sent('EUR') ->> 'ltv_pct', '50');
 SELECT pg_temp.is('share of pay', (pg_temp.sent('EUR') ->> 'dsr_post_pct')::numeric,
-  round(100 * (100000 * r / (1 - power(1 + r, -240))) / 4000, 1)) FROM (SELECT integration.example_rate('mortgage') / 12 AS r) x;
+  round(100 * (100000 * r / (1 - power(1 + r, -240))) / 4000, 1)) FROM (SELECT integration.example_rate('mortgage', 'MU') / 12 AS r) x;
 
 -- The admin site can let everybody in.
 SELECT pg_temp.product('mortgage', '{"currencyRule": "any"}');

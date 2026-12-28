@@ -15,7 +15,7 @@ export SITE_DIR
 [[ -f "$SITE_DIR/site.env" ]] || fail "$SITE_DIR/site.env not found (start from site/example.env)"
 setting() { cat "$SITE_DIR/site.env" "$SITE_DIR/secrets.env" 2>/dev/null | sed -n "s/^$1=//p" | tail -1 || true; }
 
-for k in SITE_COUNTRY SITE_NAME SITE_DOMAIN SITE_PORTAL_URL SITE_TLS SMTP_HOST SMTP_PORT SMTP_FROM; do
+for k in SITE_COUNTRY SITE_NAME SITE_CURRENCY SITE_TIMEZONE SITE_DOMAIN SITE_PORTAL_URL SITE_TLS SMTP_HOST SMTP_PORT SMTP_FROM; do
   [[ -n "$(setting $k)" ]] || fail "$k is empty in site.env"
 done
 [[ "$(setting SITE_COUNTRY)" =~ ^[A-Z]{2}$ ]] || fail "SITE_COUNTRY must be two capital letters"

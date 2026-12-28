@@ -27,12 +27,16 @@ CREATE FUNCTION pg_temp.sent() RETURNS text LANGUAGE sql AS $$
 
 SELECT pg_temp.is('said', pg_temp.post(here, 'MU'), 'MU') FROM t;
 SELECT pg_temp.is('not open', pg_temp.post(here, 'KE'), 'Ficium is not open in this country yet.') FROM t;
-SELECT pg_temp.is('from where they live', pg_temp.post(here, NULL), 'MU') FROM t;
+SELECT pg_temp.is('their home', pg_temp.post(here, NULL), 'MU') FROM t;
 SELECT pg_temp.is('abroad, one country open', pg_temp.post(abroad, NULL), 'MU') FROM t;
 SELECT pg_temp.is('banks are told', integration.build_request_published(current_setting('t.last')::uuid) ->> 'country', 'MU');
 
-INSERT INTO admin.market (country, name, currency) VALUES ('RE', 'Test country', 'MUR');
-SELECT pg_temp.is('abroad, two open', pg_temp.post(abroad, NULL), 'Choose the country you want this in.') FROM t;
+INSERT INTO admin.market (country, name, currency, dial_code, mobile_lengths, ordinary_salary) VALUES ('RE', 'Test country', 'MUR', '262', '{9}', 50000);
+SELECT pg_temp.is('being set up', pg_temp.post(here, 'RE'), 'Ficium is not open in this country yet.') FROM t;
+INSERT INTO admin.product_catalog (country, doc, version) SELECT 'RE', doc, 1 FROM admin.product_catalog WHERE country = 'MU';
+SELECT admin._catalog_limits_rebuild();
+UPDATE admin.market SET status = 'live' WHERE country = 'RE';
+SELECT pg_temp.is('two open: home, wherever they live now', pg_temp.post(abroad, NULL), 'MU') FROM t;
 
 SELECT public.integration_add_bank_api('blue', 'MU');
 SELECT public.integration_add_bank_api('coral', 'RE');

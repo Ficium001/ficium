@@ -3,6 +3,7 @@ import { apiFetch } from "@/shared/lib/apiClient";
 import { audit } from "@/shared/lib/audit";
 import { confirmSensitiveAction } from "@/shared/platform";
 import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
+import { homeCurrency } from "@/shared/settings/home";
 export { formatProductType } from "@/shared/lib/format";
 
 /* ---------- Types ---------- */
@@ -220,7 +221,7 @@ export async function getMyRequests(): Promise<RequestSummary[]> {
   const rows = need(await api.get<SummaryRow[]>("/requests"));
   const offers = await getOffers(rows.map((r) => r.id));
   return rows.map((r) => {
-    const currency = r.currency ?? "MUR";
+    const currency = r.currency ?? homeCurrency();
     const bids = (offers[r.id] ?? []).map((b) => ({ ...b, currency }));
     return {
       id:          r.id,
@@ -364,7 +365,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     id:                  data.id,
     productType:         data.product_type,
     amount:              data.amount,
-    currency:            data.currency ?? "MUR",
+    currency:            data.currency ?? homeCurrency(),
     homeRate:            data.home_rate ?? 1,
     purpose:             data.purpose,
     preferredTermMonths: data.preferred_term_months,
@@ -422,7 +423,7 @@ export function mapApiBid(b: Record<string, unknown>): Bid {
     rate:            Number(b.rate) || 0,
     rateType:        (b.rate_type as "fixed" | "variable") ?? "fixed",
     amountOffered:   b.amount_offered as number,
-    currency:        (b.currency as string | undefined) ?? "MUR",
+    currency:        (b.currency as string | undefined) ?? homeCurrency(),
     termMonths:      b.term_months as number,
     conditions:      b.conditions as Record<string, unknown> | null,
     acceptBy:        (b.expires_at as string | null) ?? null,

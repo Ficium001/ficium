@@ -29,6 +29,7 @@ import OfferAccepted from "../components/OfferAccepted";
 import { JointCard } from "../components/JointCard";
 import { useVaultDocuments } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 /* ── Tab definition ── */
 type TabId = "plan" | "documents" | "insights" | "details" | "bids" | "tracker" | "chat";
@@ -47,8 +48,8 @@ const TABS: { id: TabId; label: string; icon: React.ElementType; acceptedOnly?: 
 const JOURNEY_STEPS = ["Submitted", "Under Review", "Providers Bidding", "Offer Ready"];
 
 /* ── Helpers ── */
-const fmt     = (v: number, currency = "MUR") => v >= 1_000_000 ? `${currency} ${(v/1_000_000).toFixed(1)}M` : `${currency} ${Number(v).toLocaleString()}`;
-const fmtDate = (s: string) => new Date(s).toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
+const fmt     = (v: number, currency = homeCurrency()) => v >= 1_000_000 ? `${currency} ${(v/1_000_000).toFixed(1)}M` : `${currency} ${Number(v).toLocaleString()}`;
+const fmtDate = (s: string) => new Date(s).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 
 /* ── Plan tab ── */
 function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: number }) {

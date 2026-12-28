@@ -5,13 +5,14 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui";
-import { formatAmount, formatMUR } from "@/shared/lib/format";
+import { formatAmount, formatHome } from "@/shared/lib/format";
 import { payCurrencies, rateOf, type Rates } from "../lib/currency";
 import { LOANS, shareWith, useSaveIncome, WORK, type Ask, type Debt, type Income } from "./income";
+import { homeCurrency, homeSign, locale } from "@/shared/settings/home";
 
 const sum = (loans: Debt[]) => Math.round(loans.reduce((t, l) => t + Number(l.monthly_repayment ?? 0), 0));
 const digits = (s: string) => s.replace(/[^\d]/g, "").slice(0, 9);
-const shown = (s: string) => (s ? Number(s).toLocaleString("en-MU") : "");
+const shown = (s: string) => (s ? Number(s).toLocaleString(locale()) : "");
 const field = "w-full min-h-12 rounded-xl border border-ink/15 bg-white text-[16px] font-semibold text-ink outline-hidden focus:border-ficium focus:ring-2 focus:ring-ficium/15";
 
 const PAY: Record<string, [label: string, hint: string]> = {
@@ -35,7 +36,7 @@ function Rupees({ id, label, hint, value, onChange, pay }: {
           <select aria-label="Paid in" value={pay.currency} onChange={(e) => pay.onCurrency(e.target.value)} className={`${field} w-auto! shrink-0 px-3`}>
             {pay.currencies.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-        ) : <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted">Rs</span>}
+        ) : <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted">{homeSign()}</span>}
         <input id={id} inputMode="numeric" autoComplete="off" value={shown(value)} onChange={(e) => onChange(digits(e.target.value))}
           aria-describedby={hint ? `${id}-hint` : undefined} className={`${field} ${choose ? "min-w-0 px-4" : "pl-11 pr-4"}`} />
       </div>
@@ -54,7 +55,7 @@ function Share({ ask, income, repayments, ratePct }: { ask: Ask; income: number;
       </p>
       <div aria-hidden className="h-2 rounded-full bg-ink/8 mt-2 overflow-hidden"><div className="h-full rounded-full bg-ficium" style={{ width: `${Math.min(s.percent, 100)}%` }} /></div>
       <p className="text-[13px] text-muted mt-2 leading-relaxed">
-        {repayments > 0 ? `${formatMUR(repayments)} now and about ${formatMUR(s.monthly)} for this loan` : `About ${formatMUR(s.monthly)} a month for this loan`}, out of {formatMUR(income)}. We used {ratePct}% as an example rate.
+        {repayments > 0 ? `${formatHome(repayments)} now and about ${formatHome(s.monthly)} for this loan` : `About ${formatHome(s.monthly)} a month for this loan`}, out of {formatHome(income)}. We used {ratePct}% as an example rate.
       </p>
     </div>
   );
@@ -158,14 +159,14 @@ function Form({ saved, ask, ratePct, fx, paidIn, onDone }: { saved: Income; ask:
           </button>
         )}
       </fieldset>
-      <Share ask={ask} income={currency === "MUR" || fx?.[currency] ? Math.round(Number(income) * rateOf(currency, fx)) : 0} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
+      <Share ask={ask} income={currency === homeCurrency() || fx?.[currency] ? Math.round(Number(income) * rateOf(currency, fx)) : 0} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
       {save.isError && <p role="alert" className="text-[14px] text-danger-strong">{save.error.message}</p>}
       <Button type="submit" className="w-full" disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Continue"}</Button>
     </form>
   );
 }
 
-const pay = (s: Income) => (s.income_currency === "MUR" ? formatMUR(Math.round(s.income!)) : formatAmount(Math.round(s.income_amount!), s.income_currency));
+const pay = (s: Income) => (s.income_currency === homeCurrency() ? formatHome(Math.round(s.income!)) : formatAmount(Math.round(s.income_amount!), s.income_currency));
 
 function Row({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -195,13 +196,13 @@ export function IncomeStep({ saved, ask, ratePct, fx, paidIn = saved.income_curr
       <dl className="rounded-2xl bg-white border border-line px-4">
         <Row label="How you earn" value={WORK[saved.work!] ?? saved.work!} />
         <Row label={saved.work === "retired" ? "Pension before deductions" : "Pay before deductions"} value={`${pay(saved)} a month`}
-          note={saved.income_currency !== "MUR" ? `About ${formatMUR(Math.round(saved.income!))}` : undefined} />
+          note={saved.income_currency !== homeCurrency() ? `About ${formatHome(Math.round(saved.income!))}` : undefined} />
         {saved.work !== "retired" && saved.years != null && <Row label="Time in this work" value={saved.years < 1 ? "Less than a year" : `About ${saved.years} ${saved.years === 1 ? "year" : "years"}`} />}
         {saved.loans.map((l, i) => (
-          <Row key={i} label={[LOANS[l.loan_type ?? ""] ?? "Loan", l.bank_name].filter(Boolean).join(", ")} value={`${formatMUR(Math.round(l.monthly_repayment ?? 0))} a month`}
-            note={l.outstanding_amount != null ? `${formatMUR(Math.round(l.outstanding_amount))} left to pay` : undefined} />
+          <Row key={i} label={[LOANS[l.loan_type ?? ""] ?? "Loan", l.bank_name].filter(Boolean).join(", ")} value={`${formatHome(Math.round(l.monthly_repayment ?? 0))} a month`}
+            note={l.outstanding_amount != null ? `${formatHome(Math.round(l.outstanding_amount))} left to pay` : undefined} />
         ))}
-        {saved.loans.length !== 1 && <Row label="You repay in total" value={monthly > 0 ? `${formatMUR(monthly)} a month` : "Nothing, no loans or cards"} />}
+        {saved.loans.length !== 1 && <Row label="You repay in total" value={monthly > 0 ? `${formatHome(monthly)} a month` : "Nothing, no loans or cards"} />}
       </dl>
       {save.isError && <p role="alert" className="text-[14px] text-danger-strong">{save.error.message}</p>}
       <div className="flex flex-col gap-2">

@@ -16,6 +16,7 @@ import { ASSET_ROWS } from "./AssetsPanel";
 import { Panel, LinkButton } from "./ui";
 import { LoadError } from "@/shared/ui/LoadError";
 import { cantLoad } from "@/shared/lib/loadState";
+import { homeCurrency } from "@/shared/settings/home";
 
 export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const navigate = useNavigate();
@@ -54,7 +55,7 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
               <LinkButton onClick={() => onGo("accounts")}>Add an account</LinkButton>
             </p>
           ) : (
-            <LineChart data={trend} unit="MUR" ariaLabel="Net worth over the last 6 months" />
+            <LineChart data={trend} unit={homeCurrency()} ariaLabel="Net worth over the last 6 months" />
           )}
         </div>
       </Panel>
@@ -73,7 +74,7 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
                   <div className="flex items-center justify-between mb-1.5 text-[13px]">
                     <span className="font-medium text-ink">{r.label}</span>
                     <span className="font-semibold text-ink">
-                      {formatAmount(Math.round(r.value), "MUR")} <span className="text-muted font-normal">{pct.toFixed(0)}%</span>
+                      {formatAmount(Math.round(r.value), homeCurrency())} <span className="text-muted font-normal">{pct.toFixed(0)}%</span>
                     </span>
                   </div>
                   <div className="h-1.5 bg-ink/5 rounded-full overflow-hidden">

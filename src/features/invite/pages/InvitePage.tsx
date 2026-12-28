@@ -10,9 +10,10 @@ import { useCatalog } from "@/individual/requests/catalog/useCatalog";
 import { IncomeStep } from "@/individual/requests/income/IncomeStep";
 import { needsIncome, useIncome } from "@/individual/requests/income/income";
 import { previewInvitation, respondToInvitation, type InvitationPreview } from "@/individual/couple/api/couple";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
-function money(n: number, currency = "MUR"): string {
-  return `${currency} ${new Intl.NumberFormat("en-MU").format(n)}`;
+function money(n: number, currency = homeCurrency()): string {
+  return `${currency} ${new Intl.NumberFormat(locale()).format(n)}`;
 }
 
 export default function InvitePage() {

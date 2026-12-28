@@ -26,6 +26,7 @@ import {
   FiciumCTA,
 }                             from "@/individual/markets/components";
 import type { TickerId, StoryMode } from "@/individual/markets/types";
+import { locale } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Markets page — thin orchestrator. 2026 revamp: storytelling Hero header
@@ -62,8 +63,8 @@ export default function Markets() {
   const timeLabel = !lastUpdated || lastUpdated.getTime() === 0
     ? "—"
     : lastUpdated.toDateString() === new Date().toDateString()
-      ? lastUpdated.toLocaleTimeString("en-MU", { hour: "2-digit", minute: "2-digit" })
-      : lastUpdated.toLocaleDateString("en-MU", { day: "numeric", month: "short" });
+      ? lastUpdated.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+      : lastUpdated.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 
   const heroStats: HeroStat[] = [
     { label: "Indicators tracked", value: tickers.length },

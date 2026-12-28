@@ -1,10 +1,11 @@
 import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { TrackerStage, TrackerStageStatus } from "../types/tracker";
+import { locale } from "@/shared/settings/home";
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 const fmtDate = (s: string | null) =>
   s
-    ? new Date(s).toLocaleDateString("en-MU", {
+    ? new Date(s).toLocaleDateString(locale(), {
         day: "numeric", month: "short",
       })
     : null;
