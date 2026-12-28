@@ -645,12 +645,17 @@ export default function NewRequest() {
   const submit = async () => {
     if (!product) return;
     setSubmitting(true); setError(null);
+    const partner = isJoint ? partnerEmail.trim() : "";
+    if (isJoint && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(partner)) {
+      setError("Enter your partner's email address, or switch the joint request off."); setSubmitting(false); return;
+    }
     const termMonths  = Number(answers["__term"]   || product.defaultTerm);
     const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
       amount,
       currency,
+      joint: isJoint,
       purpose:             buildPurpose(activeAnswers(product, answers)),
       preferredTermMonths: termMonths,
       decisionDeadline,
@@ -663,15 +668,15 @@ export default function NewRequest() {
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); if (credit) void income.refetch(); return; }
 
-    if (isJoint && partnerEmail.trim()) {
+    if (partner) {
       const inviteResult = await createInvitation({
         requestId: result.requestId,
-        invitedEmail: partnerEmail.trim(),
+        invitedEmail: partner,
       });
       setInviteNote(
         inviteResult.ok
-          ? `Invitation sent to ${partnerEmail.trim()}.`
-          : `Request posted, but the invite couldn't be sent: ${inviteResult.error}. You can invite your partner from the request page.`,
+          ? `We emailed ${partner}. Banks see your request once they agree.`
+          : `The invitation didn't go out: ${inviteResult.error} Send it again from the request, or go ahead alone.`,
       );
     }
 
@@ -692,9 +697,8 @@ export default function NewRequest() {
         <div className="w-20 h-20 rounded-full bg-success-tint grid place-items-center mx-auto mb-6">
           <CheckCircle2 size={40} className="text-success-strong" />
         </div>
-        <h2 className="font-display text-3xl font-bold text-ink mb-2">Request posted!</h2>
-        <p className="text-muted text-[15px]">Providers are reviewing your request. You'll be notified when offers arrive.</p>
-        {inviteNote && <p className="text-ficium text-[13px] mt-3 font-medium max-w-xs mx-auto">{inviteNote}</p>}
+        <h2 className="font-display text-3xl font-bold text-ink mb-2">{inviteNote ? "Request saved" : "Request posted!"}</h2>
+        <p className="text-muted text-[15px] max-w-xs mx-auto">{inviteNote ?? "Providers are reviewing your request. You'll be notified when offers arrive."}</p>
         <p className="text-muted text-[13px] mt-2">Redirecting to dashboard…</p>
       </div>
     </div>
@@ -1184,7 +1188,7 @@ export default function NewRequest() {
                   </div>
                   <div className="flex-1 text-left">
                     <p className="text-[13px] font-semibold text-ink">Make this a joint request</p>
-                    <p className="text-[11px] text-muted mt-0.5">Invite a spouse to apply together</p>
+                    <p className="text-[11px] text-muted mt-0.5">Ask together with your partner, on both incomes</p>
                   </div>
                   <div className={["w-10 h-6 rounded-pill flex items-center px-0.5 transition-colors shrink-0", isJoint ? "bg-ficium justify-end" : "bg-ink/15 justify-start"].join(" ")}>
                     <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
@@ -1194,13 +1198,14 @@ export default function NewRequest() {
                   <div className="px-4 pb-4 pt-1 bg-white">
                     <input
                       type="email"
+                      aria-label="Partner's email"
                       value={partnerEmail}
                       onChange={e => setPartnerEmail(e.target.value)}
                       placeholder="partner@email.com"
                       className="w-full bg-surface border border-ink/10 rounded-xl px-4 py-3 text-[14px] text-ink placeholder:text-muted/50 outline-hidden focus:border-ficium transition-colors"
                     />
                     <p className="text-[11px] text-muted mt-2">
-                      They'll need to verify their identity and confirm a marriage certificate before the request goes to market.
+                      We email them a link. Banks see the request once they have checked their ID and agreed. You can still go ahead alone.
                     </p>
                   </div>
                 )}

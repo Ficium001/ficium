@@ -26,6 +26,7 @@ import { useAppSettings } from "@/shared/settings/appSettings";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import OfferAccepted from "../components/OfferAccepted";
+import { JointCard } from "../components/JointCard";
 import { useVaultDocuments } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
 
@@ -529,7 +530,7 @@ export default function RequestDetail() {
             </div>
             <div className="ml-auto flex items-center gap-2">
               <span className={["text-[11px] font-bold px-3 py-1.5 rounded-pill uppercase tracking-wide",
-                request.status === "open" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
+                request.status === "open" || request.status === "awaiting_consent" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
                 {statusLabel(request.status)}
               </span>
               {chat && (
@@ -585,7 +586,10 @@ export default function RequestDetail() {
 
       {/* Tab content */}
       <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-5">
+        {(tab === "plan" || tab === "bids") && request.status === "awaiting_consent" && <JointCard requestId={request.id} waiting />}
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
+        {tab === "plan" && request.status !== "awaiting_consent" && <JointCard requestId={request.id} waiting={false} />}
+        {tab === "plan" && request.status === "awaiting_consent" && <CancelRequestCard requestId={request.id} bidCount={0} />}
         {tab === "plan" && request.status === "open" && (
           <>
             <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} shared={request.sharedOnPosting} />
