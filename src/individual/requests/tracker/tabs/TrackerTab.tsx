@@ -1,6 +1,7 @@
 import { Building2, CheckCircle2 } from "lucide-react";
 import { TrackerTimeline }         from "../components/TrackerTimeline";
-import { useLoanTracker }          from "../hooks/useTracker";
+import { useDocumentsOwed, useLoanTracker } from "../hooks/useTracker";
+import { StepsBar }                from "@/shared/ui/StepsBar";
 import { LoadError }               from "@/shared/ui/LoadError";
 import { cantLoad }                from "@/shared/lib/loadState";
 
@@ -23,6 +24,7 @@ interface TrackerTabProps {
 export function TrackerTab({ requestId, currency }: TrackerTabProps) {
   const query = useLoanTracker(requestId);
   const tracker = query.data;
+  const owed = useDocumentsOwed(requestId);
 
   if (cantLoad(query)) return <LoadError what="The bank's progress" of={[query]} />;
 
@@ -102,10 +104,12 @@ export function TrackerTab({ requestId, currency }: TrackerTabProps) {
         </div>
       )}
 
+      <StepsBar steps={tracker.stages.map((s) => ({ label: s.label, status: s.status, dueAt: s.sla_due_at }))} over={tracker.status !== "active"} owed={owed} />
+
       {/* Stage timeline */}
       <div>
         <div className="text-[10px] font-bold text-muted uppercase tracking-widest mb-4">
-          Processing stages
+          {tracker.institution_name}’s steps
         </div>
         <TrackerTimeline stages={tracker.stages} />
       </div>
