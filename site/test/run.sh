@@ -26,7 +26,7 @@ EOF
 step() { echo; echo "── $* ($SECONDS s)"; }
 fail() { echo "::error title=country site::$*"; for s in api auth storage db rest web; do echo "== $s"; docker logs --tail 40 "ficium-zz-$s-1" 2>&1 | cut -c1-300; done; exit 1; }
 ask() { local path="$1"; shift; curl -sk --max-time 20 --resolve "$host:8443:127.0.0.1" "$@" "https://$host:8443$path"; }
-is() { [[ "$2" == "$3" ]] && echo "ok  $1" || fail "$1: expected '$3', got '${2:0:300}'"; }
+is() { [[ "$2" == "$3" ]] || fail "$1: expected '$3', got '${2:0:300}'"; echo "ok  $1"; }
 sql() { docker exec ficium-zz-db-1 psql -U supabase_admin -h localhost -d postgres -XAtqc "$1"; }
 key() { sed -n "s/^$1=//p" "$dir/secrets.env"; }
 
@@ -55,7 +55,7 @@ up="$(jq -r '.data.uploadUrl // empty' <<<"$r")"; doc="$(jq -r .data.document.id
 [[ "$up" == "https://$host/storage/v1/"* ]] || fail "upload link: $r"
 is "upload" "$(ask "${up#https://"$host"}" -X PUT -H 'Content-Type: application/pdf' --data-binary "@$dir/payslip.pdf" -o /dev/null -w '%{http_code}')" 200
 api POST "/vault/documents/$doc/uploaded" >/dev/null
-same() { local link; link="$(api GET "/vault/documents/$doc/link" | jq -r .data.url)"; ask "${link#https://"$host"}" | cmp - "$dir/payslip.pdf" && echo "ok  $1" || fail "$1"; }
+same() { local link; link="$(api GET "/vault/documents/$doc/link" | jq -r .data.url)"; ask "${link#https://"$host"}" | cmp - "$dir/payslip.pdf" || fail "$1"; echo "ok  $1"; }
 same "the same file comes back"
 for _ in $(seq 20); do s="$(sql "SELECT extract_status FROM client_vault_document WHERE id='$doc'")"; [[ "$s" == manual_review ]] && break; sleep 1; done
 is "a person reads it" "$s" manual_review
