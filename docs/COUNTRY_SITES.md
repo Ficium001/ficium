@@ -1,5 +1,7 @@
 # A country whose data must stay there
 
+To make a site: [`site/README.md`](../site/README.md), one command. This page is what the app and its API do about it.
+
 One app and one code base. Most countries share the main site. A country whose law keeps its clients' data at home gets
 its own site: address, API, database, files and sign-in. The app asks for the country before any detail, and from then on
 talks to that site only. With no country site set up, nothing is asked and nothing changes.
@@ -34,6 +36,6 @@ talks to that site only. With no country site set up, nothing is asked and nothi
 
 ## Not covered by a setting yet
 
-Check these for each country: sign-in emails (sent by the sign-in service), database backups, logs, the Cloudflare edge,
-who can read from abroad (the admin sites), and the bank side, which needs its own copy in the country. Clients already on
+A site made with `site/` keeps sign-in emails, backups and logs in the country and doesn't pass through Cloudflare; one
+hosted elsewhere has to settle those itself. Check for each country: who can read from abroad (the admin sites), and the bank side, which needs its own copy in the country. Clients already on
 the main site have to be moved, which has no tool yet.
