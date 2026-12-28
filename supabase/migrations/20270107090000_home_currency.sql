@@ -335,6 +335,8 @@ BEGIN
     ('integration.build_request_published(uuid)', 2, 'row_ ->> ''currency'' <> ''MUR''', 'row_ ->> ''currency'' <> v_home'),
     ('integration.build_request_published(uuid)', 1, 'to_jsonb(''MUR''::text)', 'to_jsonb(v_home)'),
     ('integration.request_row(uuid)', 1, 'integration.example_rate(r.product_type::text)', 'integration.example_rate(r.product_type::text, r.country)'),
+    ('public.income_preview(text,numeric,integer)', 1, 'integration.example_rate(p_product_type)',
+       'integration.example_rate(p_product_type, (SELECT c.home_market FROM public.clients c WHERE c.id = auth.uid()))'),
     ('integration.client_row(uuid)', 1, 'admin.last_home_rate(cd.income_currency)', 'admin.last_home_rate(cd.income_currency, finance.home_currency(p_client))'),
     ('integration.apply_chat_message_event(jsonb,text)', 1, '''About your request for MUR '' ||', '''About your request for '' || r.currency || '' '' ||'),
     ('integration.queue_alert_email()', 1, 'v_local timestamp := now() AT TIME ZONE ''Indian/Mauritius'';', 'v_zone text := finance.home_timezone(NEW.user_id);
