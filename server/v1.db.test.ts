@@ -101,7 +101,9 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
 
   it("tells everybody what is the same for everybody, signed in or not", async () => {
     expect((await call(null, "GET", "/settings")).data).toHaveProperty(["kyc.upload_max_mb"]);
-    expect((await call(null, "GET", "/catalogue")).data).toBeTruthy();
+    expect((await call(null, "GET", "/catalogue")).data).toMatchObject({ country: "MU", home: "MUR", products: expect.arrayContaining([expect.objectContaining({ code: "personal_loan" })]) });
+    expect((await call(null, "GET", "/catalogue?country=KE")).data).toBeNull();
+    expect((await call(null, "GET", "/countries")).data).toEqual([expect.objectContaining({ country: "MU", name: "Mauritius", mobileLengths: [8] })]);
     expect((await call(null, "GET", "/release-policy")).data).toEqual(expect.arrayContaining([expect.objectContaining({ platform: "android" })]));
     expect((await call(null, "GET", "/markets")).data).toMatchObject({ tickers: expect.any(Array), fx: expect.any(Array) });
     expect((await call(null, "GET", "/markets/news")).data).toMatchObject({ news: expect.any(Array), stories: expect.any(Array) });
@@ -131,7 +133,7 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
   });
 
   it("role and profile", async () => {
-    expect(await does("GET", "/role")).toEqual({ role: "client" });
+    expect(await does("GET", "/role")).toMatchObject({ role: "client", home: { country: "MU", currency: "MUR", dialCode: "230", idName: "NIC" } });
     expect(await does("GET", "/profile")).toMatchObject({ user_id: ana, full_name: "Ana Client", kyc_status: "pending", completion_percent: 20 });
     await does("PATCH", "/profile", { name: { first: "Anna", last: "Client" }, country: "Mauritius" });
     await does("PATCH", "/profile", { addressLine1: "1 Royal Road", city: "Curepipe", country: "Mauritius" });

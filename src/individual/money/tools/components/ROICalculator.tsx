@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2, TrendingUp, Info } from "lucide-react";
 import { Field, Input, Select, Button } from "@/shared/ui";
 import { solveXirr, cagr, realRate, yearsBetween, type CashFlow } from "../lib/xirr";
+import { homeCurrency } from "@/shared/settings/home";
 
 /* ─────────────────────────────────────────────
    Types
@@ -37,7 +38,7 @@ function newLineItem(): LineItem {
    Helpers
 ───────────────────────────────────────────── */
 function fmt(n: number): string {
-  return `MUR ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`;
+  return `${homeCurrency()} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`;
 }
 
 function fmtPct(n: number | null): string {
@@ -152,7 +153,7 @@ function LineItemRow({
           onChange={(e) => onChange({ ...item, label: e.target.value })}
         />
       </Field>
-      <Field label="Amount (MUR)" className="col-span-1">
+      <Field label={`Amount (${homeCurrency()})`} className="col-span-1">
         <Input
           type="number"
           min={0}
@@ -294,7 +295,7 @@ export function ROICalculator() {
         <div className="space-y-5">
           {/* Core fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Initial Cost (MUR)">
+            <Field label={`Initial Cost (${homeCurrency()})`}>
               <Input
                 type="number"
                 min={0}
@@ -310,7 +311,7 @@ export function ROICalculator() {
               />
             </Field>
 
-            <Field label={stillHolding ? "Current Estimated Value (MUR)" : "Sale / Exit Value (MUR)"}>
+            <Field label={stillHolding ? `Current Estimated Value (${homeCurrency()})` : `Sale / Exit Value (${homeCurrency()})`}>
               <Input
                 type="number"
                 min={0}
@@ -349,7 +350,7 @@ export function ROICalculator() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field
-                  label="Acquisition Charges (MUR)"
+                  label={`Acquisition Charges (${homeCurrency()})`}
                   optional
                   hint="Legal fees, stamp duty, brokerage at purchase"
                 >
@@ -361,7 +362,7 @@ export function ROICalculator() {
                   />
                 </Field>
                 <Field
-                  label="Exit Charges (MUR)"
+                  label={`Exit Charges (${homeCurrency()})`}
                   optional
                   hint="Agent commission, legal fees, tax at sale"
                 >

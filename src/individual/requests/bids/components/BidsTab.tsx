@@ -13,6 +13,7 @@ import { BidCard } from "./BidCard";
 import { BidCompare } from "./BidCompare";
 import { AfterAccept, RefusedNotice } from "@/individual/requests/accepted/AfterAccept";
 import { BiddingClosedState, DealDeclinedState } from "./ClosedStates";
+import { locale } from "@/shared/settings/home";
 
 /** Its own component, so that only this line changes every second and not the offers below it. */
 function Countdown({ until }: { until: string }) {
@@ -41,7 +42,7 @@ function useNow(everyMs: number): number {
 }
 
 const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-MU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const VIEWS = [{ key: "side", label: "Side by side" }, { key: "single", label: "One by one" }] as const;
 

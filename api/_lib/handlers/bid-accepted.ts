@@ -4,6 +4,7 @@
  * Writes a bid_accepted notification after a consumer accepts a bid.
  * Called from accept-bid.ts after portal-api returns successfully.
  */
+import { clientHome } from "../client-home.js";
 import { getServiceDb } from "../db.js";
 
 interface AcceptedPayload {
@@ -28,11 +29,14 @@ function money(n: number, currency = "MUR"): string {
   return `${currency} ${n.toLocaleString()}`;
 }
 
+/** Not knowing it never costs the client the message. */
+const zoneOf = (client: string) => clientHome(client).then((h) => h.timezone, () => "UTC");
+
 export async function writeBidAcceptedNotification(p: AcceptedPayload): Promise<void> {
   const db      = getServiceDb();
   const termStr = p.term_months ? ` over ${p.term_months} months` : "";
   const due = p.answer_due_at
-    ? new Date(p.answer_due_at).toLocaleDateString("en-GB", { timeZone: "Indian/Mauritius", weekday: "short", day: "numeric", month: "short" }) : null;
+    ? new Date(p.answer_due_at).toLocaleDateString("en-GB", { timeZone: await zoneOf(p.client_id), weekday: "short", day: "numeric", month: "short" }) : null;
   const contact = due ? ` It checks your file and answers by ${due}.` : p.contact_days ? ` Expect contact within ${p.contact_days} business day${p.contact_days === 1 ? "" : "s"}.` : "";
   // rate comes as decimal (0.02) from portal-api — convert to percentage for display
   const rateDisplay = (p.rate * 100).toFixed(2);

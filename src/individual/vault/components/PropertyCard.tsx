@@ -3,6 +3,7 @@
  * Displays address, type, area, value, mortgage status.
  */
 import { Home, CheckCircle2, AlertCircle } from "lucide-react";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 interface Property {
   id:             string;
@@ -15,8 +16,8 @@ interface Property {
   verified:       boolean;
 }
 
-function fmtMUR(n: number) {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(Math.round(n))}`;
+function fmtHome(n: number) {
+  return `${homeCurrency()} ${new Intl.NumberFormat(locale()).format(Math.round(n))}`;
 }
 
 export function PropertyCard({ property }: { property: Property }) {
@@ -62,11 +63,11 @@ export function PropertyCard({ property }: { property: Property }) {
         <div className="bg-surface rounded-xl px-4 py-3">
           <p className="text-[10px] text-muted font-medium uppercase tracking-wider mb-1">Market value</p>
           <p className="text-[15px] font-bold text-ink">
-            {property.market_value ? fmtMUR(property.market_value) : "—"}
+            {property.market_value ? fmtHome(property.market_value) : "—"}
           </p>
           {property.valuation_date && (
             <p className="text-[10px] text-muted mt-0.5">
-              as at {new Date(property.valuation_date).toLocaleDateString("en-MU", { month: "short", year: "numeric" })}
+              as at {new Date(property.valuation_date).toLocaleDateString(locale(), { month: "short", year: "numeric" })}
             </p>
           )}
         </div>

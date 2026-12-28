@@ -4,9 +4,10 @@ import type { FieldArrayWithId, UseFieldArrayAppend, UseFieldArrayRemove } from 
 import { TrendingUp, Plus, Trash2, ChevronRight } from "lucide-react";
 import { Field, Input, Select } from "@/shared/ui";
 import { ASSET_ROWS }    from "@/individual/onboarding/config/dossierOptions";
-import { StepButton, formatMUR } from "./DossierShared";
+import { StepButton, formatHome } from "./DossierShared";
 import type { DossierInput } from "@/individual/onboarding/types/dossier";
 import type { HealthResult } from "@/individual/onboarding/utils/calcHealth";
+import { homeCurrency } from "@/shared/settings/home";
 
 interface Step2Props {
   control:          Control<DossierInput>;
@@ -57,7 +58,7 @@ export function Step2AssetsLoans({
                 </div>
                 <div className="text-right">
                   <div className={["text-sm font-bold", val > 0 ? "text-ficium" : "text-muted"].join(" ")}>
-                    {val > 0 ? formatMUR(val) : "Rs 0"}
+                    {val > 0 ? formatHome(val) : formatHome(0)}
                   </div>
                   <ChevronRight size={14} className={["text-muted transition-transform", isOpen ? "rotate-90" : ""].join(" ")} />
                 </div>
@@ -83,7 +84,7 @@ export function Step2AssetsLoans({
           <TrendingUp size={18} />
           <span className="font-semibold">Net worth</span>
         </div>
-        <span className="font-display text-2xl font-bold">{formatMUR(h.netWorth)}</span>
+        <span className="font-display text-2xl font-bold">{formatHome(h.netWorth)}</span>
       </div>
 
       {/* Loans */}
@@ -144,7 +145,7 @@ export function Step2AssetsLoans({
                   <Field label="Bank" htmlFor={`loans.${i}.bankName`} error={errors.loans?.[i]?.bankName?.message}>
                     <Input id={`loans.${i}.bankName`} {...register(`loans.${i}.bankName` as const)} />
                   </Field>
-                  <Field label="Outstanding (MUR)" htmlFor={`loans.${i}.outstandingAmount`}>
+                  <Field label={`Outstanding (${homeCurrency()})`} htmlFor={`loans.${i}.outstandingAmount`}>
                     <Input id={`loans.${i}.outstandingAmount`} type="number" inputMode="numeric" {...register(`loans.${i}.outstandingAmount` as const, { valueAsNumber: true })} />
                   </Field>
                   <Field label="Monthly repayment" htmlFor={`loans.${i}.monthlyRepayment`}>

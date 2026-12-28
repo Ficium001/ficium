@@ -1,5 +1,6 @@
 import { api } from "@/shared/lib/api";
 import type { DossierInput as DossierFormValues } from "@/individual/onboarding/types/dossier";
+import { homeCurrency } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Financial profile ("dossier") — read for editing, and save.
@@ -97,7 +98,7 @@ export async function getDossier(): Promise<LoadedDossier> {
     values: {
       employmentStatus:      d.employment_status as DossierFormValues["employmentStatus"],
       monthlyIncome:         num(d.income_amount ?? d.monthly_income),
-      incomeCurrency:        str(d.income_currency) || "MUR",
+      incomeCurrency:        str(d.income_currency) || homeCurrency(),
       additionalIncome:      num(d.additional_income),
       dependants:            num(d.dependants),
       employerName:          str(e.employer_name),

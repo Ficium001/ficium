@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatAmount } from "@/shared/lib/format";
+import { locale } from "@/shared/settings/home";
 
 const box = "bg-surface border border-ink/10 rounded-xl py-3 text-[16px] font-bold text-ink outline-hidden focus:border-ficium transition-colors";
 
@@ -25,10 +26,10 @@ export function AmountField({ value, currency, currencies, min, max, onAmount, o
         {currencies.length > 1 ? (
           <CurrencySelect value={currency} currencies={currencies} onChange={(c) => { setTyped(null); onCurrency(c); }} />
         ) : <span className={`${box} shrink-0 px-4`}>{currency}</span>}
-        <input type="text" inputMode="numeric" aria-label="Amount" value={typed ?? value.toLocaleString("en-MU")}
+        <input type="text" inputMode="numeric" aria-label="Amount" value={typed ?? value.toLocaleString(locale())}
           onChange={(e) => {
             const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
-            setTyped(digits && Number(digits).toLocaleString("en-MU"));
+            setTyped(digits && Number(digits).toLocaleString(locale()));
             if (Number(digits) >= min && Number(digits) <= max) onAmount(Number(digits));
           }}
           onBlur={() => { if (typed !== null) { onAmount(within(Number(typed.replace(/\D/g, "")))); setTyped(null); } }}

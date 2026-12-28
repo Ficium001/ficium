@@ -26,14 +26,15 @@ import { cantLoad, type Loading } from "@/shared/lib/loadState";
 import { Hero, HeroButton, GradText, type HeroStat } from "@/shared/ui/dashboard";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
 import { ErrorBoundary } from "@/core/error-boundary";
+import { homeSign, locale } from "@/shared/settings/home";
 
 /** Compact formatter for tight spaces (hero tile breakdown on mobile) —
  *  e.g. "Rs 1.2M" instead of "Rs 12,00,000", which overflows a narrow
  *  half-width grid cell. The full Net Worth card below keeps full numbers. */
 function fmtCompact(n: number): string {
-  if (n >= 1_000_000) return `Rs ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `Rs ${(n / 1_000).toFixed(0)}k`;
-  return `Rs ${n}`;
+  if (n >= 1_000_000) return `${homeSign()} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${homeSign()} ${(n / 1_000).toFixed(0)}k`;
+  return `${homeSign()} ${n}`;
 }
 
 /** A figure that isn't known yet, or couldn't be loaded. Never a zero: that reads as a fact. */
@@ -85,7 +86,7 @@ export default function Dashboard() {
   const heroStats: HeroStat[] = [
     !snapshot && !hasNetWorth ? unknown("Net worth", snapshotQ)
       : hasNetWorth ? {
-          label: "Net worth", value: netWorth ?? 0, prefix: "Rs ", format: "comma", accounting: true,
+          label: "Net worth", value: netWorth ?? 0, prefix: `${homeSign()} `, format: "comma", accounting: true,
           sparkline: netWorthTrend, sparklineColor: "var(--color-brand-violet)",
           link: { label: "View breakdown →", onClick: () => navigate("/money?tab=assets") },
           breakdown: [
@@ -139,7 +140,7 @@ export default function Dashboard() {
         </div>
 
         <Hero
-          eyebrow={`${getGreeting().toUpperCase()} · ${new Date().toLocaleDateString("en-MU", { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}`}
+          eyebrow={`${getGreeting().toUpperCase()} · ${new Date().toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}`}
           live={totalNewBids > 0}
           headline={
             name ? (

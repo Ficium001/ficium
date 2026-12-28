@@ -36,8 +36,9 @@ A nightly backup means up to a day of data can be lost. One machine means the si
 
 The machine is the quick part. These stop a country today, on the main site as much as here:
 
-- **Requests are closed.** Limits, rates and scores are in rupees, so `admin.market` takes no other currency yet.
-- **Sign-up takes Mauritian mobile numbers only**, and the ID scan expects a Mauritian card or a passport.
+- **The country is a draft.** It opens once `admin.market` has its mobile numbers and an ordinary salary, and
+  `admin.product_catalog` its products. No admin screen sets these yet.
+- **The ID scan** knows passports of every country, and the ID card of Mauritius only.
 - **The bank side** (`ficium-portal-api`, `ficium-portal`, sign-in for staff) isn't in this kit: the country's banks need
   theirs in the country too. `INTEGRATION_*` in `/srv/ke/api.env` connects the two.
 - **The central admin can't reach it.** Settings are those of a new database.

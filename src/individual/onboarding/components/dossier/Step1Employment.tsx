@@ -5,6 +5,7 @@ import { Field, Input, Select } from "@/shared/ui";
 import { EMP_OPTIONS }     from "@/individual/onboarding/config/dossierOptions";
 import { StepButton }      from "./DossierShared";
 import type { DossierInput, DossierData } from "@/individual/onboarding/types/dossier";
+import { homeCurrency } from "@/shared/settings/home";
 
 interface Step1Props {
   control:          Control<DossierInput>;
@@ -112,12 +113,12 @@ export function Step1Employment({ control, register, errors, setValue, employmen
           </div>
           {employmentStatus === "business_owner" && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Annual revenue (MUR)" htmlFor="annualRevenue" optional><Input id="annualRevenue" type="number" inputMode="numeric" {...register("annualRevenue", { valueAsNumber: true })} /></Field>
+              <Field label={`Annual revenue (${homeCurrency()})`} htmlFor="annualRevenue" optional><Input id="annualRevenue" type="number" inputMode="numeric" {...register("annualRevenue", { valueAsNumber: true })} /></Field>
               <Field label="Employees" htmlFor="numberOfEmployees" optional><Input id="numberOfEmployees" type="number" inputMode="numeric" {...register("numberOfEmployees", { valueAsNumber: true })} /></Field>
             </div>
           )}
           {employmentStatus === "self_employed" && (
-            <Field label="Avg monthly revenue (MUR)" htmlFor="averageMonthlyRevenue" optional>
+            <Field label={`Avg monthly revenue (${homeCurrency()})`} htmlFor="averageMonthlyRevenue" optional>
               <Input id="averageMonthlyRevenue" type="number" inputMode="numeric" {...register("averageMonthlyRevenue", { valueAsNumber: true })} />
             </Field>
           )}
@@ -153,7 +154,7 @@ export function Step1Employment({ control, register, errors, setValue, employmen
 
       {employmentStatus === "retired" && (
         <div className="flex flex-col gap-4 p-4 rounded-2xl bg-white border border-ink/[0.07] animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <Field label="Pension income (MUR/month)" htmlFor="pensionIncome" optional><Input id="pensionIncome" type="number" inputMode="numeric" {...register("pensionIncome", { valueAsNumber: true })} /></Field>
+          <Field label={`Pension income (${homeCurrency()}/month)`} htmlFor="pensionIncome" optional><Input id="pensionIncome" type="number" inputMode="numeric" {...register("pensionIncome", { valueAsNumber: true })} /></Field>
           <Field label="Other income sources" htmlFor="otherIncomeSources" optional><Input id="otherIncomeSources" placeholder="Rental, dividends…" {...register("otherIncomeSources")} /></Field>
         </div>
       )}
@@ -168,10 +169,10 @@ export function Step1Employment({ control, register, errors, setValue, employmen
             </Field>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label={currencies.length > 1 ? "Main income" : "Main income (MUR)"} htmlFor="monthlyIncome" error={errors.monthlyIncome?.message}>
+            <Field label={currencies.length > 1 ? "Main income" : `Main income (${homeCurrency()})`} htmlFor="monthlyIncome" error={errors.monthlyIncome?.message}>
               <Input id="monthlyIncome" type="number" inputMode="numeric" placeholder="65 000" invalid={!!errors.monthlyIncome} {...register("monthlyIncome", { valueAsNumber: true })} />
             </Field>
-            <Field label={currencies.length > 1 ? "Other, in MUR" : "Additional income"} htmlFor="additionalIncome" optional>
+            <Field label={currencies.length > 1 ? `Other, in ${homeCurrency()}` : "Additional income"} htmlFor="additionalIncome" optional>
               <Input id="additionalIncome" type="number" inputMode="numeric" placeholder="0" {...register("additionalIncome", { valueAsNumber: true })} />
             </Field>
           </div>

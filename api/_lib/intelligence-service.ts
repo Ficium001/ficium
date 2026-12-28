@@ -113,7 +113,7 @@ function _buildSummary(
     for (const p of patterns) {
       const pt = p.product_type.replace(/_/g, " ");
       lines.push(
-        `  ${pt}: avg MUR ${Number(p.avg_amount).toLocaleString()} | ` +
+        `  ${pt}: avg amount ${Number(p.avg_amount).toLocaleString()} | ` +
         `${p.avg_term_months}mo avg | ${p.close_rate_pct ?? 0}% close rate | ${p.open_requests} open now`
       );
     }

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
 import { NEWS_CATEGORY_COLORS, NEWS_CATEGORY_BG } from "../config/tickers";
 import type { StoryItem, StoryMode } from "../types";
+import { locale } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // StoriesGrid — 2-column grid of expandable story cards.
@@ -82,7 +83,7 @@ export function StoriesGrid({ stories, mode }: Props) {
                   )}
                   {s.generatedAt && (
                     <p className="text-[10px] text-muted/60 uppercase tracking-wide">
-                      Updated {s.generatedAt.toLocaleDateString("en-MU", { day: "numeric", month: "short" })}
+                      Updated {s.generatedAt.toLocaleDateString(locale(), { day: "numeric", month: "short" })}
                     </p>
                   )}
                   {s.relatedCTA && (

@@ -6,6 +6,7 @@ import type {
   DepositRateRow, LendingRateRow,
   NewsItem, StoryItem, Direction, NewsCategory,
 } from "../types";
+import { homeSign, locale } from "@/shared/settings/home";
 
 /* What our API answers (api/_v1/everyone.ts). */
 type TickerRow = {
@@ -38,7 +39,7 @@ function toDirection(d: string | null): Direction {
 function formatDisplay(tickerId: TickerId, value: number): string {
   const pct = ["repo_rate", "avg_deposit_rate", "avg_lending_rate", "inflation_yoy"];
   if (pct.includes(tickerId))       return `${value.toFixed(2)}%`;
-  if (tickerId === "semdex")        return new Intl.NumberFormat("en-MU").format(Math.round(value));
+  if (tickerId === "semdex")        return new Intl.NumberFormat(locale()).format(Math.round(value));
   return value.toFixed(2);
 }
 
@@ -46,7 +47,7 @@ function calcSaving(currencyCode: string, best: number, worst: number): string {
   const diff = (best - worst) * 1000;
   const symbols: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", ZAR: "R" };
   const sym = symbols[currencyCode] ?? currencyCode;
-  return `Rs ${Math.round(diff).toLocaleString("en-MU")} per ${sym}1,000`;
+  return `${homeSign()} ${Math.round(diff).toLocaleString(locale())} per ${sym}1,000`;
 }
 
 // ── fetchMarketData ────────────────────────────────────────────────────────

@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  formatMUR,
+  formatHome,
   formatProductType,
   formatRate,
   formatAmount,
   formatDistanceToNow,
 } from "./format";
 
-describe("formatMUR", () => {
+describe("formatHome", () => {
   it("prefixes Rs and groups thousands", () => {
-    expect(formatMUR(250000)).toBe("Rs 250,000");
+    expect(formatHome(250000)).toBe("Rs 250,000");
   });
 });
 

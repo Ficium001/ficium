@@ -46,14 +46,19 @@ describe("the brake", () => {
   });
 });
 
+const MU = { country: "MU", name: "Mauritius", currency: "MUR" };
 describe("the brief every bank reads", () => {
+  it("says where the client is, in that country's money", () => {
+    expect(briefFor({ amount: 500000, purpose: "", preferredTermMonths: 12, productType: "mortgage" }, { country: "KE", name: "Kenya", currency: "KES" }))
+      .toMatch(/^Kenya client seeking Mortgage of \S+\s500,000\./);
+  });
   it("is made from the figures alone", () => {
     const ask = { amount: 500000, purpose: "", preferredTermMonths: 12, name: "Ana", email: "ana@example.test" };
-    expect(briefFor({ ...ask, productType: "mortgage" })).toMatch(/^Mauritius client seeking Mortgage of \S+\s500,000\. Preferred term: 12 months\.$/);
+    expect(briefFor({ ...ask, productType: "mortgage" }, MU)).toMatch(/^Mauritius client seeking Mortgage of \S+\s500,000\. Preferred term: 12 months\.$/);
     expect(portfolioBriefFor({
       ...ask, allocationMode: "institution_decides", decisionDeadline: "2027-01-31",
       allocations: [{ productType: "fixed_deposit", amount: null }, { productType: "unit_trust", amount: 100000 }],
-    })).toMatch(/Requested split — Fixed Deposit: amount at institution's discretion; Unit Trust: \S+\s100,000\. Client is open .* Decision needed by 2027-01-31\.$/);
+    }, MU)).toMatch(/Requested split — Fixed Deposit: amount at institution's discretion; Unit Trust: \S+\s100,000\. Client is open .* Decision needed by 2027-01-31\.$/);
   });
 });
 
@@ -61,6 +66,6 @@ describe("the list of operations", () => {
   it("has one operation per method and path, and only public data without signing in", () => {
     const names = OPERATIONS.map((o) => `${o.method} ${o.path}`);
     expect(new Set(names).size).toBe(names.length);
-    expect(OPERATIONS.filter((o) => o.open).map((o) => o.path).sort()).toEqual(["/catalogue", "/markets", "/markets/news", "/release-policy", "/settings"]);
+    expect(OPERATIONS.filter((o) => o.open).map((o) => o.path).sort()).toEqual(["/catalogue", "/countries", "/markets", "/markets/news", "/release-policy", "/settings"]);
   });
 });

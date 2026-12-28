@@ -28,6 +28,7 @@
 
 import { Env }         from "../env.js";
 import { getServiceDb, type ServiceDb } from "../db.js";
+import { clientHome } from "../client-home.js";
 import { traffic } from "../api-traffic.js";
 import { MODELS } from "../models.js";
 
@@ -199,8 +200,9 @@ async function extractWithClaude(
   base64: string,
   mimeType: string,
   docType: VaultDocType,
+  currency: string,
 ): Promise<{ raw: Record<string, unknown>; confidence: number }> {
-  const prompt    = PROMPTS[docType] ?? DEFAULT_PROMPT;
+  const prompt    = (PROMPTS[docType] ?? DEFAULT_PROMPT).replace(/\bMUR\b/g, currency); // amounts are kept in the client's home currency
   const isPdf     = mimeType === "application/pdf";
   const mediaType = isPdf ? "application/pdf" : mimeType;
 
@@ -528,7 +530,7 @@ export async function handle(body: unknown, res: any): Promise<void> {
     const base64   = buffer.toString("base64");
     const mimeType = doc.mime_type ?? "image/jpeg";
 
-    const { raw, confidence } = await extractWithClaude(base64, mimeType, doc.doc_type);
+    const { raw, confidence } = await extractWithClaude(base64, mimeType, doc.doc_type, (await clientHome(doc.client_id)).currency);
 
     const hasError      = "error" in raw;
     const lowConfidence = confidence < 0.4;

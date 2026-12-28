@@ -1,5 +1,6 @@
 import { STALE_AFTER_MS } from "../api/live";
 import type { TickerReading } from "../types";
+import { locale } from "@/shared/settings/home";
 
 /**
  * A ticker value as text for the AI (market summary and market chat).
@@ -13,6 +14,6 @@ import type { TickerReading } from "../types";
 export function aiValue(reading: TickerReading | null | undefined, now: number = Date.now()): string {
   if (!reading || !reading.displayValue || reading.displayValue === "—") return "—";
   if (now - reading.fetchedAt.getTime() <= STALE_AFTER_MS) return reading.displayValue;
-  const when = reading.fetchedAt.toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
+  const when = reading.fetchedAt.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
   return `${reading.displayValue} (last updated ${when}, may be out of date)`;
 }

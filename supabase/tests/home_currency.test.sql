@@ -45,6 +45,7 @@ INSERT INTO auth.users (id, email, raw_user_meta_data) SELECT ana, 'ana@home.tes
   UNION ALL SELECT kip, 'kip@home.test', '{"full_name":"Kip","country":"Kenya","home_market":"KE"}' FROM t
   UNION ALL SELECT zoe, 'zoe@home.test', '{"full_name":"Zoe","country":"Kenya"}' FROM t;
 SELECT pg_temp.is('homes', (SELECT string_agg(c.home_market, ',' ORDER BY c.full_name) FROM public.clients c, t WHERE c.id IN (ana, kip, zoe)), 'MU,KE,KE');
+SELECT pg_temp.is('our server knows', public.client_home(kip) ->> 'timezone', 'Africa/Nairobi') FROM t;
 SELECT pg_temp.is('nobody guesses', left(pg_temp.try($q$INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (gen_random_uuid(), 'x@home.test', '{"country":"France"}')$q$), 44),
   'handle_new_user failed: Choose your country.');
 SELECT pg_temp.is('for good', pg_temp.try('UPDATE public.clients SET home_market = ''MU'' WHERE id = ' || quote_literal(kip)), 'The country an account was opened in can''t change.') FROM t;

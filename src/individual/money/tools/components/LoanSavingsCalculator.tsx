@@ -4,11 +4,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
+import { homeCurrency } from "@/shared/settings/home";
 
 export type CalcMode = "loan" | "savings";
 
 function fmt(n: number): string {
-  return `MUR ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`;
+  return `${homeCurrency()} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Math.round(n))}`;
 }
 
 function fmtNum(n: number): string {
@@ -151,7 +152,7 @@ export function LoanSavingsCalculator({ mode }: { mode: CalcMode }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-5 items-start">
       <div className="bg-white rounded-[22px] border border-ink/6 shadow-xs p-6 space-y-7">
-        <SimSlider label={isLoan ? "Loan amount (MUR)" : "Amount saved (MUR)"} value={amount} min={50_000} max={5_000_000}
+        <SimSlider label={isLoan ? `Loan amount (${homeCurrency()})` : `Amount saved (${homeCurrency()})`} value={amount} min={50_000} max={5_000_000}
           step={1_000} display={fmt(amount)} onChange={setAmount} typeable />
         <SimSlider label={isLoan ? "Interest rate (% a year)" : "Return (% a year)"} value={rate} min={0} max={20}
           step={0.1} display={`${rate.toFixed(2)}%`} onChange={setRate} />
@@ -163,7 +164,7 @@ export function LoanSavingsCalculator({ mode }: { mode: CalcMode }) {
         <div className="px-6 py-7 bg-hero text-white">
           <div className="text-[13px] text-white/60 mb-1">{isLoan ? "Monthly repayment" : "Value at the end"}</div>
           <div className="font-display text-[44px] font-extrabold leading-none tracking-tight">
-            <span className="text-[18px] font-semibold opacity-60 mr-1">MUR</span>{fmtNum(isLoan ? payment : finalValue)}
+            <span className="text-[18px] font-semibold opacity-60 mr-1">{homeCurrency()}</span>{fmtNum(isLoan ? payment : finalValue)}
           </div>
           <div className="text-[13px] text-white/50 mt-2">
             {isLoan ? `For ${months} months` : `After ${term} ${term === 1 ? "year" : "years"}, compounded yearly`}

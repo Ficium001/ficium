@@ -20,6 +20,7 @@ import { UploadSheet }                       from "../components/UploadSheet";
 import { ExtractionBanner }                  from "../components/ExtractionBanner";
 import { DocumentCard }                      from "../components/DocumentCard";
 import { PropertyCard }                      from "../components/PropertyCard";
+import { homeCurrency, locale } from "@/shared/settings/home";
 type Tab = "documents" | "properties";
 
 // ── Document grouping ─────────────────────────────────────────────────────────
@@ -34,8 +35,8 @@ const CATEGORY_ORDER: Record<string, string[]> = {
 
 const KNOWN_TYPES = new Set(Object.values(CATEGORY_ORDER).flat());
 
-function fmtMUR(n: number) {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(Math.round(n))}`;
+function fmtHome(n: number) {
+  return `${homeCurrency()} ${new Intl.NumberFormat(locale()).format(Math.round(n))}`;
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
@@ -131,7 +132,7 @@ export default function Vault() {
                 Verified property holdings
               </p>
               <p className="font-display text-[22px] font-bold">
-                {fmtMUR(verifiedPropertyValue)}
+                {fmtHome(verifiedPropertyValue)}
               </p>
               <p className="text-[11px] text-white/40 mt-0.5">
                 {properties.filter(p => p.verified).length} propert{properties.filter(p => p.verified).length !== 1 ? "ies" : "y"} verified

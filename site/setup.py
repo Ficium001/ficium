@@ -33,10 +33,13 @@ for table in ("auth.sessions", "storage.buckets"):
 
 if not one("SELECT to_regclass('admin.schema_migration')::text"):
     app.build(dsn, app.ledger_files()[-1], "unused")
-    # A new database starts open in Mauritius. This one is for its own country only, and that is not open for
-    # requests before its currency, limits and scores exist (admin.market says why).
+    # A new database starts open in Mauritius. This one is for its own country only. It is a draft: people can sign up
+    # to try it, and it opens for requests once its rules and products are in (admin.guard_market says what is missing).
     if env["SITE_COUNTRY"] != "MU":
-        write("DELETE FROM admin.market")
+        for table in ("product_limits", "product_catalog", "market"):
+            write(f"DELETE FROM admin.{table}")  # nosemgrep: names from the line above
+        write("INSERT INTO admin.market (country, name, currency, timezone) VALUES (%s, %s, %s, %s)",
+              env["SITE_COUNTRY"], env["SITE_NAME"], env["SITE_CURRENCY"], env["SITE_TIMEZONE"])
 else:
     app.apply_after(dsn, app.live_point(dsn))
 

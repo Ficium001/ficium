@@ -1,3 +1,4 @@
+import { locale } from "@/shared/settings/home";
 /** Where a deal is, in the bank's own words: a segment for each step, and a sentence about now. Loans, savings and investments alike. */
 
 export interface BankStep {
@@ -7,7 +8,7 @@ export interface BankStep {
 }
 
 const open = (s: BankStep) => s.status === "active" || s.status === "awaiting_approval";
-const day = (s: string) => new Date(s).toLocaleDateString("en-MU", { weekday: "short", day: "numeric", month: "short" });
+const day = (s: string) => new Date(s).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
 
 /** "Step 2 of 5" and what to expect. `over`: the deal is finished or closed. `owed`: documents the client still has to send. */
 export function whereItIs(steps: BankStep[], over: boolean, owed = 0, now = Date.now()): { at: string; now: string } {

@@ -7,6 +7,8 @@ dir="$(mktemp -d)"; host=zz.site.test; net=ficium-zz_default
 cat > "$dir/site.env" <<EOF
 SITE_COUNTRY=ZZ
 SITE_NAME=Testland
+SITE_CURRENCY=XOF
+SITE_TIMEZONE=Africa/Dakar
 SITE_DOMAIN=$host
 SITE_PORTAL_URL=https://portal.site.test
 MAIN_APP_URL=https://main.site.test
@@ -62,7 +64,8 @@ is "a person reads it" "$s" manual_review
 
 step "what must be shut"
 is "the database's address, without our key" "$(ask /rest/v1/clients -H "apikey: $anon" -H "Authorization: Bearer $token" -o /dev/null -w '%{http_code}')" 403
-is "no country open for requests yet" "$(sql 'SELECT count(*) FROM admin.market')" 0
+is "no country open for requests yet" "$(sql "SELECT string_agg(country || status, ',') FROM admin.market")" ZZdraft
+is "her account is in this country's money" "$(api GET /role | jq -r .data.home.currency)" XOF
 is "the database can't be reached from outside" "$(docker port ficium-zz-db-1 | wc -l)" 0
 is "the pages know this site only" "$(ask /config.js | grep -c "https://$host")" "$(ask /config.js | grep -cE '"(supabaseUrl|publicAppUrl|appUrl|apiUrl)"' || true)"
 

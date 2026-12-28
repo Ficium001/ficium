@@ -20,8 +20,9 @@ import { useAccounts } from "@/individual/money/finance/hooks/useAccounts";
 import { useHoldings } from "@/individual/money/finance/hooks/useHoldings";
 import type { MoneyTab } from "@/individual/money/lib/tabs";
 import { Panel } from "./ui";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
-const fmt = (n: number) => `MUR ${Math.round(n).toLocaleString("en-MU")}`;
+const fmt = (n: number) => `${homeCurrency()} ${Math.round(n).toLocaleString(locale())}`;
 
 /** Where a read-only figure is kept. */
 type Source = "accounts" | "holdings" | "profile";
@@ -183,7 +184,7 @@ function Row({ def, value, editing, onChange, sourceLabel, onSource }: {
       </div>
       {editing ? (
         <div className="flex items-center gap-1 border border-ink/12 rounded-lg px-2.5 py-1.5 bg-paper focus-within:border-ficium">
-          <span className="text-[12px] text-muted">MUR</span>
+          <span className="text-[12px] text-muted">{homeCurrency()}</span>
           <input id={id} type="number" inputMode="decimal" min={0} defaultValue={value}
             onChange={(e) => onChange(e.target.value)}
             className="w-28 text-right text-[13px] font-semibold text-ink bg-transparent outline-hidden" />

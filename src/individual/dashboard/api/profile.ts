@@ -1,4 +1,5 @@
 import { api, need } from "@/shared/lib/api";
+import { homeCurrency } from "@/shared/settings/home";
 
 type ProfileCompletion = {
   accountCreated: boolean; kycVerified: boolean; proofOfAddressDone: boolean;
@@ -51,7 +52,7 @@ export async function getProfileSummary(): Promise<ProfileSummary | null> {
     firstName: data.first_name, kycStatus: data.kyc_status,
     addressLine1: data.address_line_1 ?? null, city: data.city ?? null,
     country: data.country ?? null, employmentStatus: data.employment_status ?? null,
-    monthlyIncome: data.monthly_income ?? null, incomeCurrency: data.income_currency ?? "MUR", incomeAmount: data.income_amount ?? null, totalNetWorth: data.total_net_worth ?? null,
+    monthlyIncome: data.monthly_income ?? null, incomeCurrency: data.income_currency ?? homeCurrency(), incomeAmount: data.income_amount ?? null, totalNetWorth: data.total_net_worth ?? null,
     hasExistingLoans: data.has_existing_loans ?? false, isPep: data.is_pep ?? false,
     eddRequired: data.enhanced_due_diligence_required ?? false,
     healthScore: data.health_score ?? null, riskScore: data.risk_score ?? null,

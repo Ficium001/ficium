@@ -255,17 +255,27 @@ REVOKE ALL ON FUNCTION admin.guard_joint_home() FROM PUBLIC, anon, authenticated
 CREATE TRIGGER guard_joint_home BEFORE INSERT ON public.request_participant FOR EACH ROW EXECUTE FUNCTION admin.guard_joint_home();
 
 -- ── 6. What the app asks ────────────────────────────────────────────────────
+CREATE FUNCTION admin.market_card(m admin.market) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path TO '' AS $$
+  SELECT jsonb_build_object('country', m.country, 'name', m.name, 'currency', m.currency, 'timezone', m.timezone, 'dialCode', m.dial_code,
+    'mobileLengths', to_jsonb(m.mobile_lengths), 'mobileStarts', to_jsonb(m.mobile_starts), 'mobileExample', m.mobile_example, 'idName', m.id_name)
+$$;
 /** The countries somebody can sign up in. On a country's own site before it opens: that one, so it can be tried. */
 CREATE FUNCTION public.open_countries() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('country', m.country, 'name', m.name, 'currency', m.currency, 'timezone', m.timezone, 'dialCode', m.dial_code,
-           'mobileLengths', to_jsonb(m.mobile_lengths), 'mobileStarts', to_jsonb(m.mobile_starts), 'mobileExample', m.mobile_example, 'idName', m.id_name,
-           'live', m.status = 'live') ORDER BY (m.country = 'MU') DESC, m.name), '[]'::jsonb)
+  SELECT coalesce(jsonb_agg(admin.market_card(m) ORDER BY (m.country = 'MU') DESC, m.name), '[]'::jsonb)
     FROM admin.market m WHERE m.status = 'live' OR (SELECT count(*) FROM admin.market) = 1
 $$;
-/** The signed-in client's own. */
-CREATE FUNCTION public.my_home() RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$ SELECT c.home_market FROM public.clients c WHERE c.id = auth.uid() $$;
+/** The signed-in client's own, open or not. */
+CREATE FUNCTION public.my_home() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT admin.market_card(m) FROM public.clients c JOIN admin.market m ON m.country = c.home_market WHERE c.id = auth.uid()
+$$;
+/** For our server, when it writes to or reads for a client. */
+CREATE FUNCTION public.client_home(p_client uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT admin.market_card(m) FROM public.clients c JOIN admin.market m ON m.country = c.home_market WHERE c.id = p_client
+$$;
 
 DROP FUNCTION public.product_catalog();
 /** Without a country: the first one. One that has no catalogue gets an empty one, never somebody else's. */
@@ -275,9 +285,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
     FROM admin.market m LEFT JOIN admin.product_catalog c USING (country)
    WHERE m.country = coalesce(p_country, m.country) ORDER BY (m.country = 'MU') DESC, m.country LIMIT 1
 $$;
-REVOKE ALL ON FUNCTION public.open_countries(), public.my_home(), public.product_catalog(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION admin.market_card(admin.market), public.open_countries(), public.my_home(), public.client_home(uuid), public.product_catalog(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.open_countries(), public.product_catalog(text) TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.my_home() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.client_home(uuid) TO service_role;
 
 -- ── 7. The functions that said MUR ──────────────────────────────────────────
 CREATE FUNCTION integration.example_rate(p_product_type text, p_country text) RETURNS numeric
@@ -340,7 +351,7 @@ BEGIN
     ('public.save_my_income(text,numeric,numeric,jsonb,text)', 1, 'NOT BETWEEN 1 AND 100000000 THEN', 'NOT BETWEEN 1 AND 100000000000 THEN'),
     ('public.save_my_income(text,numeric,numeric,jsonb,text)', 1, 'admin.last_home_rate(p_currency)', 'admin.last_home_rate(p_currency, v_own)'),
     ('public.trg_dossier_income_currency()', 1, 'DECLARE v numeric;', 'DECLARE v numeric; v_home text := finance.home_currency(NEW.client_id);'),
-    ('public.trg_dossier_income_currency()', 1, 'IF NEW.income_currency = ''MUR'' THEN', 'IF NEW.income_currency = v_home THEN'),
+    ('public.trg_dossier_income_currency()', 1, 'IF NEW.income_currency = ''MUR'' THEN', 'IF NEW.income_currency = v_home THEN NEW.monthly_income := coalesce(NEW.monthly_income, NEW.income_amount);'),
     ('public.trg_dossier_income_currency()', 1, 'admin.last_home_rate(NEW.income_currency)', 'admin.last_home_rate(NEW.income_currency, v_home)'),
     ('public.trg_dossier_income_currency()', 1, 'NEW.income_currency := ''MUR''; NEW.income_amount := NULL;   -- somebody wrote rupees', 'NEW.income_currency := v_home; NEW.income_amount := NULL;   -- somebody wrote their home currency'),
     ('public.trg_dossier_income_currency()', 1, '''We have no exchange rate for %. Enter your pay in MUR.'', NEW.income_currency USING', '''We have no exchange rate for %. Enter your pay in %.'', NEW.income_currency, v_home USING'),

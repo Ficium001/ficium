@@ -2,11 +2,11 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { uploadVaultDocument } from "@/individual/vault/api/vault";
-import { formatAmount, formatMUR } from "@/shared/lib/format";
+import { formatAmount, formatHome } from "@/shared/lib/format";
 import { LOANS, WORK, type Seen } from "./income";
 
 const n = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
-const money = (v: unknown) => formatMUR(Math.round(Number(v)));
+const money = (v: unknown) => formatHome(Math.round(Number(v)));
 
 /** One line per fact. A figure with no line of its own still shows, under its plain name: nothing is sent unseen. */
 function seenRows(s: Seen): [label: string, value: string][] {

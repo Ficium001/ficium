@@ -16,6 +16,7 @@ import { Step2AssetsLoans } from "@/individual/onboarding/components/dossier/Ste
 import { useCatalog } from "@/individual/requests/catalog/useCatalog";
 import { payCurrencies, rateOf } from "@/individual/requests/lib/currency";
 import { Step3Compliance } from "@/individual/onboarding/components/dossier/Step3Compliance";
+import { home, homeCurrency } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dossier — thin orchestrator.
@@ -24,14 +25,14 @@ import { Step3Compliance } from "@/individual/onboarding/components/dossier/Step
 // it rather than starting from blank and overwriting it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DEFAULTS: DossierInput = {
+const defaults = (): DossierInput => ({
   employmentStatus: undefined as unknown as DossierInput["employmentStatus"],
-  monthlyIncome: 0, incomeCurrency: "MUR", additionalIncome: 0, dependants: 0,
+  monthlyIncome: 0, incomeCurrency: homeCurrency(), additionalIncome: 0, dependants: 0,
   hasExistingLoans: false, loans: [],
   savings: 0, investments: 0, propertyValue: 0, vehicleValue: 0, businessAssets: 0, otherAssets: 0,
-  taxResidency: "MU", isPep: false,
+  taxResidency: home().country, isPep: false,
   missedRepayments: false, blacklisted: false, bankruptcy: false, legalDisputes: false,
-};
+});
 
 /** Waits this long after the last keystroke before asking the database for a score. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -51,14 +52,14 @@ export default function Dossier() {
   const form = useForm<DossierInput, unknown, DossierData>({
     resolver: zodResolver(dossierSchema),
     mode: "onTouched",
-    defaultValues: DEFAULTS,
+    defaultValues: defaults(),
   });
 
   const { register, handleSubmit, control, setValue, trigger, reset, formState: { errors, isSubmitting } } = form;
 
   useEffect(() => {
     if (!loaded.data?.exists) return;
-    const v = { ...DEFAULTS, ...loaded.data.values };
+    const v = { ...defaults(), ...loaded.data.values };
     // A saved profile with nothing ticked was already answered "none".
     const none = !v.missedRepayments && !v.blacklisted && !v.bankruptcy && !v.legalDisputes;
     reset({ ...v, creditHistoryNone: none });
@@ -75,7 +76,7 @@ export default function Dossier() {
   // Live score: the same database formula that scores the saved profile.
   const watched = allWatched as unknown as Partial<DossierInput>;
   const { catalog: { fx } } = useCatalog();
-  const rate    = rateOf(watched.incomeCurrency ?? "MUR", fx);
+  const rate    = rateOf(watched.incomeCurrency ?? homeCurrency(), fx);
   const totals  = useMemo(() => summarise(watched, rate), [watched, rate]);
   const previewKey = JSON.stringify([
     totals.totalIncome, totals.netWorth, totals.totalAssets, totals.totalRepayment,

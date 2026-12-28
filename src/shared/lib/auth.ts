@@ -40,6 +40,8 @@ export type SignUpIndividualInput = {
   phone?: string;
   title?: string;
   country: string;
+  /** Where the account is: fixes its currency for good (clients.home_market). */
+  homeMarket: string;
   /** Optional — captured via the signup-time "Scan NIC" flow. */
   dateOfBirth?: string; // YYYY-MM-DD
   gender?: "M" | "F";
@@ -50,7 +52,7 @@ export type SignUpIndividualInput = {
 };
 
 export async function signUpIndividual(input: SignUpIndividualInput): Promise<SignUpResult> {
-  const { email, password, firstName, middleName, lastName, phone, title, country, dateOfBirth, gender,
+  const { email, password, firstName, middleName, lastName, phone, title, country, homeMarket, dateOfBirth, gender,
           kycScanToken, kycDocumentNumber, kycDocumentType } = input;
   const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ").trim();
 
@@ -69,6 +71,7 @@ export async function signUpIndividual(input: SignUpIndividualInput): Promise<Si
           role: "client",
           user_type: "individual",
           country,
+          home_market: homeMarket,
           date_of_birth: dateOfBirth || "",
           gender: gender || "",
           kyc_scan_token: kycScanToken || "",

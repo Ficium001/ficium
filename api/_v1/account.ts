@@ -15,7 +15,10 @@ const text = (max: number) => z.string().trim().max(max);
 export const account = [
   operation({
     method: "GET", path: "/role",
-    run: async ({ db }) => ({ role: got(await db.rpc("get_my_role")) }),
+    run: async ({ db }) => {
+      const [role, home] = await Promise.all([db.rpc("get_my_role"), db.rpc("my_home")]);
+      return { role: got(role), home: got(home) };
+    },
   }),
   operation({
     method: "GET", path: "/profile",

@@ -24,7 +24,7 @@ import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
 import {
-  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, homeCurrency, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
+  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
 } from "../lib/currency";
 import { AmountField, CurrencySelect } from "../components/AmountField";
 import { PaidIn } from "../components/PaidIn";
@@ -36,6 +36,7 @@ import { COLORS } from "../catalog/colors";
 import type { CatalogProduct, CatalogQuestion } from "../catalog/types";
 import { PRODUCT_ICONS } from "../catalog/icons";
 import { offered, productForLink, useCatalog } from "../catalog/useCatalog";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 /* ─── Product catalogue ─────────────────────────────────────
    Products, their limits and questions, and the quiz come from the catalogue
@@ -109,8 +110,8 @@ function withoutAmount(p: Product, answers: Record<string, string>): Record<stri
 }
 
 /* ─── Helpers ────────────────────────────────────────────── */
-function fmtMUR(n: number) {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(n)}`;
+function fmtHome(n: number) {
+  return `${homeCurrency()} ${new Intl.NumberFormat(locale()).format(n)}`;
 }
 
 function buildPurpose(answers: Record<string, string>): string {
@@ -354,7 +355,7 @@ function draftSummary(d: RequestDraft, products: Product[]): string {
     const amt = Number(d.answers["__amount"]);
     return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${formatAmount(amt, d.answers["__currency"])}` : p.label;
   }
-  if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
+  if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtHome(d.quizAmount)}`;
   return "Finding the right product for you";
 }
 function withSummary(d: RequestDraft, products: Product[]): RequestDraft { return { ...d, summary: draftSummary(d, products) }; }
@@ -409,7 +410,7 @@ export default function NewRequest() {
   // Loans, cards and overdrafts: what the client earns comes before the review, and is part of it.
   const credit = stage === "review" && !!product && needsIncome(product.type);
   // A loan in another currency depends on what the client is paid in: what they just said, else their profile.
-  const home = homeCurrency(profile?.country);
+  const home = homeCurrency();
   const offeredIn = product ? currenciesFor(product, catalog.fx) : [home];
   const payMatters = !!product && (stage === "questions" || stage === "review") && needsIncome(product.type) && offeredIn.length > 1;
   const income = useIncome(credit || payMatters);
@@ -819,11 +820,11 @@ export default function NewRequest() {
             <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">How much can you set aside monthly?</h2>
             <p className="text-[13px] text-muted mb-6">You can adjust this later</p>
             <div className="flex-1 space-y-4">
-              <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(monthlyAmount)}<span className="text-[14px] text-muted font-medium">/mo</span></div>
+              <div className="text-[32px] font-display font-extrabold text-ficium">{fmtHome(monthlyAmount)}<span className="text-[14px] text-muted font-medium">/mo</span></div>
               <input type="range" min={2_000} max={200_000} step={1_000} value={monthlyAmount}
                 onChange={e => setMonthlyAmount(Number(e.target.value))} className="w-full" />
               <div className="flex justify-between text-[11px] text-muted">
-                <span>{fmtMUR(2_000)}</span><span>{fmtMUR(200_000)}</span>
+                <span>{fmtHome(2_000)}</span><span>{fmtHome(200_000)}</span>
               </div>
             </div>
             <div className="flex gap-3 mt-8">
@@ -859,11 +860,11 @@ export default function NewRequest() {
                   <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">How much are you looking to invest?</h2>
                   <p className="text-[13px] text-muted mb-6">A rough figure is fine — you can adjust it later</p>
                   <div className="flex-1 space-y-4">
-                    <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(quizAmount)}</div>
+                    <div className="text-[32px] font-display font-extrabold text-ficium">{fmtHome(quizAmount)}</div>
                     <input type="range" min={10_000} max={10_000_000} step={10_000} value={quizAmount}
                       onChange={e => setQuizAmount(Number(e.target.value))} className="w-full" />
                     <div className="flex justify-between text-[11px] text-muted">
-                      <span>{fmtMUR(10_000)}</span><span>{fmtMUR(10_000_000)}</span>
+                      <span>{fmtHome(10_000)}</span><span>{fmtHome(10_000_000)}</span>
                     </div>
                   </div>
                   <div className="flex gap-3 mt-8">
@@ -996,7 +997,7 @@ export default function NewRequest() {
           <div>
             <div className="mb-6">
               <p className="text-[13px] text-muted mb-2">{selectedTypes.includes("savings_plan") ? "Lump-sum total (separate from Monthly Plan below)" : "Total amount"}</p>
-              <div className="text-[32px] font-display font-extrabold text-ficium mb-2">{fmtMUR(quizAmount)}</div>
+              <div className="text-[32px] font-display font-extrabold text-ficium mb-2">{fmtHome(quizAmount)}</div>
               <input type="range" min={10_000} max={10_000_000} step={10_000} value={quizAmount}
                 onChange={e => setQuizAmount(Number(e.target.value))} className="w-full" />
             </div>
@@ -1067,7 +1068,7 @@ export default function NewRequest() {
 
             {allocationMode === "client_specified" && !allocationValid && (
               <p className="text-[12px] text-warning-strong mb-4">
-                {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtMUR(lineAmountSum)} — needs to match the total ({fmtMUR(quizAmount)}).
+                {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtHome(lineAmountSum)} — needs to match the total ({fmtHome(quizAmount)}).
               </p>
             )}
 
@@ -1291,7 +1292,7 @@ function reviewLabel(k: string): string { return REVIEW_LABELS[k] ?? k.replace(/
 /** Asked in rupees, whatever the request is in. */
 const HOME_KEYS = new Set(["annual_turnover", "credit_limit"]);
 function reviewValue(k: string, v: string, currency: string): string {
-  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? formatAmount(Number(v), HOME_KEYS.has(k) ? "MUR" : currency) : v;
+  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? formatAmount(Number(v), HOME_KEYS.has(k) ? homeCurrency() : currency) : v;
 }
 
 function ExchangeNote({ children }: { children: string }) {
