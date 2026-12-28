@@ -19,7 +19,7 @@ import { getServiceDb } from "../db.js";
 import { Env } from "../env.js";
 import { dispatchOnce, receive } from "./core.js";
 import { appliers, outboxStore } from "./supabase.js";
-import { bankApi, ownCopies, sharedApi, SHARED } from "./banks.js";
+import { bankApi, ownCopies, sharedApi, SHARED, type BankApi } from "./banks.js";
 import { receiveAdminSync } from "./admin-sync.js";
 import { LINK_TTL_S, receiveAdminKyc } from "./admin-kyc.js";
 import { receiveAdminClients } from "./admin-clients.js";
@@ -47,9 +47,9 @@ function bearerOk(header: string | undefined, secret: string): boolean {
 
 const joined = new Set<string>();
 /** A bank new in the settings starts receiving, first with the requests that are open now. Once per process. */
-async function joinBanks(db: ReturnType<typeof getServiceDb>, names: string[]): Promise<void> {
-  for (const name of names.filter((n) => !joined.has(n))) {
-    const { data, error } = await db.rpc("integration_add_bank_api", { p_bank: name });
+async function joinBanks(db: ReturnType<typeof getServiceDb>, banks: Pick<BankApi, "name" | "country">[]): Promise<void> {
+  for (const { name, country } of banks.filter((b) => !joined.has(b.name))) {
+    const { data, error } = await db.rpc("integration_add_bank_api", { p_bank: name, ...(country && { p_country: country }) });
     if (error) throw new Error(`add_bank_api: ${error.message}`);
     if (Number(data) > 0) console.log(JSON.stringify({ evt: "bank_api_joined", bank: name, events: data }));
     joined.add(name);
@@ -158,7 +158,7 @@ export async function handleIntegration(req: any, res: any): Promise<void> {
     const own = ownCopies();
     const receivers = [sharedApi(), ...own].filter((b) => b !== null && b.eventsUrl && b.eventsKey) as typeof own;
     if (!receivers.length) return res.status(503).json({ error: "integration_disabled" });
-    await joinBanks(db, own.map((b) => b.name));
+    await joinBanks(db, own);
     // Side by side: a bank that is slow or down keeps nobody waiting.
     const runs = await Promise.allSettled(receivers.map((b) => dispatchOnce(outboxStore(db, b.name), fetch, b.eventsUrl, b.eventsKey, 20, {
       isPaused: () => traffic.paused("integration.events_out"),

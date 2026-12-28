@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiOfBid, bankApi, bankKey, ownCopies, parseBanks } from "./banks";
+import { apiOfBid, bankApi, bankKey, ownCopies, parseBankCountries, parseBanks } from "./banks";
 
 const ROOT = "r".repeat(40), OLD = "o".repeat(40), URL_ = "https://{bank}-api.example.net";
 afterEach(() => vi.unstubAllEnvs());
@@ -38,6 +38,16 @@ describe("banks on their own API", () => {
     ["credentials", "absa", "https://u:p@{bank}.example.net", [ROOT]],
   ])("refuses %s", (_what, list, url, roots) => {
     expect(() => parseBanks(list, url, roots)).toThrow();
+  });
+
+  it("knows whose requests each bank gets, and all of them where nothing is said", () => {
+    vi.stubEnv("BANKS_OWN_API", "absa,mcb"); vi.stubEnv("BANK_API_URL", URL_); vi.stubEnv("BANK_KEY_ROOT", ROOT); vi.stubEnv("BANK_COUNTRIES", "absa:KE");
+    expect(ownCopies().map((b) => [b.name, b.country])).toEqual([["absa", "KE"], ["mcb", undefined]]);
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["absa", "absa:ke", "absa:KEN", "other:KE", "absa:KE,absa:UG"])("refuses the countries %s", (list) => {
+    expect(() => parseBankCountries(list, ["absa"])).toThrow();
   });
 
   it("finds the API of an offer, shared or its own; an unknown bank has none", async () => {
