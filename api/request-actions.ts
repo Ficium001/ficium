@@ -7,6 +7,8 @@
  *   POST { action: "relist", ... }             → relist an expired/declined request (a declined deal relists as a new request)
  *   GET  ?action=invitation-preview&token=     → public invite preview (no auth)
  *   GET  ?action=couple                        → caller's couple + joint requests
+ *   GET  ?action=joint&requestId=              → who my request waits for
+ *   POST { action: "joint-alone" | "joint-leave", requestId } → post without the partner / leave as the partner
  *   POST { action: "invitation-create", ... }  → invite a co-applicant
  *   POST { action: "invitation-respond", ... } → accept/decline an invitation
  *   POST { action: "invitation-revoke", ... }  → cancel a pending invitation
@@ -24,7 +26,7 @@ import { Env }                        from "./_lib/env.js";
 import { Response }                   from "./_lib/response.js";
 import { requireUser, sendAuthError } from "./_lib/auth.js";
 import { getServiceDb }               from "./_lib/db.js";
-import { invitationPreview, invitationCreate, invitationRespond, invitationRevoke, getCouple } from "./_lib/handlers/joint-requests.js";
+import { invitationPreview, invitationCreate, invitationRespond, invitationRevoke, getCouple, jointState, jointStep } from "./_lib/handlers/joint-requests.js";
 import { listDocuments, sendDocument } from "./_lib/handlers/deal-documents.js";
 import { apiOfBid } from "./_lib/integration/banks.js";
 import { chatTemplates, renderChatMessage, ContractError } from "@ficium/contract";
@@ -217,6 +219,16 @@ async function route(req: any, res: any): Promise<void> {
   if (action === "couple") {
     if (req.method !== "GET") return Response.methodNotAllowed(res, ["GET"]);
     return getCouple(consumerId, res);
+  }
+
+  // ── Joint request: who it waits for, go ahead alone, leave ───────────────
+  if (action === "joint") {
+    if (req.method !== "GET") return Response.methodNotAllowed(res, ["GET"]);
+    return jointState(req.query?.requestId, consumerId, res);
+  }
+  if (action === "joint-alone" || action === "joint-leave") {
+    if (req.method !== "POST") return Response.methodNotAllowed(res, ["POST"]);
+    return jointStep(action === "joint-alone" ? "go_ahead_alone" : "leave_joint_request", req.body ?? {}, consumerId, res);
   }
 
   // ── POST action=invitation-create ───────────────────────────────────────

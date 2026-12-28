@@ -13,6 +13,8 @@ export interface Prepared {
   anon_borrower_id: string;
   released_identity: Record<string, unknown>;
   consent_ref: string;
+  /** The others on a joint request, who agreed to this when they joined (contract 1.20.0). */
+  co_applicants?: Record<string, unknown>[] | null;
 }
 
 export type ReleaseOutcome = "accepted" | "refused" | "failed";
@@ -83,6 +85,7 @@ export async function acceptViaContract(
     anon_borrower_id: prep.anon_borrower_id,
     released_identity: prep.released_identity,
     consent_ref: prep.consent_ref,
+    ...(prep.co_applicants?.length && { co_applicants: prep.co_applicants }),
   };
   try {
     validateAcceptanceRequest(body);

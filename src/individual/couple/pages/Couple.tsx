@@ -1,15 +1,14 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   Heart, ShieldCheck, Clock, AlertCircle, FileCheck2,
   Loader2, ChevronRight, Home, PiggyBank, Landmark, HandCoins,
 } from "lucide-react";
-import { LoadError, PageShell } from "@/shared/ui";
+import { Button, LoadError, PageShell } from "@/shared/ui";
 import { cantLoad } from "@/shared/lib/loadState";
+import { leaveJointRequest } from "@/individual/couple/api/couple";
 import { useCouple } from "@/individual/couple/hooks/useCouple";
-
-function fmtMUR(n: number): string {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(n)}`;
-}
 
 const PRODUCT_ICON: Record<string, React.ElementType> = {
   mortgage: Home,
@@ -17,6 +16,30 @@ const PRODUCT_ICON: Record<string, React.ElementType> = {
   savings_plan: PiggyBank,
   government_bonds: Landmark,
 };
+
+const STATUS: Record<string, string> = {
+  awaiting_consent: "Waiting for an answer", open: "With the banks", accepted: "Offer accepted", expired: "Ended without a deal", deal_declined: "The bank said no",
+};
+
+function Leave({ requestId, partner }: { requestId: string; partner: string }) {
+  const qc = useQueryClient();
+  const [sure, setSure] = useState(false);
+  const leave = useMutation({
+    mutationFn: async () => { const r = await leaveJointRequest(requestId); if (!r.ok) throw new Error(r.error); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["couple"] }),
+  });
+  if (!sure) return <Button variant="secondary" size="sm" onClick={() => setSure(true)}>Leave</Button>;
+  return (
+    <div role="alertdialog" aria-label="Leave this request?" className="w-44 shrink-0">
+      <p className="text-[13px] text-ink leading-snug">This closes the request for {partner} too.</p>
+      {leave.isError && <p role="alert" className="text-[13px] text-danger-strong mt-1">{leave.error.message}</p>}
+      <div className="flex gap-2 mt-2">
+        <Button size="sm" disabled={leave.isPending} onClick={() => leave.mutate()}>{leave.isPending ? "Leaving…" : "Leave"}</Button>
+        <Button variant="secondary" size="sm" disabled={leave.isPending} onClick={() => setSure(false)}>Stay</Button>
+      </div>
+    </div>
+  );
+}
 
 function initials(name: string): string {
   return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
@@ -62,15 +85,14 @@ function NoCoupleState({ pending }: { pending: { pendingInvitationsSent?: unknow
       </div>
       <h2 className="font-display text-[18px] font-bold text-ink mb-2">No linked partner yet</h2>
       <p className="text-[13px] text-muted leading-relaxed mb-6">
-        Invite your spouse from a joint request to link your profiles here. Once verified, every future joint
-        request skips the certificate step.
+        Ask for a loan or a deposit together, and your partner appears here once they agree.
       </p>
 
       {hasSent && (
         <p className="text-[12px] text-muted mb-2">You have a pending invitation waiting on a response.</p>
       )}
       {hasReceived && (
-        <p className="text-[12px] text-ficium font-semibold mb-2">You've been invited to a joint request — check your notifications.</p>
+        <p className="text-[12px] text-ficium font-semibold mb-2">You've been invited to a joint request. Open the link in your email.</p>
       )}
 
       <Link
@@ -88,7 +110,7 @@ function CoupleCard({
   jointRequests,
 }: {
   couple: NonNullable<import("@/individual/couple/api/couple").CoupleData["couple"]>;
-  jointRequests: Array<{ id: string; product_type: string; amount: number; status: string; created_at: string }>;
+  jointRequests: NonNullable<import("@/individual/couple/api/couple").CoupleData["jointRequests"]>;
 }) {
   const verified = couple.status === "verified";
   const relDoc = couple.relationshipDocument;
@@ -153,45 +175,28 @@ function CoupleCard({
         )}
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-white border border-line p-4">
-          <p className="text-[12px] text-muted mb-1.5">Joint requests</p>
-          <p className="font-display text-[22px] font-extrabold text-ink">{jointRequests.length}</p>
-        </div>
-        <div className="rounded-2xl bg-white border border-line p-4">
-          <p className="text-[12px] text-muted mb-1.5">Combined amount</p>
-          <p className="font-display text-[22px] font-extrabold text-ink">
-            {fmtMUR(jointRequests.reduce((s, r) => s + Number(r.amount), 0))}
-          </p>
-        </div>
-      </div>
-
       {/* Joint activity */}
       {jointRequests.length > 0 && (
         <div className="rounded-3xl bg-white border border-line shadow-card overflow-hidden">
           <p className="text-[11px] font-bold text-muted uppercase tracking-widest px-5 pt-4 pb-2">Joint activity</p>
           {jointRequests.map((r, i) => {
             const Icon = PRODUCT_ICON[r.product_type] ?? HandCoins;
-            return (
-              <Link
-                key={r.id}
-                to={`/requests/${r.id}`}
-                className={[
-                  "flex items-center gap-3 px-5 py-3.5 hover:bg-line/30 transition-colors no-underline",
-                  i < jointRequests.length - 1 ? "border-b border-line" : "",
-                ].join(" ")}
-              >
+            const row = ["flex items-center gap-3 px-5 py-3.5", i < jointRequests.length - 1 ? "border-b border-line" : ""].join(" ");
+            const what = (
+              <>
                 <Icon size={17} className="text-muted shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-[13px] font-semibold text-ink truncate capitalize">
-                    {r.product_type.replace(/_/g, " ")} · {fmtMUR(Number(r.amount))}
+                    {r.product_type.replace(/_/g, " ")} · {r.currency ?? "MUR"} {new Intl.NumberFormat("en-MU").format(Number(r.amount))}
                   </p>
-                  <p className="text-[11px] text-muted mt-0.5 capitalize">{r.status.replace(/_/g, " ")}</p>
+                  <p className="text-[12px] text-muted mt-0.5">{STATUS[r.status] ?? "Closed"}{r.mine ? "" : `, asked by ${partnerName}`}</p>
                 </div>
-                <ChevronRight size={15} className="text-muted/40 shrink-0" />
-              </Link>
+              </>
             );
+            // The offers are for the one who asked. The one who joined can leave until one is accepted.
+            return r.mine
+              ? <Link key={r.id} to={`/requests/${r.id}`} className={`${row} hover:bg-line/30 transition-colors no-underline`}>{what}<ChevronRight size={15} className="text-muted/40 shrink-0" /></Link>
+              : <div key={r.id} className={row}>{what}{r.status === "open" && <Leave requestId={r.id} partner={partnerName} />}</div>;
           })}
         </div>
       )}

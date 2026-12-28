@@ -64,6 +64,7 @@ export function BidsTab({ bids, request, sort, onSort, onAccept }: {
   const [error, setError] = useState<string | null>(null);
   const now = useNow(30_000);
 
+  if (request.status === "awaiting_consent") return null; // the page says who it waits for
   if (request.status === "deal_declined") return <DealDeclinedState requestId={request.id} />;
   if (request.status === "accepted" && request.acceptance) return <AfterAccept request={request} acceptance={request.acceptance} held={bids} />;
   if (request.status === "accepted") {

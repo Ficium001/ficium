@@ -26,8 +26,10 @@ vi.mock("@/shared/settings/appSettings", async (o) => {
   return { ...real, useAppSettings: () => settings.value ?? real.APP_SETTING_DEFAULTS };
 });
 
+vi.mock("@/individual/couple/api/couple", async (o) => ({ ...(await o<object>()), createInvitation: vi.fn() }));
 import NewRequest from "./NewRequest";
 import { createRequest } from "../api/requests";
+import { createInvitation } from "@/individual/couple/api/couple";
 
 async function open(path: string) {
   const router = createMemoryRouter([{ path: "/requests/new", element: <NewRequest /> }], { initialEntries: [path] });
@@ -130,6 +132,25 @@ describe("home loan flow", () => {
     expect(document.body.textContent).toMatch(/10,000/);
     await tap("Post request");
     expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ productType: "fixed_deposit", amount: 10_000, currency: "USD" }));
+  });
+
+  it("a joint request waits for the partner, and is not posted without their email", async () => {
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    vi.mocked(createInvitation).mockReset().mockResolvedValue({ ok: true, data: { invitationId: "i1" } });
+    await open("/requests/new?type=fixed_deposit");
+    fireEvent.change(await screen.findByLabelText("Amount"), { target: { value: "10,000" } });
+    await tap(/Continue/); await tap("12 months"); await tap("No — fixed term");
+    await screen.findByText("Post request");
+    await tap("Make this a joint request");
+    await tap("Post request");
+    expect(createRequest).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter your partner's email address/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Partner's email"), { target: { value: " dev@example.mu " } });
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ joint: true }));
+    expect(createInvitation).toHaveBeenCalledWith({ requestId: "r1", invitedEmail: "dev@example.mu" });
+    expect(screen.getByText(/Banks see your request once they agree/)).toBeTruthy();
   });
 
   it("the list opens each product's own page, with no average on it", async () => {

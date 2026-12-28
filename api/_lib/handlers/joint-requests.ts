@@ -22,6 +22,13 @@ const SAID: Record<string, [status: number, sentence: string]> = {
   invitation_not_pending: [409, "This invitation has already been answered or withdrawn."],
   invitation_expired:     [410, "This invitation has expired. Ask for a new one."],
   kyc_required:           [403, "Verify your identity first, then accept the invitation."],
+  agreement_required:     [422, "Read what is shared and agree to it first. If you can't see it, open the link from your email in a browser."],
+  income_required:        [403, "Tell us what you earn first, then accept the invitation."],
+  request_closed:         [409, "This request is closed, so nobody can join it."],
+  too_many_people:        [409, "This request already has as many people as it can."],
+  request_not_found:      [404, "We couldn't find this request."],
+  request_not_waiting:    [409, "This request isn't waiting for anyone any more."],
+  offer_accepted:         [409, "An offer was accepted, so you can't leave here any more. Tell the bank if you changed your mind."],
   not_authorized:         [403, "Only the person who sent this invitation can withdraw it."],
 };
 
@@ -50,7 +57,7 @@ export async function invitationPreview(req: { query?: Record<string, unknown> }
   if (!invitation) return Response.error(res, SAID.invitation_not_found[1], 404, "NOT_FOUND");
 
   const [{ data: request }, { data: inviter }] = await Promise.all([
-    db().from("requests").select("product_type, amount, currency, purpose").eq("id", invitation.request_id).single(),
+    db().from("requests").select("product_type, amount, currency, purpose, preferred_term_months").eq("id", invitation.request_id).single(),
     db().from("clients").select("first_name, full_name").eq("id", invitation.inviter_client_id).single(),
   ]);
 
@@ -60,7 +67,7 @@ export async function invitationPreview(req: { query?: Record<string, unknown> }
     proposedRole: invitation.proposed_role,
     inviterFirstName: inviter?.first_name ?? (inviter?.full_name ?? "Your partner").split(" ")[0],
     request: request
-      ? { productType: request.product_type, amount: request.amount, currency: request.currency, purpose: request.purpose }
+      ? { productType: request.product_type, amount: request.amount, currency: request.currency, purpose: request.purpose, termMonths: request.preferred_term_months }
       : null,
   });
 }
@@ -142,7 +149,9 @@ export async function invitationRespond(body: Record<string, unknown>, userId: s
     const { error } = await db().rpc("decline_request_invitation", { p_token_hash });
     return error ? refuse(res, "decline", error) : Response.ok(res, { status: "declined" });
   }
-  const { data: participantId, error } = await db().rpc("accept_request_invitation", { p_token_hash, p_client_id: userId });
+  const { data: participantId, error } = await db().rpc("accept_request_invitation", {
+    p_token_hash, p_client_id: userId, p_terms: typeof body.terms === "string" ? body.terms.slice(0, 40) : null,
+  });
   return error ? refuse(res, "accept", error) : Response.ok(res, { status: "accepted", participantId });
 }
 
@@ -151,6 +160,33 @@ export async function invitationRevoke(body: Record<string, unknown>, userId: st
   if (!id.success) return Response.error(res, "Missing invitationId", 400, "INVALID_BODY");
   const { error } = await db().rpc("revoke_request_invitation", { p_invitation_id: id.data, p_inviter_client_id: userId });
   return error ? refuse(res, "revoke", error) : Response.ok(res, { status: "revoked" });
+}
+
+/** Who the caller's request waits for, or who is on it. */
+export async function jointState(requestId: unknown, userId: string, res: Res): Promise<void> {
+  const id = z.uuid().safeParse(requestId);
+  if (!id.success) return Response.error(res, "Missing requestId", 400, "INVALID_QUERY");
+  const { data: request, error } = await db().from("requests").select("client_id").eq("id", id.data).maybeSingle();
+  if (error) return failed(res, "state: request", error);
+  if (!request || request.client_id !== userId) return refuse(res, "state", { message: "request_not_found" });
+  const [{ data: invitations, error: e1 }, { data: people, error: e2 }] = await Promise.all([
+    db().from("request_invitation").select("invited_email, status, expires_at").eq("request_id", id.data).order("created_at", { ascending: false }).limit(1),
+    db().from("request_participant").select("role, clients(full_name)").eq("request_id", id.data).eq("consent_state", "consented").eq("is_initiator", false),
+  ]);
+  if (e1 || e2) return failed(res, "state", e1 ?? e2);
+  const last = invitations?.[0];
+  return Response.ok(res, {
+    invitation: last ? { email: last.invited_email, status: last.status, expiresAt: last.expires_at } : null,
+    people: (people ?? []).map((p: { role: string; clients: { full_name: string | null } | null }) => ({ role: p.role, name: p.clients?.full_name ?? "Your partner" })),
+  });
+}
+
+/** Post without the partner, or, as the partner, leave. */
+export async function jointStep(step: "go_ahead_alone" | "leave_joint_request", body: Record<string, unknown>, userId: string, res: Res): Promise<void> {
+  const id = z.uuid().safeParse(body.requestId);
+  if (!id.success) return Response.error(res, "Missing requestId", 400, "INVALID_BODY");
+  const { error } = await db().rpc(step, { p_request_id: id.data, p_client_id: userId });
+  return error ? refuse(res, step, error) : Response.ok(res, { status: "done" });
 }
 
 /** The caller's couple. Either partner gets the same answer: the row is found by client_a_id or client_b_id. */
@@ -182,14 +218,14 @@ export async function getCouple(userId: string, res: Res): Promise<void> {
     db().from("clients").select("id, full_name, first_name").eq("id", partnerId).single(),
     db().from("couple_relationship_document").select("verification_status, reject_reason, created_at")
       .eq("couple_link_id", couple.id).maybeSingle(),
-    db().from("request_participant").select("request_id").in("client_id", [couple.client_a_id, couple.client_b_id]),
+    db().from("request_participant").select("request_id").eq("consent_state", "consented").in("client_id", [couple.client_a_id, couple.client_b_id]),
   ]);
 
   const partners = new Map<string, number>();
   for (const row of participantRows ?? []) partners.set(row.request_id, (partners.get(row.request_id) ?? 0) + 1);
   const shared = [...partners.entries()].filter(([, n]) => n === 2).map(([id]) => id);
   const { data: jointRequests } = shared.length
-    ? await db().from("requests").select("id, product_type, amount, currency, status, created_at").in("id", shared).order("created_at", { ascending: false })
+    ? await db().from("requests").select("id, client_id, product_type, amount, currency, status, created_at").in("id", shared).order("created_at", { ascending: false })
     : { data: [] };
 
   return Response.ok(res, {
@@ -200,6 +236,6 @@ export async function getCouple(userId: string, res: Res): Promise<void> {
       partner: partner ? { id: partner.id, name: partner.full_name ?? partner.first_name ?? "Partner" } : null,
       relationshipDocument: relDoc ?? null,
     },
-    jointRequests: jointRequests ?? [],
+    jointRequests: (jointRequests ?? []).map(({ client_id, ...r }: { client_id: string }) => ({ ...r, mine: client_id === userId })),
   });
 }

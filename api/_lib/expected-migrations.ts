@@ -57,4 +57,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20270103090000_tier_a",
   "20270104090000_net_worth_for_each_bank",
   "20270105090000_request_country",
+  "20270106090000_joint_to_banks",
 ];
