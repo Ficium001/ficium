@@ -35,8 +35,6 @@ import { Env } from "../_lib/env.js";
 import { traffic } from "../_lib/api-traffic.js";
 import { MODELS } from "../_lib/models.js";
 
-const getEnv = (k: string) => (globalThis as any).process?.env?.[k] ?? "";
-
 /* ── Supabase helpers (see ./db.ts) ────────────────────────── */
 
 export interface KycCheckSettings {
@@ -86,7 +84,7 @@ async function claudeAnalyzeOcr(
   idB64?: string,
   residency?: { nationality?: string; residenceStatus?: string; sameNationalityResidence?: boolean }
 ): Promise<AiAnalysis> {
-  const apiKey = getEnv("ANTHROPIC_API_KEY");
+  const apiKey = Env.anthropicApiKey();
   if (!apiKey) return { ran: false, suspicious: false, confidence: "low", flags: [], summary: "AI analysis unavailable" };
 
   const textPrompt = `KYC fraud check. User: name=${input.fullName??'?'} doc=${input.documentNumber??'?'} dob=${input.dateOfBirth??'?'} country=${input.country??'?'} city=${input.city??'?'}

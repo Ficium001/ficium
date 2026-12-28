@@ -56,6 +56,7 @@ missing, the server says which in its log at start, and the scheduled check (`ke
 
 | Optional | |
 |---|---|
+| `SITE_COUNTRY`, `AI_ENABLED`, `EMAIL_ENABLED` | Only for a country whose data must stay there: `docs/COUNTRY_SITES.md` |
 | `ACCOUNT_CLOSURE_RETENTION_YEARS` | Clients can close their account only when this is set, 7 or more |
 | `CORS_ALLOWED_ORIGINS` | Sites on another domain that may call the API. The phone apps always may |
 | `TRUST_CF_CONNECTING_IP` | `true` only when the Cloudflare Tunnel is the one way in |

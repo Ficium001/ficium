@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
+import { CountrySitePicker } from "./CountrySitePicker";
 import { ArrowLeft, Shield, HandCoins, UserCheck } from "lucide-react";
 
 type Props = {
@@ -113,6 +114,7 @@ export function RegisterShell({ back, children }: Props) {
             <div className="w-full max-w-[480px]">
               {/* Render children ONCE — mobile gets glass card styling, desktop gets plain white */}
               <div className="bg-white/97 lg:bg-transparent backdrop-blur-2xl lg:backdrop-blur-none rounded-3xl lg:rounded-none shadow-2xl lg:shadow-none p-6 lg:p-0 mb-5 lg:mb-0">
+                <CountrySitePicker />
                 {children}
               </div>
 

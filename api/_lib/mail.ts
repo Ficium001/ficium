@@ -45,6 +45,7 @@ export function render(m: Mail): { html: string; text: string } {
 
 /** Never throws. The error is short and holds nobody's address. */
 export async function sendMail(m: Mail): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!Env.emailAllowed()) return { ok: false, error: "emails are off on this country's site" };
   const apiKey = Env.resendApiKey();
   if (!apiKey) {
     console.error(JSON.stringify({ level: "error", msg: "mail_not_configured", missing: "RESEND_API_KEY" }));

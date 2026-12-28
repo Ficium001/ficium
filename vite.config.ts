@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react            from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { countrySites } from "./scripts/country-sites.mjs";
 
 /**
  * `vite build --mode native` builds the bundle shipped inside the iOS/Android
@@ -27,6 +28,11 @@ function nativeCsp(env: Record<string, string>): string {
   httpsOrigin("VITE_PUBLIC_APP_URL", env.VITE_PUBLIC_APP_URL);
   const supabase = httpsOrigin("VITE_SUPABASE_URL", env.VITE_SUPABASE_URL);
 
+  // Every country's site, since the app can switch between them. No other address can be reached.
+  const sites = countrySites(env.VITE_COUNTRY_SITES);
+  const databases = [supabase, ...sites.map((s) => s.supabaseUrl)].join(" ");
+  const apis = [api, ...sites.map((s) => s.apiUrl)].join(" ");
+
   // Mirrors the web CSP in public/_headers; connect-src adds the API origin
   // because the app shell is not same-origin with it.
   return [
@@ -34,8 +40,8 @@ function nativeCsp(env: Record<string, string>): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    `img-src 'self' data: blob: ${supabase} https://media.ficium.net https://media-uat.ficium.net`,
-    `connect-src 'self' ${api} ${supabase}`,
+    `img-src 'self' data: blob: ${databases} https://media.ficium.net https://media-uat.ficium.net`,
+    `connect-src 'self' ${apis} ${databases}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -59,6 +65,8 @@ function nativeShell(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === "native" ? [nativeShell()] : [])],
+  // The phone app carries its list of country sites; the web gets its own from config.js.
+  define: mode === "native" ? { __COUNTRY_SITES__: JSON.stringify(countrySites(loadEnv(mode, process.cwd(), "VITE_").VITE_COUNTRY_SITES)) } : {},
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

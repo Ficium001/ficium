@@ -510,6 +510,13 @@ export async function handle(body: unknown, res: any): Promise<void> {
   const doc = docRaw;
   const now = new Date().toISOString();
 
+  // This country's documents may not go to an AI abroad: a person reads them. Not even downloaded.
+  if (!Env.aiAllowed()) {
+    await (db as any).from("client_vault_document")
+      .update({ extract_status: "manual_review" as ExtractStatus, updated_at: now }).eq("id", document_id);
+    return res.status(200).json({ ok: true, status: "manual_review", confidence: 0 });
+  }
+
   try {
     const { data: fileData, error: dlErr } = await (db as any).storage
       .from("documents")
