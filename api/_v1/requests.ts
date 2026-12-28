@@ -53,6 +53,8 @@ export const requests = [
     input: ask.extend({
       productType: product,
       currency: z.string().regex(/^[A-Z]{3}$/).default("MUR"),
+      /** Someone else has to agree first: no bank hears of it until they do. */
+      joint: z.boolean().default(false),
       productAnswers: z.record(z.string().max(80), z.string().max(2000)).refine((a) => Object.keys(a).length <= 80, "too many answers").default({}),
     }),
     run: async ({ db, me, device, input }) => {
@@ -71,7 +73,7 @@ export const requests = [
         // The database keeps only the items Ficium allows, and notes the time.
         ...(input.namedBidderConsent && { named_bidder_fields: input.namedBidderFields }),
         ...(input.shareOnPosting?.length && { shared_on_posting: input.shareOnPosting }),
-        status: "open",
+        status: input.joint ? "awaiting_consent" : "open",
       }).select("id").single());
       await writeDown({ db, me, device }, {
         event: "request_created", resource: { type: "requests", id }, after: { amount: input.amount, currency: input.currency, productType: input.productType },

@@ -27,15 +27,16 @@ export type ProductType =
   | "mixed_portfolio";
 
 export type RequestStatus =
+  | "awaiting_consent" // a joint request the partner has not agreed to yet: no bank has it
   | "open" | "closed" | "cancelled" | "accepted" | "expired" | "rejected"
   | "deal_declined"; // the accepted bank declined the deal in its own process
 
 /** Which filter tab a request belongs to: a declined deal sits with the other declines. */
-export const statusFilterKey = (s: RequestStatus): RequestStatus => (s === "deal_declined" ? "rejected" : s);
+export const statusFilterKey = (s: RequestStatus): RequestStatus => (s === "deal_declined" ? "rejected" : s === "awaiting_consent" ? "open" : s);
 
 /** Short status label for badges. */
 export const statusLabel = (s: RequestStatus): string =>
-  s === "deal_declined" || s === "rejected" ? "declined" : s;
+  s === "deal_declined" || s === "rejected" ? "declined" : s === "awaiting_consent" ? "waiting for partner" : s;
 
 export type CreateRequestInput = {
   productType: ProductType;
@@ -43,6 +44,8 @@ export type CreateRequestInput = {
   /** What amount is in. Rupees when absent. */
   currency?: string;
   purpose: string;
+  /** It waits for my partner before any bank sees it. */
+  joint?: boolean;
   preferredTermMonths: number;
   maxRate?: number;
   decisionDeadline?: string;

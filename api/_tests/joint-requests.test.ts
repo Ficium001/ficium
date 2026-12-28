@@ -37,7 +37,7 @@ vi.mock("@/shared/lib/apiClient", async (original) => {
 
 // Browser code, which this project's type-check doesn't cover: the name in a variable keeps it out.
 const app = "@/individual/couple/api/couple";
-const { createInvitation, getCouple, previewInvitation, respondToInvitation } = await import(app);
+const { createInvitation, getCouple, getJointState, goAheadAlone, leaveJointRequest, previewInvitation, respondToInvitation } = await import(app);
 
 const invite = (email = " Partner@Example.mu ") => createInvitation({ requestId: REQUEST, invitedEmail: email });
 
@@ -83,6 +83,11 @@ describe("answering an invitation", () => {
     expect(state.rpc).toHaveBeenCalledWith(fn, expect.anything());
   });
 
+  it("accepting carries what was agreed to", async () => {
+    await respondToInvitation("token", "accept");
+    expect(state.rpc).toHaveBeenCalledWith("accept_request_invitation", expect.objectContaining({ p_client_id: "client-1", p_terms: "joint-1" }));
+  });
+
   it("gives a sentence, never the database's own words", async () => {
     state.rpc.mockResolvedValue({ data: null, error: { message: "kyc_required" } });
     expect(await respondToInvitation("token", "accept")).toEqual({ ok: false, error: "Verify your identity first, then accept the invitation." });
@@ -98,4 +103,24 @@ it("shows an invitation, and the couple", async () => {
   expect(await previewInvitation("token")).toMatchObject({ ok: true, data: { inviterFirstName: "Asha" } });
   state.tables = {};
   expect(await getCouple()).toEqual({ couple: null, pendingInvitationsSent: [], pendingInvitationsReceived: [] });
+});
+
+describe("a request that waits", () => {
+  it("says who it waits for, to the one who asked only", async () => {
+    state.tables.request_invitation = [{ invited_email: "partner@example.mu", status: "pending", expires_at: "2027-01-10T00:00:00Z" }];
+    state.tables.request_participant = [{ role: "co_applicant", clients: { full_name: "Dev Test" } }];
+    expect(await getJointState(REQUEST)).toEqual({
+      invitation: { email: "partner@example.mu", status: "pending", expiresAt: "2027-01-10T00:00:00Z" }, people: [{ role: "co_applicant", name: "Dev Test" }] });
+    state.me = "someone-else";
+    await expect(getJointState(REQUEST)).rejects.toThrow(/couldn't find this request/);
+  });
+
+  it("goes ahead alone, and a partner leaves, each as themselves", async () => {
+    expect(await goAheadAlone(REQUEST)).toMatchObject({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("go_ahead_alone", { p_request_id: REQUEST, p_client_id: "client-1" });
+    expect(await leaveJointRequest(REQUEST)).toMatchObject({ ok: true });
+    expect(state.rpc).toHaveBeenCalledWith("leave_joint_request", { p_request_id: REQUEST, p_client_id: "client-1" });
+    state.rpc.mockResolvedValue({ data: null, error: { message: "offer_accepted" } });
+    expect(await leaveJointRequest(REQUEST)).toEqual({ ok: false, error: expect.stringMatching(/Tell the bank/) });
+  });
 });
