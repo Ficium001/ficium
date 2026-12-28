@@ -78,6 +78,7 @@ export const Env = {
   integrationPeerUrl:       () => getEnv("INTEGRATION_PEER_URL"),
   // Banks with their own copy of the bank API (see _lib/integration/banks.ts). Empty: they all share one.
   banksOwnApi:              () => getEnv("BANKS_OWN_API"),
+  bankCountries:            () => getEnv("BANK_COUNTRIES"),
   bankApiUrl:               () => getEnv("BANK_API_URL"),
   bankKeyRoots:             () => getEnv("BANK_KEY_ROOT").split(",").map((k) => k.trim()).filter(Boolean),
   // Step 5: the acceptance call. OFF unless "true". Its own key, separate from the event keys.
