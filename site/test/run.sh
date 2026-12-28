@@ -24,7 +24,7 @@ EMAIL_ENABLED=false
 KYC_AWS_REGION=
 EOF
 step() { echo; echo "── $* ($SECONDS s)"; }
-fail() { echo "::error title=country site::$*"; for s in api auth storage db rest web; do echo "== $s"; docker logs --tail 40 "ficium-zz-$s-1" 2>&1 | cut -c1-300; done; exit 1; }
+fail() { echo "::error title=country site::$*"; for s in api auth storage db rest web; do echo "== $s"; docker logs --tail 40 "ficium-zz-$s-1" 2>&1 | cut -c1-300 || true; done; exit 1; }
 ask() { local path="$1"; shift; curl -sk --max-time 20 --resolve "$host:8443:127.0.0.1" "$@" "https://$host:8443$path"; }
 is() { [[ "$2" == "$3" ]] || fail "$1: expected '$3', got '${2:0:300}'"; echo "ok  $1"; }
 sql() { docker exec ficium-zz-db-1 psql -U supabase_admin -h localhost -d postgres -XAtqc "$1"; }
