@@ -27,7 +27,7 @@ BEGIN
   RESET ROLE; RETURN 'posted';
 EXCEPTION WHEN invalid_parameter_value THEN RESET ROLE; RETURN SQLERRM; END $$;
 
-SELECT pg_temp.is('rates: latest, middle, not stale', admin.home_rates(), '{"USD": 46.5000}'::jsonb);
+SELECT pg_temp.is('rates: latest, middle, not stale', admin.home_rates('MUR'), '{"USD": 46.5000}'::jsonb);
 SELECT pg_temp.is('the app gets them', public.product_catalog() -> 'fx', '{"USD": 46.5000}'::jsonb);
 
 -- Rupees only, until the admin site says otherwise.
