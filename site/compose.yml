@@ -14,6 +14,15 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_HOST: /var/run/postgresql
+    # The image lets nobody copy the whole server. `site.sh backup` does, from inside this container only.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        grep -q "^host replication" /etc/postgresql/pg_hba.conf || echo "host replication supabase_admin 127.0.0.1/32 trust" >> /etc/postgresql/pg_hba.conf
+        exec docker-entrypoint.sh "$$@"
+      - db
+    command: [postgres, -D, /etc/postgresql]
     volumes:
       - db:/var/lib/postgresql/data
       - db-keys:/etc/postgresql-custom          # the key of the database's own vault: useless apart

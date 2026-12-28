@@ -87,7 +87,7 @@ case "$cmd" in
     [[ -e "$file" ]] && fail "$file exists"
     tmp="$(mktemp -d "$SITE_DIR/.backup.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
     # The whole server as one consistent copy, while it runs; then the files, which are only ever added before their row.
-    dc exec -T db pg_basebackup -h localhost -U supabase_admin -D - -Ft -X fetch --checkpoint=fast > "$tmp/db.tar"
+    dc exec -T db pg_basebackup -h 127.0.0.1 -U supabase_admin -D - -Ft -X fetch --checkpoint=fast > "$tmp/db.tar"
     volume db-keys 'tar -C /v -cf - .' > "$tmp/keys.tar"
     volume files 'tar -C /v -cf - .' > "$tmp/files.tar"
     BACKUP_KEY="$(setting BACKUP_KEY)"; export BACKUP_KEY
