@@ -280,6 +280,14 @@ GRANT EXECUTE ON FUNCTION public.open_countries(), public.product_catalog(text) 
 GRANT EXECUTE ON FUNCTION public.my_home() TO authenticated;
 
 -- ── 7. The functions that said MUR ──────────────────────────────────────────
+CREATE FUNCTION integration.example_rate(p_product_type text, p_country text) RETURNS numeric
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT coalesce((SELECT (p ->> 'exampleRatePct')::numeric FROM admin.product_catalog c, jsonb_array_elements(c.doc -> 'products') p
+                    WHERE c.country = p_country AND p ->> 'productType' = p_product_type AND p ->> 'exampleRatePct' IS NOT NULL
+                    ORDER BY (p ->> 'active')::boolean DESC LIMIT 1), 9) / 100
+$$;
+REVOKE ALL ON FUNCTION integration.example_rate(text, text) FROM PUBLIC, anon, authenticated;
+
 DO $mig$
 DECLARE e record; d text; n int;
 BEGIN
@@ -373,13 +381,6 @@ REVOKE ALL ON FUNCTION public.preview_my_scores(jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.preview_my_scores(jsonb) TO authenticated;
 
 DROP FUNCTION integration.example_rate(text);
-CREATE FUNCTION integration.example_rate(p_product_type text, p_country text) RETURNS numeric
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce((SELECT (p ->> 'exampleRatePct')::numeric FROM admin.product_catalog c, jsonb_array_elements(c.doc -> 'products') p
-                    WHERE c.country = p_country AND p ->> 'productType' = p_product_type AND p ->> 'exampleRatePct' IS NOT NULL
-                    ORDER BY (p ->> 'active')::boolean DESC LIMIT 1), 9) / 100
-$$;
-REVOKE ALL ON FUNCTION integration.example_rate(text, text) FROM PUBLIC, anon, authenticated;
 
 SELECT admin.migration_applied('20270107090000_home_currency');
 COMMIT;
