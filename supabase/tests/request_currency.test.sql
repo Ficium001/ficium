@@ -34,7 +34,7 @@ SELECT pg_temp.is('the app gets them', public.product_catalog() -> 'fx', '{"USD"
 SELECT pg_temp.is('rupees', pg_temp.post('MUR', 500000), 'posted');
 SELECT pg_temp.is('not offered', pg_temp.post('USD', 10000), 'This product is not offered in USD.');
 UPDATE admin.product_catalog SET doc = jsonb_set(doc, '{products}', (SELECT jsonb_agg(CASE WHEN p ->> 'code' = 'fixed_deposit'
-  THEN p || '{"currencies": ["MUR", "USD", "GBP"], "minAmount": 10000, "maxAmount": 1000000}' ELSE p END) FROM jsonb_array_elements(doc -> 'products') p)) WHERE id = 'global';
+  THEN p || '{"currencies": ["MUR", "USD", "GBP"], "minAmount": 10000, "maxAmount": 1000000}' ELSE p END) FROM jsonb_array_elements(doc -> 'products') p)) WHERE country = 'MU';
 SELECT admin._catalog_limits_rebuild();
 SELECT pg_temp.is('dollars', pg_temp.post('USD', 10000), 'posted');
 SELECT pg_temp.is('no fresh rate', pg_temp.post('GBP', 10000), 'We have no recent exchange rate for GBP. Choose another currency or try again later.');

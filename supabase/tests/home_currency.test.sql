@@ -33,7 +33,7 @@ SELECT pg_temp.is('no such zone', left(pg_temp.try($q$UPDATE admin.market SET ti
 SELECT pg_temp.is('no client there yet', left(pg_temp.try($q$INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (gen_random_uuid(), 'early@home.test', '{"home_market":"KE"}')$q$), 64),
   'handle_new_user failed: Ficium is not open in this country yet. ');
 SELECT pg_temp.is('Kenya''s products', admin.sync_apply(gen_random_uuid(), 'catalog.published', 'catalog', 'KE', 1, jsonb_build_object('country', 'KE', 'version', 1, 'doc',
-  (SELECT jsonb_set(doc, '{products}', (SELECT jsonb_agg(p || '{"minAmount": 20000, "maxAmount": 9000000, "currencies": ["KES", "USD"]}' - 'currencyRule') FROM jsonb_array_elements(doc -> 'products') p
+  (SELECT jsonb_set(doc, '{products}', (SELECT jsonb_agg((p || '{"minAmount": 20000, "maxAmount": 9000000, "currencies": ["KES", "USD"]}'::jsonb) - 'currencyRule') FROM jsonb_array_elements(doc -> 'products') p
      WHERE p ->> 'code' = 'fixed_deposit')) FROM admin.product_catalog WHERE country = 'MU'))), 'applied');
 SELECT pg_temp.is('Mauritius keeps its own', (SELECT count(DISTINCT max_amount) > 1 FROM admin.product_limits WHERE country = 'MU'), true);
 SELECT pg_temp.is('open', admin.sync_apply(gen_random_uuid(), 'market.changed', 'market', 'KE', 2,
