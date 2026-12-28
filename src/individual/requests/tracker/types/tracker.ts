@@ -3,7 +3,8 @@ export type TrackerStageStatus =
   | "active"
   | "awaiting_approval"
   | "completed"
-  | "skipped";
+  | "skipped"
+  | "blocked";
 
 type PipelineStatus = "active" | "completed" | "withdrawn" | "declined";
 
