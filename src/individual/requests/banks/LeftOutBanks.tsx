@@ -10,7 +10,7 @@ export default function LeftOutBanks({ requestId, banks }: { requestId: string; 
   if (banks.left_out.length === 0) return null;
   return (
     <section aria-labelledby="left-out" className="mt-4 rounded-2xl border border-line bg-white p-4">
-      <h2 id="left-out" className="flex items-center gap-2 text-[14px] font-semibold text-ink"><EyeOff size={16} aria-hidden className="text-muted" /> Can't see this request</h2>
+      <h2 id="left-out" className="flex items-center gap-2 text-[14px] font-semibold text-ink"><EyeOff size={16} aria-hidden className="text-muted" /> Banks that can't see this request</h2>
       <ul className="mt-1">
         {banks.left_out.map((b) => (
           <li key={b.id} className="border-b border-line last:border-0 py-1">
