@@ -8,7 +8,8 @@
 --    installed app that does not know any of this.
 --  * On a joint request each person's list counts. Who the partner left out is not shown to the one who asked.
 --  * A bank can be let in later, never taken out: it has seen the request.
---  * At least so many banks must be left (banks.min_left), or a client could tell who made an offer without a name.
+--  * At least banks.min_left banks must still see it: 1 to start with (KJ, 30 Dec 2026). With one left, the client knows
+--    who made an offer without a name; an admin can raise it.
 --  * A bank with its own API gets nothing it is kept from, and never the names of others left out.
 --  * Off until an admin switches it on (banks.choice_on). Switched off again, lists already made still count.
 --
@@ -17,7 +18,7 @@ BEGIN;
 
 INSERT INTO admin.platform_config (key, value, value_type, description, min_value, max_value) VALUES
   ('banks.choice_on', 'false', 'boolean', 'Clients can choose which banks see a request', NULL, NULL),
-  ('banks.min_left',  '3',     'integer', 'Banks that must still see a request when a client leaves some out', 1, 20);
+  ('banks.min_left',  '1',     'integer', 'Banks that must still see a request when a client leaves some out', 1, 20);
 
 -- ── The banks there are ─────────────────────────────────────────────────────
 CREATE TABLE integration.institution_directory (
@@ -97,7 +98,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_saved uuid[] := ARRAY(SELECT e.institution_id FROM public.bank_exclusion e WHERE e.client_id = NEW.client_id);
   v_could uuid[] := ARRAY(SELECT integration.banks_for(NEW.product_type::text, NEW.country));
-  v_min   int := coalesce((integration.setting('banks.min_left') #>> '{}')::int, 3);
+  v_min   int := coalesce((integration.setting('banks.min_left') #>> '{}')::int, 1);
 BEGIN
   IF NEW.relisted_from IS NOT NULL THEN     -- the same request again: whoever was left out still is
     NEW.excluded_institutions := ARRAY(SELECT DISTINCT x FROM unnest(v_saved || (SELECT r.excluded_institutions FROM public.requests r WHERE r.id = NEW.relisted_from)) x ORDER BY x);
@@ -121,7 +122,7 @@ BEGIN
   IF NEW.excluded_institutions && v_could
      AND (SELECT count(*) FROM unnest(v_could) x WHERE x <> ALL (NEW.excluded_institutions)) < v_min THEN
     RAISE EXCEPTION '%', CASE WHEN cardinality(v_could) <= v_min THEN 'Too few banks offer this yet to leave one out. Let them all see it, or wait.'
-      ELSE format('At least %s banks must be able to see your request. Let one back in.', v_min) END USING ERRCODE = 'P0001', HINT = 'banks_too_few';
+      ELSE format('At least %s must be able to see your request. Let one back in.', CASE v_min WHEN 1 THEN 'one bank' ELSE v_min || ' banks' END) END USING ERRCODE = 'P0001', HINT = 'banks_too_few';
   END IF;
   RETURN NEW;
 END $$;
@@ -159,7 +160,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
              WHERE me.id IS NOT NULL AND CASE WHEN p_product IS NOT NULL THEN d.country = me.country AND p_product = ANY (d.product_types)
                                               ELSE d.country = me.country OR d.institution_id IN (SELECT m.institution_id FROM mine m) END
                AND (me.on_ OR EXISTS (SELECT 1 FROM mine)))
-  SELECT jsonb_build_object('on', me.on_, 'min_left', coalesce((integration.setting('banks.min_left') #>> '{}')::int, 3),
+  SELECT jsonb_build_object('on', me.on_, 'min_left', coalesce((integration.setting('banks.min_left') #>> '{}')::int, 1),
     'banks', coalesce((SELECT jsonb_agg(jsonb_build_object('id', b.institution_id, 'name', b.name,
                 'left_out', EXISTS (SELECT 1 FROM mine m WHERE m.institution_id = b.institution_id)) ORDER BY lower(b.name), b.institution_id) FROM banks b), '[]'))
     FROM me

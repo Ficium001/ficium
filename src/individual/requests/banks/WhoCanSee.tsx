@@ -19,6 +19,7 @@ export default function WhoCanSee({ choices, leftOut, onChange, className = "" }
   }
   const out = outOf(c, leftOut), few = isTooFew(c, leftOut);
   const most = c.banks.length - c.min_left;         // how many can be left out
+  const least = c.min_left === 1 ? "one bank" : `${c.min_left} banks`;
   if (out.length === 0 && (!c.on || most < 1)) return null;
   const full = out.length >= most, expanded = open || few;
   const toggle = (id: string, see: boolean) => onChange(see ? out.filter((b) => b.id !== id).map((b) => b.id) : [...out.map((b) => b.id), id]);
@@ -30,7 +31,7 @@ export default function WhoCanSee({ choices, leftOut, onChange, className = "" }
         <div className="flex-1 min-w-0">
           <p className="text-[13px] font-semibold text-ink">Who can see this request</p>
           <p className="text-[12px] text-muted mt-0.5 leading-relaxed">
-            {out.length === 0 ? `All ${c.banks.length} banks that offer this` : `${c.banks.length - out.length} of ${c.banks.length} banks. Not ${names(out)}.`}
+            {out.length === c.banks.length ? "No bank" : out.length === 0 ? `All ${c.banks.length} banks that offer this` : `${c.banks.length - out.length} of ${c.banks.length} banks. Not ${names(out)}.`}
           </p>
         </div>
         {!few && (
@@ -42,8 +43,9 @@ export default function WhoCanSee({ choices, leftOut, onChange, className = "" }
         <div id={list} className="border-t border-line px-4 pt-3 pb-4">
           {few && (
             <p role="alert" className="text-[14px] text-warning-strong mb-2 leading-relaxed">
-              {most < 1 ? `Only ${c.banks.length} banks offer this, too few to leave one out. Let them all see it, or don't post it yet.`
-                : `At least ${c.min_left} banks must be able to see it. Let ${out.length - most === 1 ? "one" : out.length - most} back in.`}
+              {most < 1 ? c.banks.length === 1 ? `Only ${c.banks[0]!.name} offers this, and it is left out. Let it see the request, or don't post it yet.`
+                : `Only ${c.banks.length} banks offer this, too few to leave one out. Let them all see it, or don't post it yet.`
+                : `At least ${least} must be able to see it. Let ${out.length - most === 1 ? "one" : out.length - most} back in.`}
             </p>
           )}
           <p className="text-[13px] text-muted leading-relaxed">Untick a bank to keep this request from it. Fewer banks means fewer offers. Ficium doesn't tell a bank it was left out.</p>
@@ -60,7 +62,7 @@ export default function WhoCanSee({ choices, leftOut, onChange, className = "" }
               );
             })}
           </ul>
-          {!few && full && <p className="text-[13px] text-muted mt-1">At least {c.min_left} banks must be able to see it.</p>}
+          {!few && full && <p className="text-[13px] text-muted mt-1">At least {least} must be able to see it.</p>}
         </div>
       )}
     </section>

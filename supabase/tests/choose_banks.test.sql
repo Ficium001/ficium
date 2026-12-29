@@ -45,7 +45,7 @@ DELETE FROM integration.institution_directory;
 
 -- Off: nothing to choose, and nobody can be left out.
 SELECT pg_temp.is('banks arrive', pg_temp.say('shared', 1, 2, 3, 4, 5), 'apply');
-SELECT pg_temp.is('off: no banks shown', pg_temp.me('SELECT public.bank_choices(''mortgage'')')::jsonb, '{"on": false, "min_left": 3, "banks": []}'::jsonb);
+SELECT pg_temp.is('off: no banks shown', pg_temp.me('SELECT public.bank_choices(''mortgage'')')::jsonb, '{"on": false, "min_left": 1, "banks": []}'::jsonb);
 SELECT pg_temp.is('off: list', pg_temp.me(format('SELECT public.save_my_bank_exclusions(%L)', pg_temp.b(1))), 'refused: You can''t leave out banks at the moment.');
 SELECT pg_temp.is('off: request', pg_temp.post('no', pg_temp.b(1)), 'refused: You can''t leave out banks at the moment.');
 SELECT pg_temp.is('off: as always', pg_temp.post('plain', NULL), 'ok');
@@ -56,7 +56,10 @@ SELECT pg_temp.is('the page before posting', pg_temp.me('SELECT string_agg(x ->>
 SELECT pg_temp.is('the profile', pg_temp.me('SELECT jsonb_array_length(public.bank_choices() -> ''banks'')'), '5');
 SELECT pg_temp.is('signed out', jsonb_array_length(public.bank_choices() -> 'banks'), 0) FROM set_config('request.jwt.claims', '', true);
 
--- One request.
+-- One request. To start with, one bank is enough.
+SELECT pg_temp.is('all but one', (pg_temp.post('three', pg_temp.b(1, 2, 3)), pg_temp.sent('three'))::text, ('ok', pg_temp.b(1, 2, 3))::text);
+SELECT pg_temp.is('nobody left', pg_temp.post('no', pg_temp.b(1, 2, 3, 4)), 'refused: At least one bank must be able to see your request. Let one back in.');
+UPDATE admin.platform_config SET value = '3' WHERE key = 'banks.min_left';
 SELECT pg_temp.is('one left out', pg_temp.post('one', pg_temp.b(2)), 'ok');
 SELECT pg_temp.is('and the bank side is told', pg_temp.sent('one'), pg_temp.b(2));
 SELECT pg_temp.is('too few left', pg_temp.post('no', pg_temp.b(1, 2)), 'refused: At least 3 banks must be able to see your request. Let one back in.');

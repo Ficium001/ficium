@@ -63,6 +63,24 @@ describe("who can see this request, before posting", () => {
     expect(isTooFew(c, chosen())).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
   });
+  it("with one to be left, leaves out all but one, and never the last", async () => {
+    await review(four({ min_left: 1 }));
+    fireEvent.click(screen.getByText("Change"));
+    for (const b of ["Reef Finance", "Lagoon Credit", "Blue Bay Bank"]) fireEvent.click(box(b));
+    expect(chosen()?.toSorted()).toEqual(["Blue Bay Bank", "Lagoon Credit", "Reef Finance"]);
+    expect(screen.getByText("1 of 4 banks. Not Blue Bay Bank, Lagoon Credit and Reef Finance.")).toBeTruthy();
+    expect(screen.getByText("At least one bank must be able to see it.")).toBeTruthy();
+    expect(box("Harbour Bank").disabled).toBe(true);
+  });
+  it("says so when their list leaves nobody", async () => {
+    await review(four({ min_left: 1 }, four().banks.map((b) => b.id)));
+    expect(screen.getByText("No bank")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("At least one bank must be able to see it. Let one back in.");
+  });
+  it("names the only bank there is when it is left out", async () => {
+    await review({ on: true, min_left: 1, banks: [{ id: "r", name: "Reef Finance", left_out: true }] });
+    expect(screen.getByRole("alert").textContent).toContain("Only Reef Finance offers this");
+  });
   it("switched off, a list already made can only get shorter", async () => {
     await review(four({ on: false }, ["Reef Finance"]));
     fireEvent.click(screen.getByText("Change"));

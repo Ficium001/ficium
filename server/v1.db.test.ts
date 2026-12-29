@@ -269,7 +269,7 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     const post = (more: object) => call(ana, "POST", "/requests", { ...ask, ...more });
     const listed = (await post({})).data.id;
     expect((await does("GET", `/requests/${listed}`)).banks).toEqual({ can_let_in: true, left_out: [{ id: five[0], name: "Bank 1" }] });
-    expect(await post({ excludedBanks: five.slice(0, 3) })).toMatchObject({ status: 422, error: "At least 3 banks must be able to see your request. Let one back in." });
+    expect(await post({ excludedBanks: five })).toMatchObject({ status: 422, error: "At least one bank must be able to see your request. Let one back in." });
     expect(await post({ excludedBanks: ["Bank 1"] })).toMatchObject({ status: 422 });
     const id = (await post({ excludedBanks: [five[1], five[2]] })).data.id;
     expect(await call(ben, "POST", `/requests/${id}/banks/${five[1]}`)).toMatchObject({ status: 422, error: "We couldn't find this request." });
