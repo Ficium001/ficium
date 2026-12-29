@@ -27,6 +27,7 @@ import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBid
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import OfferAccepted from "../components/OfferAccepted";
 import { JointCard } from "../components/JointCard";
+import LeftOutBanks from "../banks/LeftOutBanks";
 import { useVaultDocuments } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
 import { homeCurrency, locale } from "@/shared/settings/home";
@@ -590,10 +591,12 @@ export default function RequestDetail() {
         {(tab === "plan" || tab === "bids") && request.status === "awaiting_consent" && <JointCard requestId={request.id} waiting />}
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
         {tab === "plan" && request.status !== "awaiting_consent" && <JointCard requestId={request.id} waiting={false} />}
+        {tab === "plan" && request.status === "awaiting_consent" && <LeftOutBanks requestId={request.id} banks={request.banks} />}
         {tab === "plan" && request.status === "awaiting_consent" && <CancelRequestCard requestId={request.id} bidCount={0} />}
         {tab === "plan" && request.status === "open" && (
           <>
             <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} shared={request.sharedOnPosting} />
+            <LeftOutBanks requestId={request.id} banks={request.banks} />
             <CancelRequestCard requestId={request.id} bidCount={bids.length} />
           </>
         )}

@@ -14,6 +14,8 @@ import { createInvitation } from "@/individual/couple/api/couple";
 import { Users } from "lucide-react";
 import { BottomNav, LoadError } from "../../../shared/ui";
 import { cantLoad } from "@/shared/lib/loadState";
+import WhoCanSee from "@/individual/requests/banks/WhoCanSee";
+import { isTooFew, useBankChoices } from "@/individual/requests/banks/banks";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import SharingNotice from "../components/SharingNotice";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
@@ -465,14 +467,19 @@ export default function NewRequest() {
   const [multiTermMonths,setMultiTermMonths]= useState(24);
   const [wantsMonthly,   setWantsMonthly]   = useState(false);
 
+  // Who may see it. null: as on their own list, which the server applies too.
+  const [leftOut, setLeftOut] = useState<string[] | null>(null);
+  const banks = useBankChoices(stage === "allocate" ? "mixed_portfolio" : product?.type, stage === "review" || stage === "allocate");
+  const tooFewBanks = !!banks.data && isTooFew(banks.data, leftOut);
+
   // ── Draft: saved as they go; leaving asks keep going / save / delete ──
   const snapshot = useMemo<RequestDraft>(() => withSummary({
     v: DRAFT_VERSION, stage, productType: product?.code ?? null, qIndex, answers, isJoint, partnerEmail,
     deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
-    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly,
+    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly, leftOut,
   }, PRODUCTS), [PRODUCTS, stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
        quizStep, quizScores, quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose,
-       multiTermMonths, wantsMonthly]);
+       multiTermMonths, wantsMonthly, leftOut]);
   const draft = useRequestDraft(snapshot, stage !== "product" && !submitted && !submitting);
 
   const restoreDraft = (d: RequestDraft) => {
@@ -489,7 +496,7 @@ export default function NewRequest() {
     setQuizAmount(d.quizAmount); setBucket(d.bucket as RiskBucket | null);
     setSelectedTypes(d.selectedTypes as ProductType[]); setAllocationMode(d.allocationMode as AllocationMode);
     setLineAmounts(d.lineAmounts); setMultiPurpose(d.multiPurpose); setMultiTermMonths(d.multiTermMonths);
-    setWantsMonthly(d.wantsMonthly);
+    setWantsMonthly(d.wantsMonthly); setLeftOut(d.leftOut ?? null);
     setStage(d.stage as typeof stage);
     draft.resumed();
   };
@@ -556,6 +563,7 @@ export default function NewRequest() {
       namedBidderConsent: namedConsent && bid.length > 0,
       namedBidderFields: bid,
       shareOnPosting: agreed ? posted : [],
+      ...(leftOut && { excludedBanks: leftOut }),
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
     void draft.complete();
@@ -666,6 +674,7 @@ export default function NewRequest() {
       namedBidderConsent: namedConsent && bid.length > 0,
       namedBidderFields: bid,
       shareOnPosting: agreed ? posted : [],
+      ...(leftOut && { excludedBanks: leftOut }),
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); if (credit) void income.refetch(); return; }
 
@@ -1086,7 +1095,8 @@ export default function NewRequest() {
             </div>
 
             {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mb-4" />}
-            <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
+            <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mb-4" />
+            <WhoCanSee choices={banks} leftOut={leftOut} onChange={setLeftOut} className="mb-6" />
 
             {error && (
               <div className="flex items-center gap-2 text-danger-strong text-[13px] mb-4">
@@ -1098,7 +1108,7 @@ export default function NewRequest() {
               <button onClick={() => setStage("recommend")} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
                 Back
               </button>
-              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || mustAgree || selectedTypes.length < 2}
+              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || mustAgree || tooFewBanks || selectedTypes.length < 2}
                 className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-2xl transition-colors text-[14px] shadow-ficium">
                 {submitting ? <Loader2 size={16} className="animate-spin" /> : <>Post request <ArrowRight size={15} /></>}
               </button>
@@ -1214,6 +1224,7 @@ export default function NewRequest() {
 
               {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mx-6 mb-5" />}
               <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
+              <WhoCanSee choices={banks} leftOut={leftOut} onChange={setLeftOut} className="mx-6 mb-5" />
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden bg-white px-4 py-3.5">
                 <div className="flex items-center gap-3 mb-3">
@@ -1261,7 +1272,7 @@ export default function NewRequest() {
               )}
 
               <div className="px-6 pb-6 flex gap-3">
-                <button onClick={submit} disabled={submitting || mustAgree || !incomeReady}
+                <button onClick={submit} disabled={submitting || mustAgree || tooFewBanks || !incomeReady}
                   className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep text-white font-bold py-3.5 rounded-2xl transition-colors text-[15px] disabled:opacity-60 shadow-ficium">
                   {submitting ? <><Loader2 size={16} className="animate-spin" /> Posting…</> : <><CheckCircle2 size={16} /> Post request</>}
                 </button>

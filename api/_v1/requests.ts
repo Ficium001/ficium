@@ -20,6 +20,8 @@ const ask = z.object({
   namedBidderFields: items.optional(),
   /** Every bank sees these items from the start. */
   shareOnPosting: items.optional(),
+  /** Banks that must not see this request. Not said: those on my own list (/bank-choices). */
+  excludedBanks: z.array(z.uuid()).max(100).optional(),
 });
 
 const setSharing = async (db: Db, requestId: string, consent: boolean, fields?: string[]) =>
@@ -79,6 +81,7 @@ export const requests = [
         // The database keeps only the items Ficium allows, and notes the time.
         ...(input.namedBidderConsent && { named_bidder_fields: input.namedBidderFields }),
         ...(input.shareOnPosting?.length && { shared_on_posting: input.shareOnPosting }),
+        ...(input.excludedBanks && { excluded_institutions: input.excludedBanks }),
         status: input.joint ? "awaiting_consent" : "open",
       }).select("id").single());
       await writeDown({ db, me, device }, {
@@ -103,6 +106,7 @@ export const requests = [
         p_decision_deadline: input.decisionDeadline ?? null,
         p_allocation_mode: input.allocationMode,
         p_allocations: input.allocations.map((a, i) => ({ product_type: a.productType, amount: a.amount, sort_order: i })),
+        ...(input.excludedBanks && { p_excluded_institutions: input.excludedBanks }),
       }));
       // The request stands even when one of these fails: it then simply stays anonymous.
       try {
@@ -130,8 +134,25 @@ export const requests = [
         : null;
       // Accepted, or refused by the bank it was accepted from: where that stands.
       const acceptance = got(await db.rpc("my_acceptance", { p_request_id: params.id }));
-      return { ...request, allocations, acceptance };
+      const banks = got(await db.rpc("request_banks", { p_request_id: params.id }));
+      return { ...request, allocations, acceptance, banks };
     },
+  }),
+  // Which banks see my requests: the ones there are, and those on my list. With a product: those that could offer it.
+  operation({
+    method: "GET", path: "/bank-choices",
+    input: z.object({ product: product.optional() }),
+    run: async ({ db, input }) => got(await db.rpc("bank_choices", { p_product: input.product ?? null })),
+  }),
+  operation({
+    method: "PATCH", path: "/bank-choices",
+    input: z.object({ leftOut: z.array(z.uuid()).max(100) }),
+    run: async ({ db, input }) => got(await db.rpc("save_my_bank_exclusions", { p_institutions: input.leftOut })),
+  }),
+  // Let a bank I left out see this request after all. There is no way back: it has seen it.
+  operation({
+    method: "POST", path: "/requests/:id/banks/:bank",
+    run: async ({ db, params }) => got(await db.rpc("let_bank_see_request", { p_request_id: params.id, p_institution: params.bank })),
   }),
   // After accepting: I changed my mind, I didn't sign, did the money arrive?
   operation({

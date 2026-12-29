@@ -256,6 +256,28 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(await call(ana, "POST", "/requests", { ...ask, amount: 1 })).toMatchObject({ status: 422, code: "REFUSED", error: expect.stringMatching(/amount must be between/) });
   });
 
+  it("which banks see a request", async () => {
+    const ask = { productType: "personal_loan", amount: 250000, purpose: "a roof", preferredTermMonths: 48 };
+    const five = Array.from({ length: 5 }, () => randomUUID());
+    sql(`INSERT INTO integration.institution_directory (institution_id, bank, name, country, product_types)
+         SELECT id::uuid, 'shared', 'Bank ' || n, 'MU', '{personal_loan,mixed_portfolio}' FROM unnest('{${five.join()}}'::text[]) WITH ORDINALITY x(id, n);
+         UPDATE admin.platform_config SET value = 'true' WHERE key = 'banks.choice_on'`);
+    expect((await does("GET", "/bank-choices?product=personal_loan")).banks).toHaveLength(5);
+    expect((await does("GET", "/bank-choices?product=mortgage")).banks).toHaveLength(0);
+    expect((await does("PATCH", "/bank-choices", { leftOut: [five[0]] })).banks[0]).toEqual({ id: five[0], name: "Bank 1", left_out: true });
+    expect((await call(ben, "GET", "/bank-choices")).data.banks.every((b: { left_out: boolean }) => !b.left_out)).toBe(true);
+    const post = (more: object) => call(ana, "POST", "/requests", { ...ask, ...more });
+    const listed = (await post({})).data.id;
+    expect((await does("GET", `/requests/${listed}`)).banks).toEqual({ can_let_in: true, left_out: [{ id: five[0], name: "Bank 1" }] });
+    expect(await post({ excludedBanks: five.slice(0, 3) })).toMatchObject({ status: 422, error: "At least 3 banks must be able to see your request. Let one back in." });
+    expect(await post({ excludedBanks: ["Bank 1"] })).toMatchObject({ status: 422 });
+    const id = (await post({ excludedBanks: [five[1], five[2]] })).data.id;
+    expect(await call(ben, "POST", `/requests/${id}/banks/${five[1]}`)).toMatchObject({ status: 422, error: "We couldn't find this request." });
+    expect(await does("POST", `/requests/${id}/banks/${five[1]}`)).toEqual({ can_let_in: true, left_out: [{ id: five[2], name: "Bank 3" }] });
+    await does("PATCH", "/bank-choices", { leftOut: [] });
+    sql(`UPDATE admin.platform_config SET value = 'false' WHERE key = 'banks.choice_on'; DELETE FROM public.requests WHERE id IN ('${listed}', '${id}')`);
+  });
+
   it("messages and alerts", async () => {
     sql(`INSERT INTO public.notifications (user_id, kind, title, metadata) VALUES
          ('${ana}', 'chat_message', 'A message', '{"request_id": "${request}", "institution_id": "${bank}"}'), ('${ana}', 'system', 'Hello', '{}'), ('${ben}', 'system', 'For Ben', '{}')`);
