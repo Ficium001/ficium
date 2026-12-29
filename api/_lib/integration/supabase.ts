@@ -38,6 +38,7 @@ const TYPES = [
   "request.declined",             // 1.8: an anonymous notice; the request stays open to the others
   "request.window_closed",        // 1.10
   "market.intelligence",          // 1.10: aggregate figures for the adviser
+  "market.institutions",          // 1.21: the banks a client can choose from
   "deal.documents_updated",       // 1.4: accepted deals only
   "deal.progress_updated",        // 1.7: accepted deals only
   "acceptance.answered",          // 1.15: the bank's yes or no to an accepted offer

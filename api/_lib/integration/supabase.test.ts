@@ -8,7 +8,7 @@ const env = (type: string): Envelope => ({
 });
 
 describe("bid appliers", () => {
-  it.each(["bid.placed", "bid.updated", "bid.withdrawn", "request.declined", "request.window_closed", "market.intelligence",
+  it.each(["bid.placed", "bid.updated", "bid.withdrawn", "request.declined", "request.window_closed", "market.intelligence", "market.institutions",
     "deal.progress_updated", "deal.documents_updated", "acceptance.answered", "ping"])("%s goes through ONE atomic RPC with the whole envelope and who sent it", async (t) => {
     const rpc = vi.fn(async () => ({ data: "apply", error: null }));
     const out = await appliers({ rpc } as never, "absa")[t](env(t));
