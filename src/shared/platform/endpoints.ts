@@ -11,14 +11,15 @@
  * missing value fails at build time rather than as a blank screen on a phone.
  */
 import { isNativeApp } from "./runtime";
-import { config } from "./config";
+import { config, site } from "./config";
 
 function origin(value: string | undefined): string | null {
   if (!value) return null;
   return new URL(value).origin; // drops any path / trailing slash
 }
 
-const API_BASE = origin(import.meta.env.VITE_API_BASE_URL as string | undefined);
+// Web: always the page's own address. Phone: the chosen country's API, or the main one.
+const API_BASE = origin(site && isNativeApp() ? site.apiUrl : (import.meta.env.VITE_API_BASE_URL as string | undefined));
 const PUBLIC_APP_URL = origin(config.publicAppUrl);
 
 /** Absolute or relative URL for one of our serverless routes. `path` must start with /api/. */
@@ -37,17 +38,4 @@ export function publicUrl(path: string): string {
 /** Origin that universal/app links must come from. Null on web. */
 export function trustedLinkOrigin(): string | null {
   return PUBLIC_APP_URL;
-}
-
-/**
- * Where the native app reads its release policy (minimum supported version):
- * the public, read-only app_release_policy table, over the database's REST
- * endpoint. It is set by Ficium staff in the admin site and readable before
- * sign-in. The app's CSP already allows this origin.
- */
-export function releasePolicySource(): { url: string; apiKey: string } | null {
-  const base = origin(config.supabaseUrl);
-  const apiKey = config.supabasePublishableKey;
-  if (!base || !apiKey) return null;
-  return { url: `${base}/rest/v1/app_release_policy?select=platform,min_version,store_url`, apiKey };
 }

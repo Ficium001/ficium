@@ -5,6 +5,7 @@
 import { useState }                                from "react";
 import { FileText, Eye, Trash2, Loader2, CheckCircle2, AlertCircle, Clock, AlertTriangle, Lock } from "lucide-react";
 import { DOC_TYPE_LABELS, EXTRACT_STATUS_LABELS, type VaultDocument, type ExtractStatus } from "../api/vault";
+import { locale } from "@/shared/settings/home";
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 const STATUS_STYLES: Record<ExtractStatus, { bg: string; text: string; icon: React.ReactNode }> = {
@@ -36,8 +37,8 @@ function fmtBytes(n: number | null) {
 
 interface Props {
   doc:      VaultDocument;
-  onView:   (id: string) => void;
-  onDelete: (id: string) => void;
+  onView:   (id: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }
 
 export function DocumentCard({ doc, onView, onDelete }: Props) {
@@ -54,6 +55,7 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
     if (!window.confirm(`Remove "${DOC_TYPE_LABELS[doc.doc_type]}"?`)) return;
     setDeleting(true);
     await onDelete(doc.id);
+    setDeleting(false); // still here: it couldn't be removed
   };
 
   const size = fmtBytes(doc.file_size_bytes);
@@ -84,7 +86,7 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
           {size && <span className="text-[11px] text-muted/50">· {size}</span>}
           {doc.doc_date && (
             <span className="text-[11px] text-muted/50">
-              · {new Date(doc.doc_date).toLocaleDateString("en-MU", { month: "short", year: "numeric" })}
+              · {new Date(doc.doc_date).toLocaleDateString(locale(), { month: "short", year: "numeric" })}
             </span>
           )}
           {doc.expires_at && (
@@ -94,7 +96,7 @@ export function DocumentCard({ doc, onView, onDelete }: Props) {
                 ? "bg-bad/10 text-bad"
                 : "bg-surface text-muted",
             ].join(" ")}>
-              {new Date(doc.expires_at) < new Date() ? "Expired" : `Exp ${new Date(doc.expires_at).toLocaleDateString("en-MU", { month: "short", year: "numeric" })}`}
+              {new Date(doc.expires_at) < new Date() ? "Expired" : `Exp ${new Date(doc.expires_at).toLocaleDateString(locale(), { month: "short", year: "numeric" })}`}
             </span>
           )}
         </div>

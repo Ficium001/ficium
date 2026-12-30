@@ -1,49 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { fetchMarketNews } from "../api";
 import { rankNews } from "../lib/ranking";
-import {
-  DEFAULT_MARKET_PREFERENCES,
-  type NewsItem, type StoryItem, type MarketPreferences,
-} from "../types";
+import { DEFAULT_MARKET_PREFERENCES, type MarketPreferences } from "../types";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// useMarketNews — fetches headlines + stories once, then ranks headlines
-// client-side against the user's preferences (pure lib/ranking). Fetching
-// and ranking are decoupled so preference edits re-rank instantly with no
-// network round-trip.
-// ─────────────────────────────────────────────────────────────────────────────
-
-interface UseMarketNewsReturn {
-  /** Headlines, most relevant to this user first. */
-  news: NewsItem[];
-  /** IDs of items that specifically match the user's saved preferences. */
-  forYouIds: Set<string>;
-  stories: StoryItem[];
-  isLoading: boolean;
-  error: string | null;
-}
-
-export function useMarketNews(
-  preferences: MarketPreferences = DEFAULT_MARKET_PREFERENCES,
-): UseMarketNewsReturn {
-  const [raw, setRaw]             = useState<NewsItem[]>([]);
-  const [stories, setStories]     = useState<StoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError]         = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchMarketNews()
-      .then((r) => { if (!cancelled) { setRaw(r.items); setStories(r.stories); } })
-      .catch(() => { if (!cancelled) setError("Could not load news."); })
-      .finally(() => { if (!cancelled) setIsLoading(false); });
-    return () => { cancelled = true; };
-  }, []);
-
-  const { ranked, forYouIds } = useMemo(
-    () => rankNews(raw, preferences),
-    [raw, preferences],
-  );
-
-  return { news: ranked, forYouIds, stories, isLoading, error };
+/**
+ * Headlines and stories, fetched together. The headlines are ranked here against the client's preferences
+ * (lib/ranking), so changing a preference re-orders them at once, with no call.
+ */
+export function useMarketNews(preferences: MarketPreferences = DEFAULT_MARKET_PREFERENCES) {
+  const query = useQuery({ queryKey: ["markets", "news"], queryFn: fetchMarketNews });
+  const items = query.data?.items;
+  const { ranked, forYouIds } = useMemo(() => rankNews(items ?? [], preferences), [items, preferences]);
+  return {
+    query,
+    /** Most relevant to this client first. */
+    news: ranked,
+    /** The ones that match their saved preferences. */
+    forYouIds,
+    stories: query.data?.stories ?? [],
+  };
 }

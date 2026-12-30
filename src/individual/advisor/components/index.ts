@@ -4,8 +4,8 @@
  * @owner Ficium Engineering
  */
 
-export { AdvisorHero } from './AdvisorHero'
-export { AskRail } from './AskRail'
-
-export { ChatBubble, ThinkingBubble } from './ChatBubble'
+export { ChatHistory } from './ChatHistory'
 export { Composer } from './Composer'
+export { Conversation } from './Conversation'
+export { HistoryPanel } from './HistoryPanel'
+export { Welcome } from './Welcome'

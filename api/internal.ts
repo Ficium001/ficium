@@ -5,13 +5,10 @@
  * Single entry point for all service-to-service (pg_net → borrower API) calls.
  * Routes by the `action` field in the request body.
  *
- * This consolidation keeps us within Vercel Hobby's 12-function limit.
- * When upgrading to Pro, each action can be split back into its own file
- * with zero logic changes — handlers are imported as pure functions.
- *
  * Actions (callers are this app's own database, via pg_net; never the portal):
  *   vault-extract     → extract structured data from an uploaded document
  *   request-expiring  → warn a borrower that a request's deadline is near
+ *   send-alerts       → send the emails that are due
  *
  * bid-notify and bid-accepted were removed (2026-11-14): they were the portal's old direct line
  * into this app. Bids and acceptances now arrive only as signed contract events (?op=events),
@@ -32,14 +29,16 @@ import { guardInbound, inboundChannel } from "./_lib/api-traffic.js";
 
 import { handle as handleVaultExtract }    from "./_lib/handlers/vault-extract.js";
 import { handle as handleRequestExpiring } from "./_lib/handlers/request-expiring.js";
+import { handle as handleSendAlerts }      from "./_lib/handlers/send-alerts.js";
 
 export const config = { runtime: "nodejs" };
 
-type Action = "vault-extract" | "request-expiring";
+type Action = "vault-extract" | "request-expiring" | "send-alerts";
 
 const HANDLERS: Record<Action, (body: unknown, res: any) => Promise<void>> = {
   "vault-extract":     handleVaultExtract,
   "request-expiring":  handleRequestExpiring,
+  "send-alerts":       handleSendAlerts,
 };
 export default async function handler(req: any, res: any): Promise<void> {
   // Every call is counted per API channel, and a channel paused in the admin site answers 503 here

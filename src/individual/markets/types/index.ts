@@ -165,12 +165,12 @@ export interface MarketDataResult {
   depositRates: DepositRateRow[];
   lendingRates: LendingRateRow[];
   fetchedAt: Date;
-  source: "mock" | "bom" | "exchangerate-api" | "supabase";
+  source: "live";
 }
 
 export interface NewsResult {
   items: NewsItem[];
   stories: StoryItem[];
   fetchedAt: Date;
-  source: "mock" | "rss" | "supabase";
+  source: "live";
 }

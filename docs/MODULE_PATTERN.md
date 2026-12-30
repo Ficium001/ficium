@@ -1,118 +1,33 @@
-# Ficium — Module Pattern (reference: `markets/`)
+# How a feature is laid out
 
-_The `individual/markets/` feature is the canonical example of how every feature
-module in Ficium should be structured. New features should follow this layout;
-existing oversized pages (Architecture Review F4) should be refactored toward it._
+One folder for each feature, in `src/individual/<feature>` (or `src/features/<feature>` before signing in). Each folder in
+it has one job, so a change lands in one place. A small feature has only the folders it needs. `src/individual/markets` is
+a full example.
 
----
+| Folder | Holds | Does not hold |
+|---|---|---|
+| `pages/` | One file for each route. Puts components together | Calls, sums, fixed values |
+| `components/` | How something looks. Its own small state only | Calls |
+| `hooks/` | Loading, caching and refreshing, with React Query | How it looks |
+| `api/` | Calls to our API, and turning answers into this feature's types | State |
+| `lib/` | Sums and rules, without React, each with a test beside it | Calls |
+| `types/`, `config/` | Shapes, and fixed lists and wording | Logic |
 
-## 1. Why this pattern
+## Where code goes when two features need it
 
-Each layer has exactly one job, so any change touches exactly one file:
+- In `src/shared`: `ui` for the design system, `lib` for the rest, `platform` for what differs on a phone.
+- `src/shared` does not import from a feature. The exceptions today: who is signed in (`features/auth`) and the version
+  of the terms (`features/legal`).
+- A feature may use another's `hooks` and `api`. If you need its component, move that to `shared/ui`. Only Home shows
+  another feature's components.
 
-| To change… | Edit only… |
-|------------|------------|
-| What data looks like | `types/` |
-| Which tickers show, their icons/colours/copy | `config/` |
-| Where data comes from (mock → live API) | `api/` |
-| How data is fetched, cached, refreshed | `hooks/` |
-| How something looks on screen | `components/` |
-| How the page is assembled | `pages/` |
+## Data
 
-The page itself is a **thin orchestrator** — it fetches via hooks and composes
-components. It contains no data fetching, no formatting logic, and no hardcoded
-values.
+- `api` in `src/shared/lib/api.ts` is the only way to our server. It answers `{ data, error }`.
+- One query key for each thing, in the hook that loads it. After a change, refresh that key.
+- Loading, failed and empty are three different screens. Never show a failed load as empty.
+- Refresh on a timer only where it matters, and slow down or stop while the page is hidden.
 
----
+## Imports
 
-## 2. Folder layout
-
-```
-individual/markets/
-├── types/index.ts          Pure TypeScript contracts. The single source of
-│                           truth for every data shape (TickerId, Ticker,
-│                           NewsItem, MarketDataResult, NewsResult).
-│
-├── config/tickers.ts       Definitions only, zero data: which tickers exist,
-│                           their icons, brand colours, display order, and the
-│                           plain-English "what this means" copy. Add a ticker
-│                           here and the whole UI picks it up automatically.
-│
-├── api/
-│   ├── mock.ts             Mock adapter. Returns the exact shape a live API
-│   │                       would, with simulated latency.
-│   └── index.ts            The ONLY place that chooses the data source. Swap
-│                           one import to go live — nothing else changes.
-│
-├── hooks/
-│   ├── useMarketData.ts    Fetches + assembles Ticker objects (config +
-│   │                       reading), handles loading/error/refresh, auto-
-│   │                       refreshes every 5 min. Pages never call fetch.
-│   ├── useMarketNews.ts    News fetch, isolated so it can refresh on its own
-│   │                       cadence.
-│   └── index.ts            Barrel export.
-│
-├── components/             Eight single-responsibility components, each pure
-│   │                       presentational or owning only its own local UI
-│   │                       state:
-│   ├── Sparkline.tsx         tiny SVG trend line (no state)
-│   ├── ChangeBadge.tsx       ↑/↓ % change badge (no state)
-│   ├── TickerCard.tsx        one market tile, owns its skeleton state
-│   ├── TickerStrip.tsx       horizontal scroll row, lifts selection up
-│   ├── StoryCallout.tsx      "what this means" panel (no state)
-│   ├── NewsCard.tsx          expandable story, owns expand state
-│   ├── MarketHeader.tsx      title + refresh button (no state)
-│   ├── FiciumCTA.tsx         conversion banner (no state)
-│   └── index.ts            Barrel export.
-│
-└── pages/Markets.tsx       ~50-line orchestrator. Fetch via hooks, compose
-                            components. No logic.
-```
-
----
-
-## 3. Data flow
-
-```
-config/tickers.ts ─┐
-                   ├─► useMarketData() ─► Ticker[] ─► <TickerStrip> ─► <TickerCard> ─► <Sparkline>
-api/index.ts ──────┘                                       │
-   (mock | live)                                           └─► selection ─► <StoryCallout>
-
-api/index.ts ─► useMarketNews() ─► NewsItem[] ─► <NewsCard>
-```
-
----
-
-## 4. How to extend it (worked examples)
-
-**Add a new market ticker (e.g. CNY/MUR):**
-1. Add `"cny_mur"` to the `TickerId` union in `types/index.ts`.
-2. Add its config entry (icon, colour, story) to `config/tickers.ts` and to
-   `TICKER_ORDER`.
-3. Add a reading to the mock in `api/mock.ts` (or it arrives automatically once
-   the live API returns it).
-   The UI updates with no component changes.
-
-**Go live with real data:**
-1. Create `api/live.ts` (e.g. hitting the Bank of Mauritius site or an FX API)
-   that returns the same `MarketDataResult` / `NewsResult` shapes.
-2. Change the single export line in `api/index.ts`.
-   No hook or component changes.
-
-**A/B test the call-to-action:**
-- Edit or duplicate `components/FiciumCTA.tsx`. Nothing else is affected.
-
----
-
-## 5. Import convention
-
-Use the `@/` alias for cross-boundary imports (configured in `tsconfig.app.json`
-and `vite.config.ts`):
-
-```ts
-import { BottomNav }     from "@/shared/ui";
-import { useMarketData } from "@/individual/markets/hooks";
-```
-
-Relative imports (`./Sparkline`) are only for siblings within the same folder.
+`@/` across folders, `./` inside one.

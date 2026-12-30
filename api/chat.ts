@@ -16,6 +16,8 @@ import { ASSISTANT_NAME } from "../src/shared/lib/assistantName.js";
 import { appSettings, assistantModel } from "./_lib/appSettings.js";
 
 type AiParams = { model: string; maxTokens: number };
+import { borrowerDb } from "./_v1/kernel.js";
+import { homeOf } from "./_v1/home.js";
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
 import { LOAN_RULE, LOAN_TOOL, runLoanTool } from "./_lib/loan-calculator.js";
@@ -34,30 +36,28 @@ type JourneyBody = {
   answers: Record<string, unknown>;
 };
 
-// ── Shared: fetch the caller's own profile via Supabase REST ──
-// Runs AS THE CALLER (their access token), so row security returns only their own row. The view
-// filters on auth.uid(); with the service key it returned nothing, so the coach never saw a profile.
+// ── Shared: the caller's own profile, and the currency of their figures ──
+// Asked as the caller, through the one door the database leaves open to this API (_v1/kernel.ts): row security
+// returns only their own row.
 async function fetchProfile(accessToken: string): Promise<Record<string, unknown> | null> {
-  const url = Env.supabaseUrl();
-  const key = Env.supabaseServiceKey();
-  if (!url || !key || !accessToken) return null;
+  if (!accessToken) return null;
   try {
-    const res = await fetch(
-      `${url}/rest/v1/client_profile_view?limit=1`,
-      { headers: { "apikey": key, "Authorization": `Bearer ${accessToken}` } }
-    );
-    if (!res.ok) return null;
-    const rows = await res.json() as Record<string, unknown>[];
-    return rows[0] ?? null;
-  } catch { return null; }
+    const db = borrowerDb(accessToken);
+    const [profile, home] = await Promise.all([db.from("client_profile_view").select("*").limit(1).maybeSingle(), homeOf(db)]);
+    if (profile.error) throw new Error(profile.error.message);
+    return profile.data ? { ...(profile.data as Record<string, unknown>), home_currency: home.currency } : null;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "advisor_without_profile", error: (e as Error).message.slice(0, 200) }));
+    return null;
+  }
 }
 
 function fmtProfile(p: Record<string, unknown>): string {
-  const fmt = (n: unknown) => n ? `MUR ${Number(n).toLocaleString()}` : "not provided";
+  const fmt = (n: unknown) => n ? `${p.home_currency} ${Number(n).toLocaleString()}` : "not provided";
   return [
     `Name: ${p.full_name ?? "Unknown"}`,
     `Employment: ${p.employment_status ?? "not provided"}`,
-    `Monthly income: ${fmt(p.monthly_income)}`,
+    `Monthly income: ${p.income_amount ? `${p.income_currency} ${Number(p.income_amount).toLocaleString()} (about ${fmt(p.monthly_income)})` : fmt(p.monthly_income)}`,
     `Monthly expenses: ${fmt(p.monthly_expenses)}`,
     `Monthly loan payments: ${fmt(p.monthly_loan_payments)}`,
     `Monthly savings: ${fmt(p.monthly_savings)}`,
@@ -173,7 +173,7 @@ Banks prefer DTI < 40%. Monthly repayments should not exceed 40% of net income.
 Deposit typically 10-20% for mortgage/vehicle.
 
 Return ONLY valid JSON (no markdown):
-{"affordability":<0-100>,"eligibility":<0-100>,"monthlyRepayment":<number|null>,"depositGap":<number|null>,"fundingGap":<number|null>,"projectedValue":<number|null>,"banksMatched":<1-6>,"summary":"<one sentence with real numbers>","actionPlan":["<step 1>","<step 2>","<step 3>"],"warnings":[]}`;
+{"affordability":<0-100>,"eligibility":<0-100>,"monthlyRepayment":<number|null>,"depositGap":<number|null>,"fundingGap":<number|null>,"projectedValue":<number|null>,"summary":"<one sentence with real numbers>","actionPlan":["<step 1>","<step 2>","<step 3>"],"warnings":[]}`;
 
   const anthropic  = new Anthropic({ apiKey, fetch: traffic.fetch("ai.advisor_out") });
   const completion = await anthropic.messages.create({
@@ -199,7 +199,10 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // Never trust a client-supplied userId: the profile lookup below runs with
   // the service key, so it must be bound to the verified caller.
-  const body = { ...((req.body as object) ?? {}), userId: authed.id };
+  const sent = (req.body as Record<string, unknown> | undefined) ?? {};
+  // What comes with the messages goes to the model too, and is paid for.
+  if (JSON.stringify([sent.journeyCtx ?? null, sent.answers ?? null]).length > 8_000) return Response.error(res, "Conversation too large", 413, "PAYLOAD_TOO_LARGE");
+  const body = { ...sent, userId: authed.id };
   const accessToken = bearerToken(req) ?? "";
 
   const apiKey = Env.anthropicApiKey();

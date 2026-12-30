@@ -21,28 +21,36 @@ import { WhatAreYouPlanningSection } from "@/individual/dashboard/components/Wha
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
 import { DraftBanner } from "@/individual/requests/components/DraftBanner";
 import { statusFilterKey } from "@/individual/requests/api/requests";
-import { BottomNav } from "@/shared/ui";
+import { BottomNav, LoadError } from "@/shared/ui";
+import { cantLoad, type Loading } from "@/shared/lib/loadState";
 import { Hero, HeroButton, GradText, type HeroStat } from "@/shared/ui/dashboard";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
 import { ErrorBoundary } from "@/core/error-boundary";
+import { homeSign, locale } from "@/shared/settings/home";
 
 /** Compact formatter for tight spaces (hero tile breakdown on mobile) —
  *  e.g. "Rs 1.2M" instead of "Rs 12,00,000", which overflows a narrow
  *  half-width grid cell. The full Net Worth card below keeps full numbers. */
 function fmtCompact(n: number): string {
-  if (n >= 1_000_000) return `Rs ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `Rs ${(n / 1_000).toFixed(0)}k`;
-  return `Rs ${n}`;
+  if (n >= 1_000_000) return `${homeSign()} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${homeSign()} ${(n / 1_000).toFixed(0)}k`;
+  return `${homeSign()} ${n}`;
 }
+
+/** A figure that isn't known yet, or couldn't be loaded. Never a zero: that reads as a fact. */
+const unknown = (label: string, q: Loading): HeroStat => ({ label, display: "—", hint: cantLoad(q) ? "Not loaded" : undefined });
 
 export default function Dashboard() {
   const { signOut, user } = useAuth();
   const navigate     = useNavigate();
   const [requestFilter, setRequestFilter] = useState<"open" | "accepted" | "rejected" | "expired" | "closed">("open");
 
-  const { data: profile,  isLoading: profileLoading  } = useProfile();
-  const { data: requests = [] } = useMyRequests();
-  const { data: snapshot } = useSnapshot();
+  const profileQ  = useProfile();
+  const requestsQ = useMyRequests();
+  const snapshotQ = useSnapshot();
+  const profile   = profileQ.data;
+  const requests  = requestsQ.data ?? [];
+  const snapshot  = snapshotQ.data;
   const { data: history = [] } = useNetWorthHistory(90);
   const { actions }      = useNextActions();
   const { insights, activeIdx, next } = useDashboardInsights();
@@ -50,10 +58,11 @@ export default function Dashboard() {
   const kycVerified    = profile?.kycStatus === "verified";
   const hasDossier     = !!profile?.hasDossier;
   const readyToRequest = kycVerified && hasDossier;
+  const mustFinishProfile = profile !== undefined && !readyToRequest; // not said before it is known
   const activeRequests = requests.filter((r) => r.status === "open").length;
   const totalNewBids   = requests.reduce((s, r) => s + r.bidCount, 0);
   const { data: unreadCount = 0 } = useUnreadCount(user?.id ?? null);
-  const name           = profileLoading ? "" : (profile?.firstName ?? profile?.fullName ?? "");
+  const name           = profile?.firstName ?? profile?.fullName ?? "";
 
   // Real financial numbers from snapshot — zero if not entered yet
   const netWorth       = snapshot?.netWorth      ?? profile?.totalNetWorth ?? null;
@@ -75,9 +84,9 @@ export default function Dashboard() {
   const healthScore = profile?.healthScore ?? null;
 
   const heroStats: HeroStat[] = [
-    hasNetWorth
-      ? {
-          label: "Net worth", value: netWorth ?? 0, prefix: "Rs ", format: "comma", accounting: true,
+    !snapshot && !hasNetWorth ? unknown("Net worth", snapshotQ)
+      : hasNetWorth ? {
+          label: "Net worth", value: netWorth ?? 0, prefix: `${homeSign()} `, format: "comma", accounting: true,
           sparkline: netWorthTrend, sparklineColor: "var(--color-brand-violet)",
           link: { label: "View breakdown →", onClick: () => navigate("/money?tab=assets") },
           breakdown: [
@@ -86,9 +95,12 @@ export default function Dashboard() {
           ],
         }
       : { label: "Net worth", display: "—", hint: "Add finances" },
-    { label: "Active requests", value: activeRequests },
-    { label: "New bids", value: totalNewBids, badge: totalNewBids > 0 ? "Live" : undefined },
-    healthScore != null
+    ...(requestsQ.data
+      ? [{ label: "Active requests", value: activeRequests },
+         { label: "New bids", value: totalNewBids, badge: totalNewBids > 0 ? "Live" : undefined }]
+      : [unknown("Active requests", requestsQ), unknown("New bids", requestsQ)]),
+    profile === undefined ? unknown("Health score", profileQ)
+      : healthScore != null
       ? { label: "Health score", value: healthScore, suffix: "/100", ring: healthScore, ringMax: 100, link: { label: "Full report →", onClick: () => navigate("/money?tab=health") } }
       : { label: "Health score", display: "—", hint: "Complete profile" },
   ];
@@ -128,7 +140,7 @@ export default function Dashboard() {
         </div>
 
         <Hero
-          eyebrow={`${getGreeting().toUpperCase()} · ${new Date().toLocaleDateString("en-MU", { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}`}
+          eyebrow={`${getGreeting().toUpperCase()} · ${new Date().toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }).toUpperCase()}`}
           live={totalNewBids > 0}
           headline={
             name ? (
@@ -142,16 +154,16 @@ export default function Dashboard() {
             )
           }
           subline={
-            !readyToRequest
-              ? "Finish your profile to unlock competitive offers from providers."
+            mustFinishProfile
+              ? "Finish your profile so providers can price an offer for you."
               : activeRequests > 0
-              ? "Your requests are live and providers are bidding. Track them below."
-              : "Post what you need and let providers come to you with their best rates."
+              ? "Your requests are open to providers. Track them below."
+              : "Post what you need and let providers come to you with their offers."
           }
           actions={
             <>
-              <HeroButton onClick={() => navigate(readyToRequest ? "/requests/new" : "/onboarding/kyc")}>
-                {readyToRequest ? "New request" : "Complete profile"}
+              <HeroButton onClick={() => navigate(mustFinishProfile ? "/onboarding/kyc" : "/requests/new")}>
+                {mustFinishProfile ? "Complete profile" : "New request"}
               </HeroButton>
               <HeroButton variant="ghost" onClick={() => navigate("/markets")}>View markets</HeroButton>
             </>
@@ -161,6 +173,8 @@ export default function Dashboard() {
       </div>
 
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+
+        <LoadError what="Some of your details" of={[profileQ, requestsQ, snapshotQ]} />
 
         {profile && (
           <OnboardingBanners kycVerified={kycVerified}
@@ -270,9 +284,9 @@ export default function Dashboard() {
             action={{ label: "View all offers →", to: "/requests" }}
           />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <MarketTile icon={<HandCoins size={18} />} label="Personal Loan"  title="Loans that compete for you"   metric="How it works" metricValue="Banks bid for you"  bg="bg-ficium"      href="/requests/new?type=personal" />
-            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-brand-cta-2"  href="/requests/new?type=credit" />
-            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits with real yield"     metric="How it works" metricValue="Banks bid on yield" bg="bg-warning-bright"   dark href="/requests/new?type=deposit" />
+            <MarketTile icon={<HandCoins size={18} />} label="Personal Loan"  title="Loans that compete for you"   metric="How it works" metricValue="Banks bid for you"  bg="bg-ficium"      href="/products/personal_loan" />
+            <MarketTile icon={<CreditCard size={18} />} label="Credit Card"   title="Card offers tailored to you"  metric="How it works" metricValue="Compare card offers" bg="bg-brand-cta-2"  href="/products/credit_card" />
+            <MarketTile icon={<PiggyBank size={18} />}  label="Deposit"       title="Deposits banks compete for"   metric="How it works" metricValue="Banks bid for them" bg="bg-warning-bright"   dark href="/products/fixed_deposit" />
             <MarketTile icon={<LineChart size={18} />}  label="Wealth"        title="Investments that find you"    metric="Not sure?"    metricValue="Find your fit"     bg="bg-success-bright" dark href="/requests/new?quiz=1" />
           </div>
         </div>

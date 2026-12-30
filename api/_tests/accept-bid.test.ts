@@ -13,6 +13,9 @@ const rpc = vi.fn(async (..._a: unknown[]): Promise<{ error: { message: string }
 vi.mock("../_lib/db.js", () => ({ getServiceDb: vi.fn(() => ({ rpc })) }));
 vi.mock("../_lib/handlers/bid-accepted.js", () => ({ writeBidAcceptedNotification: vi.fn(async () => undefined) }));
 const acceptViaContract = vi.fn();
+vi.mock("../_lib/integration/banks.js", () => ({   // which API holds the offer: banks.test.ts
+  apiOfBid: vi.fn(async () => ({ api: { acceptUrl: "https://portal.test/integration/v1/acceptances", callKey: "k" }, institutionId: "i" })),
+}));
 vi.mock("../_lib/integration/acceptance.js", () => ({ acceptViaContract: (...a: unknown[]) => acceptViaContract(...a) }));
 
 function fakeRes() {
@@ -29,8 +32,6 @@ describe("POST /api/accept-bid never returns internal errors", () => {
     vi.stubEnv("SUPABASE_URL", "https://db.test");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service");
     vi.stubEnv("INTEGRATION_ACCEPTANCE_ENABLED", "true");
-    vi.stubEnv("INTEGRATION_ACCEPT_URL", "https://portal.test/integration/v1/acceptances");
-    vi.stubEnv("INTEGRATION_ACCEPT_SIGNING_KEY", "k");
     vi.stubGlobal("fetch", vi.fn(async () => new globalThis.Response(
       JSON.stringify([{ client_id: "11111111-1111-4111-8111-111111111111", status: "open" }]), { status: 200 })));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -74,8 +75,6 @@ describe("POST /api/accept-bid records the acceptance or says it didn't", () => 
     vi.stubEnv("SUPABASE_URL", "https://db.test");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service");
     vi.stubEnv("INTEGRATION_ACCEPTANCE_ENABLED", "true");
-    vi.stubEnv("INTEGRATION_ACCEPT_URL", "https://portal.test/integration/v1/acceptances");
-    vi.stubEnv("INTEGRATION_ACCEPT_SIGNING_KEY", "k");
     vi.stubGlobal("fetch", vi.fn(async () => new globalThis.Response(
       JSON.stringify([{ client_id: "11111111-1111-4111-8111-111111111111", status: "open" }]), { status: 200 })));
     vi.spyOn(console, "error").mockImplementation(() => undefined);

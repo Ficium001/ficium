@@ -1,69 +1,33 @@
 /**
  * api/_lib/env.ts
  * ─────────────────────────────────────────────────────────────
- * Centralised environment variable access for all API routes.
- * One place to change, one place to audit.
- * Works in both Node.js (Vercel serverless) and Edge runtimes.
+ * Every setting the API reads, in one place. INSTALLATION.md says what each is for.
  */
 
-function getEnv(key: string): string {
-  // Node.js runtime (Vercel serverless / local)
-  const nodeVal = (globalThis as any).process?.env?.[key];
-  if (nodeVal) return nodeVal;
-  // Edge runtime (Vercel Edge Functions)
-  const edgeVal = (globalThis as any)[key];
-  if (edgeVal) return edgeVal;
-  return "";
-}
-
-const warnedLegacy = new Set<string>();
-
-/** The production App DB. Its service_role key bypasses every RLS policy on borrower data. */
-export const PRODUCTION_SUPABASE_REF = "wixfhjlsjkiwfvqewvmt";
-
-/**
- * The service_role key, except in a Vercel preview pointed at the production database: preview
- * deployments run unreviewed branch code, so they must never hold the key to live borrower data.
- * Returns "" there (callers already treat a missing key as "not configured" and refuse the call).
- * A preview pointed at a separate staging project keeps working.
- */
-export function serviceKeyFor(vercelEnv: string, supabaseUrl: string, key: string): string {
-  if (!key) return "";
-  if (vercelEnv === "preview" && supabaseUrl.includes(`${PRODUCTION_SUPABASE_REF}.supabase.co`)) {
-    console.error("[env] refusing SUPABASE_SERVICE_ROLE_KEY: preview deployment pointed at the production DB");
-    return "";
-  }
-  return key;
-}
-
-/**
- * TEMPORARY read of a server secret still stored under a VITE_ name in Vercel. Vite inlines only
- * VITE_ variables that browser code references, and CI forbids any such reference in src/, so the
- * value is not in the bundle; the name is still wrong. Rename it in Vercel/Doppler (drop VITE_),
- * then delete this function: every call site already prefers the server name.
- */
-function legacyViteName(key: string): string {
-  const v = getEnv(key);
-  if (v && !warnedLegacy.has(key)) {
-    warnedLegacy.add(key);
-    console.warn(`[env] ${key} is set: rename it to ${key.replace(/^VITE_/, "")} (server secrets must not use VITE_ names)`);
-  }
-  return v;
-}
+const getEnv = (key: string): string => process.env[key] ?? "";
 
 const DEFAULT_KYC_REGION = "ap-south-1";
 const DEFAULT_FACE_COLLECTION = "ficium-kyc-faces";
+
+/** Set on a country's own site only (docs/COUNTRY_SITES.md). There, nothing that sends data abroad has a default. */
+function siteCountry(): string {
+  const v = getEnv("SITE_COUNTRY").trim();
+  if (v && !/^[A-Z]{2}$/.test(v)) throw new Error(`SITE_COUNTRY must be two capital letters: "${v}"`);
+  return v;
+}
+/** A service outside the country: on for the main site, and on a country's site only when someone said "true". */
+const outside = (key: string): boolean => (siteCountry() ? getEnv(key).trim() === "true" : true);
 
 /** An AWS region name, or the KYC default. A malformed value fails closed rather than calling a
  *  region nobody chose. */
 function awsRegion(key: string): string {
   const v = getEnv(key).trim();
+  if (!v && siteCountry()) throw new Error(`${key} is not set: the site of ${siteCountry()} has no default region`);
   if (!v) return DEFAULT_KYC_REGION;
   if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(v)) throw new Error(`${key} is not an AWS region: "${v}"`);
   return v;
 }
 
-/** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
 /**
  * Institution portal API base URL (public applications are forwarded there). Set per environment,
  * never defaulted, so production can never send applications to UAT. https only, except Railway
@@ -85,24 +49,31 @@ function portalApiUrl(): string {
   return v;
 }
 
+/** Rekognition collection id (AWS allows [a-zA-Z0-9_.-], 1–255). */
 function faceCollectionId(): string {
   const v = getEnv("KYC_FACE_COLLECTION_ID").trim();
+  if (!v && siteCountry()) throw new Error("KYC_FACE_COLLECTION_ID is not set");
   if (!v) return DEFAULT_FACE_COLLECTION;
   if (!/^[a-zA-Z0-9_.-]{1,255}$/.test(v)) throw new Error(`KYC_FACE_COLLECTION_ID is invalid: "${v}"`);
   return v;
 }
 
 export const Env = {
-  anthropicApiKey:    () => getEnv("ANTHROPIC_API_KEY"),
+  siteCountry,
+  /** AI outside the country may see clients' messages and documents. Off: no key, so nothing can be sent. */
+  aiAllowed:          () => outside("AI_ENABLED"),
+  emailAllowed:       () => outside("EMAIL_ENABLED"),
+  anthropicApiKey:    () => (outside("AI_ENABLED") ? getEnv("ANTHROPIC_API_KEY") : ""),
   supabaseUrl:        () => getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
-  supabaseServiceKey: () => serviceKeyFor(
-    getEnv("VERCEL_ENV"),
-    getEnv("VITE_SUPABASE_URL") || getEnv("SUPABASE_URL"),
-    getEnv("SUPABASE_SERVICE_ROLE_KEY"),
-  ),
+  /** Public by design (it is in the web page too). What the borrower API uses, with the borrower's own token. */
+  supabasePublishableKey: () => getEnv("SUPABASE_PUBLISHABLE_KEY") || getEnv("VITE_SUPABASE_PUBLISHABLE_KEY"),
+  /** Bypasses the database's row rules: for our own work, never to answer for a client. */
+  supabaseServiceKey: () => getEnv("SUPABASE_SERVICE_ROLE_KEY"),
   resendApiKey:       () => getEnv("RESEND_API_KEY"),
-  awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID")     || legacyViteName("VITE_AWS_ACCESS_KEY_ID"),
-  awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY") || legacyViteName("VITE_AWS_SECRET_ACCESS_KEY"),
+  /** Who emails come from. Optional: Ficium <no-reply@ficium.net>, whose domain must be verified with Resend. */
+  emailFrom:          () => getEnv("EMAIL_FROM"),
+  awsAccessKeyId:     () => getEnv("AWS_ACCESS_KEY_ID"),
+  awsSecretAccessKey: () => getEnv("AWS_SECRET_ACCESS_KEY"),
   // KYC on AWS Rekognition, set per environment so UAT and production never share a face collection
   // or a region by accident. Defaults are today's values (UAT). Face Liveness is offered in fewer
   // regions than the rest of Rekognition (not Singapore), hence its own setting.
@@ -120,6 +91,11 @@ export const Env = {
   integrationI2bVerifyKeys: () => getEnv("INTEGRATION_I2B_VERIFY_KEYS").split(",").map((k) => k.trim()).filter(Boolean),
   integrationB2iSigningKey: () => getEnv("INTEGRATION_B2I_SIGNING_KEY"),
   integrationPeerUrl:       () => getEnv("INTEGRATION_PEER_URL"),
+  // Banks with their own copy of the bank API (see _lib/integration/banks.ts). Empty: they all share one.
+  banksOwnApi:              () => getEnv("BANKS_OWN_API"),
+  bankCountries:            () => getEnv("BANK_COUNTRIES"),
+  bankApiUrl:               () => getEnv("BANK_API_URL"),
+  bankKeyRoots:             () => getEnv("BANK_KEY_ROOT").split(",").map((k) => k.trim()).filter(Boolean),
   // Step 5: the acceptance call. OFF unless "true". Its own key, separate from the event keys.
   integrationAcceptanceEnabled: () => getEnv("INTEGRATION_ACCEPTANCE_ENABLED") === "true",
   integrationAcceptSigningKey:  () => getEnv("INTEGRATION_ACCEPT_SIGNING_KEY"),
@@ -144,10 +120,25 @@ export const Env = {
   adminSyncVerifyKeys:      () => getEnv("ADMIN_SYNC_VERIFY_KEYS").split(",").map((k) => k.trim()).filter(Boolean),
 } as const;
 
-/** Throws at startup if a required var is missing — fail fast, fail loud */
-export function requireEnv(...keys: Array<keyof typeof Env>): void {
-  const missing = keys.filter((k) => !Env[k]());
-  if (missing.length) {
-    throw new Error(`Missing required env vars: ${missing.join(", ")}`);
-  }
+/**
+ * Settings without which a part of the app quietly does nothing. The server says so when it starts, and /api/keepalive
+ * answers 503, which fails the scheduled check. Names only, and only in the log.
+ */
+const NEEDED = [
+  "ANTHROPIC_API_KEY",                          // Fixie, reading documents, the market page
+  "APP_SERVICE_SECRET",                         // our database's calls: emails, reading documents, "ends tomorrow" notices
+  "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", // identity checks
+  "CRON_SECRET",                                // sending to the banks' side
+  "PUBLIC_APP_URL",                             // links in emails
+  "RESEND_API_KEY",                             // emails
+];
+const SITE_NEEDED = ["AI_ENABLED", "EMAIL_ENABLED"];  // "true" or "false": somebody has to decide
+export function missingSettings(): string[] {
+  if (!siteCountry()) return NEEDED.filter((key) => !getEnv(key));
+  const off = [...(outside("AI_ENABLED") ? [] : ["ANTHROPIC_API_KEY"]), ...(outside("EMAIL_ENABLED") ? [] : ["RESEND_API_KEY"])];
+  return [
+    ...NEEDED.filter((key) => !getEnv(key) && !off.includes(key)),
+    ...["KYC_AWS_REGION", "KYC_LIVENESS_REGION", "KYC_FACE_COLLECTION_ID"].filter((key) => !getEnv(key)),
+    ...SITE_NEEDED.filter((key) => !["true", "false"].includes(getEnv(key).trim())),
+  ];
 }

@@ -123,4 +123,26 @@ describe("dispatchOnce", () => {
     expect(f).toHaveBeenCalledOnce();
     expect(counts.delivered).toBe(1);
   });
+
+  it("when nobody answers, the rest of the batch waits without using an attempt", async () => {
+    const log: string[] = [];
+    const s: OutboxStore = {
+      claim: async () => [1, 2, 3].map((n) => ({ id: `evt_${n}`, envelope: { ...ping("borrower"), aggregate_id: `r${n}` } })),
+      delivered: async () => undefined,
+      failed: async (id) => (log.push(`failed:${id}`), "pending"),
+      deferred: async (id) => void log.push(`deferred:${id}`),
+    };
+    const f = vi.fn(async () => { throw new TypeError("fetch failed"); });
+    await dispatchOnce(s, f as unknown as typeof fetch, "https://portal.test", B2I);
+    expect(f).toHaveBeenCalledOnce();
+    expect(log).toEqual(["failed:evt_1", "deferred:evt_2", "deferred:evt_3"]);
+  });
+});
+
+describe("one bank speaking for another", () => {
+  it("is refused, not retried as our failure", async () => {
+    const raw = body(ping());
+    const r = await receive(raw, sign(raw, I2B), [I2B], { ping: async () => { throw new Error("apply ping: NOT_THIS_BANK: coral sent ping of another bank"); } });
+    expect(r.status).toBe(403);
+  });
 });

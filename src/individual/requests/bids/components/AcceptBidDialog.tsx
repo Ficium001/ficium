@@ -4,11 +4,16 @@ import { Button } from "@/shared/ui";
 import type { Bid } from "@/individual/requests/api/requests";
 import type { BidRow } from "../lib/bidFacts";
 
-/** Accepting is final and shares the client's details, and side by side it is easy to tap the wrong bank. */
-export function AcceptBidDialog({ bid, rows, accepting, error, onConfirm, onClose }: {
+/** What the bank receives when an offer is accepted (integration.prepare_acceptance). */
+const SHARED = ["Name", "Phone", "Email", "Address", "Date of birth", "ID number"];
+
+/** Accepting shares the client's details, and side by side it is easy to tap the wrong bank. */
+export function AcceptBidDialog({ bid, rows, others, accepting, error, onConfirm, onClose }: {
   bid: Bid;
   /** This bid's own rows. */
   rows: BidRow[];
+  /** Other offers that can still be accepted. */
+  others: number;
   accepting: boolean;
   error: string | null;
   onConfirm: () => void;
@@ -46,13 +51,27 @@ export function AcceptBidDialog({ bid, rows, accepting, error, onConfirm, onClos
             </div>
           ))}
         </dl>
-        <p id="accept-body" className="text-[13px] text-muted mt-2">
-          You can accept one offer only, and the others will close.{" "}
-          {named ? "The bank gets your name and contact details." : "The bank gets your name and contact details, and you see its name."}
-        </p>
+        <div id="accept-body">
+          <h3 className="text-[15px] font-bold text-ink mt-4 mb-2">What happens next</h3>
+          <ol className="space-y-2 text-[13px] text-muted">
+            <li><strong className="block text-[14px] text-ink">The bank checks your file</strong>It can still say no. You see the date its answer is due.</li>
+            {others > 0 && (
+              <li>
+                <strong className="block text-[14px] text-ink">Your other {others === 1 ? "offer waits" : "offers wait"}</strong>
+                If the bank says no, you can take {others === 1 ? "it" : "one"} until {others === 1 ? "its own end date" : "their own end dates"}.
+              </li>
+            )}
+            <li><strong className="block text-[14px] text-ink">You sign with the bank</strong>Nothing is final until you do.</li>
+          </ol>
+          <h3 className="text-[15px] font-bold text-ink mt-4 mb-2">{named ? bid.institutionName : "The bank"} will receive your</h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {SHARED.map((s) => <li key={s} className="text-[13px] text-ink border border-ink/12 rounded-lg px-2.5 py-1">{s}</li>)}
+          </ul>
+          {!named && <p className="text-[13px] text-muted mt-2">You then see its name.</p>}
+        </div>
         {error && <p role="alert" className="text-[13px] text-danger-strong mt-2">{error}</p>}
         <div className="flex flex-col gap-2 mt-4">
-          <Button onClick={onConfirm} disabled={accepting}>{accepting ? "Accepting…" : "Accept this offer"}</Button>
+          <Button onClick={onConfirm} disabled={accepting}>{accepting ? "Accepting…" : "Accept and share my details"}</Button>
           <Button variant="secondary" onClick={onClose} disabled={accepting} autoFocus>Go back</Button>
         </div>
       </div>

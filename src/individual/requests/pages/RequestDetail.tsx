@@ -16,17 +16,21 @@ import {
 import { TrackerTab } from "../tracker/tabs/TrackerTab";
 import { formatProductType, statusLabel } from "../api/requests";
 import type { Bid, RequestDetail as RequestDetailType, Phase2Reveal } from "../api/requests";
-import { Button, Card, BottomNav } from "../../../shared/ui";
+import { Button, Card, BottomNav, LoadError, PageShell } from "../../../shared/ui";
+import { cantLoad } from "@/shared/lib/loadState";
 import ChatPanel from "../chat/components/ChatPanel";
-import { useChatLive, useChatOverview } from "../chat/hooks/useChat";
+import { useChatOverview } from "../chat/hooks/useChat";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
 import { useRequest, useRequestBids, useAcceptBid, useCancelRequest, useNamedBidderConsent } from "../hooks/useRequests";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import OfferAccepted from "../components/OfferAccepted";
-import { useVault } from "../../vault/hooks/useVault";
+import { JointCard } from "../components/JointCard";
+import LeftOutBanks from "../banks/LeftOutBanks";
+import { useVaultDocuments } from "../../vault/hooks/useVault";
 import type { VaultDocType } from "../../vault/api/vault";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 /* ── Tab definition ── */
 type TabId = "plan" | "documents" | "insights" | "details" | "bids" | "tracker" | "chat";
@@ -45,8 +49,8 @@ const TABS: { id: TabId; label: string; icon: React.ElementType; acceptedOnly?: 
 const JOURNEY_STEPS = ["Submitted", "Under Review", "Providers Bidding", "Offer Ready"];
 
 /* ── Helpers ── */
-const fmt     = (v: number) => v >= 1_000_000 ? `MUR ${(v/1_000_000).toFixed(1)}M` : `MUR ${Number(v).toLocaleString()}`;
-const fmtDate = (s: string) => new Date(s).toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
+const fmt     = (v: number, currency = homeCurrency()) => v >= 1_000_000 ? `${currency} ${(v/1_000_000).toFixed(1)}M` : `${currency} ${Number(v).toLocaleString()}`;
+const fmtDate = (s: string) => new Date(s).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 
 /* ── Plan tab ── */
 function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: number }) {
@@ -71,7 +75,7 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
           <div>
             <div className="text-[12px] text-muted font-semibold mb-0.5">Amount requested</div>
             <div className="font-display text-[40px] font-extrabold text-ficium leading-none">
-              {fmt(request.amount)}
+              {fmt(request.amount, request.currency)}
             </div>
           </div>
           <div className="text-right">
@@ -123,12 +127,14 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
       )}
 
       {/* Waiting / offers */}
-      {bidCount === 0 ? (
+      {bidCount === 0 ? request.status === "open" && (
         <div className="flex items-center gap-3 bg-warning-soft border border-warning-line rounded-2xl px-5 py-4">
           <Clock size={16} className="text-warning-strong shrink-0" />
           <div>
             <div className="text-[14px] font-bold text-warning-strong">Waiting for offers</div>
-            <div className="text-[12px] text-warning-strong mt-0.5">Providers typically respond within 24 hours.</div>
+            <div className="text-[12px] text-warning-strong mt-0.5">
+              {request.decisionDeadline ? `Providers can answer until ${fmtDate(request.decisionDeadline)}.` : "Each offer appears here as it arrives."}
+            </div>
           </div>
         </div>
       ) : (
@@ -147,7 +153,9 @@ function PlanTab({ request, bidCount }: { request: RequestDetailType; bidCount: 
 /* ── Documents tab — the bank's request (accepted deals), then real vault data ── */
 function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted: boolean }) {
   const navigate = useNavigate();
-  const { documents, loading } = useVault();
+  const documentsQ = useVaultDocuments();
+  const documents  = documentsQ.data ?? [];
+  const loading    = documentsQ.isPending;
 
   // Required doc types for a loan request — map to friendly labels
   const REQUIRED_DOCS: { type: VaultDocType; label: string }[] = [
@@ -161,6 +169,15 @@ function DocumentsTab({ requestId, isAccepted }: { requestId: string; isAccepted
     documents.some(d => d.doc_type === type && (d.extract_status === "attested" || d.extract_status === "extracted"));
 
   const missingCount = REQUIRED_DOCS.filter(d => !verified(d.type)).length;
+
+  if (cantLoad(documentsQ)) {
+    return (
+      <div className="space-y-4">
+        {isAccepted && <BankDocuments requestId={requestId} />}
+        <LoadError what="Your documents" of={[documentsQ]} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -221,11 +238,11 @@ function InsightsTab({ bids, request, profile }: {
   const rates      = rateRange(bids, bidKind(request.productType));
   const healthScore = profile?.healthScore ?? null;
   const dsr         = profile?.monthlyIncome && request.amount
-    ? Math.round((request.amount / (request.preferredTermMonths * (profile.monthlyIncome))) * 100)
+    ? Math.round(((request.amount * request.homeRate) / (request.preferredTermMonths * (profile.monthlyIncome))) * 100)
     : null;
 
   const coachInsight = (() => {
-    if (bidCount === 0) return "Your request is live. Institutions typically review within 24 hours. Ensure your dossier is complete to attract better offers.";
+    if (bidCount === 0) return "Your request is open to providers, and each offer appears here as it arrives. A complete dossier gives them more to price on.";
     if (bidCount === 1) return "You have 1 offer so far. More may arrive before bidding closes.";
     return `You have ${bidCount} offers. The Bids tab shows them side by side, so you can choose what matters to you.`;
   })();
@@ -270,7 +287,7 @@ function InsightsTab({ bids, request, profile }: {
               healthScore >= 70 ? "bg-success-soft border-success-tint" : healthScore >= 50 ? "bg-warning-soft border-warning-tint" : "bg-danger-soft border-danger-tint"].join(" ")}>
               <span className="text-[13px] font-medium text-ink">
                 Credit health score: <strong>{healthScore}/100</strong>
-                {healthScore >= 70 ? " · Likely to attract competitive offers" : healthScore >= 50 ? " · Good — room to improve" : " · Consider building history first"}
+                {healthScore >= 70 ? " · Good" : healthScore >= 50 ? " · Fair, with room to improve" : " · Low for now"}
               </span>
             </div>
           )}
@@ -305,7 +322,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4">
           <DetailRow label="Product"   value={formatProductType(request.productType)} />
-          <DetailRow label="Amount"    value={fmt(request.amount)} bold />
+          <DetailRow label="Amount"    value={fmt(request.amount, request.currency)} bold />
           <DetailRow label="Term"      value={`${request.preferredTermMonths} months`} />
           {request.maxRate && <DetailRow label="Max rate"  value={`${request.maxRate}% a year`} />}
           <DetailRow label="Submitted" value={fmtDate(request.createdAt)} />
@@ -331,7 +348,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
               <div key={a.productType} className="flex items-center justify-between px-3 py-2.5 bg-paper rounded-xl">
                 <span className="text-[14px] font-medium text-ink">{formatProductType(a.productType)}</span>
                 <span className="text-[14px] font-semibold text-ink">
-                  {a.amount != null ? fmt(a.amount) : <span className="text-muted font-normal">Institution to decide</span>}
+                  {a.amount != null ? fmt(a.amount, request.currency) : <span className="text-muted font-normal">Institution to decide</span>}
                 </span>
               </div>
             ))}
@@ -347,7 +364,7 @@ function DetailsTab({ request, profile }: { request: RequestDetailType; profile:
             <span className="ml-auto text-[10px] text-muted bg-ink/5 px-2 py-1 rounded-full">{request.sharedOnPosting.length ? `Shown to providers with your ${itemWords(request.sharedOnPosting)}` : "Shown anonymously to providers"}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <ProfileStat label="Credit Score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
+            <ProfileStat label="Health score"   value={profile.healthScore != null ? `${profile.healthScore}/100` : "—"} accent={profile.healthScore != null ? (profile.healthScore >= 70 ? "green" : profile.healthScore >= 50 ? "amber" : "red") : undefined} />
             <ProfileStat label="Affordability"  value={profile.affordabilityScore != null ? `${profile.affordabilityScore}/100` : "—"} accent={profile.affordabilityScore != null ? (profile.affordabilityScore >= 70 ? "green" : profile.affordabilityScore >= 50 ? "amber" : "red") : undefined} />
             <ProfileStat label="Monthly Income" value={profile.monthlyIncome ? fmt(profile.monthlyIncome) : "—"} />
             <ProfileStat label="Net Worth"      value={profile.totalNetWorth ? fmt(profile.totalNetWorth) : "—"} />
@@ -439,20 +456,26 @@ export default function RequestDetail() {
   const [accepted, setAccepted] = useState<{ bankName: string; reveal: Phase2Reveal | null } | null>(null);
   const [bidSort, setBidSort] = useState<BidSort>("received");
 
-  const { data: request, isLoading: reqLoading }    = useRequest(id!);
-  const { data: bids = [], isLoading: bidsLoading } = useRequestBids(id!);
-  const { data: profile }                            = useProfile();
-  const { mutateAsync: accept }                      = useAcceptBid(id!);
-  useVault(); // preload vault docs so DocumentsTab renders instantly
-  const { data: chat } = useChatOverview(id!);
-  useChatLive(id!);
+  const requestQ = useRequest(id!);
+  const bidsQ    = useRequestBids(id!);
+  const { data: profile }       = useProfile();
+  const { mutateAsync: accept } = useAcceptBid(id!);
+  const { data: chat }          = useChatOverview(id!);
 
+  const request = requestQ.data;
+  const bids    = bidsQ.data;
   const isAccepted = request?.status === "accepted";
 
-  const loading  = reqLoading || bidsLoading;
-
-  if (loading) return <LoadingSkeleton />;
-  if (!request) return <NotFound />;
+  if (request === null) return <NotFound />;
+  if (cantLoad(requestQ) || cantLoad(bidsQ)) {
+    return (
+      <PageShell max="680px">
+        <Link to="/requests" className="inline-flex items-center gap-1.5 text-[13px] text-muted no-underline mb-5"><ArrowLeft size={15} /> All requests</Link>
+        <LoadError what="This request" of={[requestQ, bidsQ]} />
+      </PageShell>
+    );
+  }
+  if (!request || !bids) return <LoadingSkeleton />;
 
   /** Resolves to what to tell the user, or null once accepted. Server detail stays out of the UI. */
   const handleAccept = async (bid: Bid): Promise<string | null> => {
@@ -504,12 +527,12 @@ export default function RequestDetail() {
                 {formatProductType(request.productType)}
               </div>
               <h1 className="font-display text-[28px] sm:text-[34px] font-extrabold tracking-display leading-tight">
-                {fmt(request.amount)}
+                {fmt(request.amount, request.currency)}
               </h1>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <span className={["text-[11px] font-bold px-3 py-1.5 rounded-pill uppercase tracking-wide",
-                request.status === "open" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
+                request.status === "open" || request.status === "awaiting_consent" ? "bg-white/20 text-white" : "bg-white/10 text-white/60"].join(" ")}>
                 {statusLabel(request.status)}
               </span>
               {chat && (
@@ -565,10 +588,15 @@ export default function RequestDetail() {
 
       {/* Tab content */}
       <div className="max-w-[680px] mx-auto px-4 sm:px-6 pt-5">
+        {(tab === "plan" || tab === "bids") && request.status === "awaiting_consent" && <JointCard requestId={request.id} waiting />}
         {tab === "plan"      && <PlanTab request={request} bidCount={bids.length} />}
+        {tab === "plan" && request.status !== "awaiting_consent" && <JointCard requestId={request.id} waiting={false} />}
+        {tab === "plan" && request.status === "awaiting_consent" && <LeftOutBanks requestId={request.id} banks={request.banks} />}
+        {tab === "plan" && request.status === "awaiting_consent" && <CancelRequestCard requestId={request.id} bidCount={0} />}
         {tab === "plan" && request.status === "open" && (
           <>
             <NamedConsentCard requestId={request.id} consent={request.namedBidderConsent} shared={request.sharedOnPosting} />
+            <LeftOutBanks requestId={request.id} banks={request.banks} />
             <CancelRequestCard requestId={request.id} bidCount={bids.length} />
           </>
         )}
@@ -578,7 +606,7 @@ export default function RequestDetail() {
         {tab === "bids"      && (
           <BidsTab bids={bids} request={request} sort={bidSort} onSort={setBidSort} onAccept={handleAccept} />
         )}
-        {tab === "tracker"   && <TrackerTab requestId={id!} />}
+        {tab === "tracker"   && <TrackerTab requestId={id!} currency={request.currency} />}
         {tab === "chat"      && (
           <div className="rounded-2xl overflow-hidden border border-ink/8 bg-white" style={{ height: "520px", display: "flex", flexDirection: "column" }}>
             <ChatPanel requestId={id!} />
@@ -593,7 +621,8 @@ export default function RequestDetail() {
           bankName={accepted.bankName}
           reveal={accepted.reveal}
           kind={bidKind(request.productType)}
-          onClose={() => { setAccepted(null); navigate("/requests"); }}
+          answerBy={request.acceptance?.dueAt ?? null}
+          onClose={() => { setAccepted(null); setTab("bids"); }}
         />
       )}
     </div>

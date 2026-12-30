@@ -2,6 +2,7 @@
 // A facility the borrower obtained through Ficium, with its progress stages.
 import { Building2, Check, Clock } from "lucide-react";
 import { formatAmount } from "@/shared/lib/format";
+import { StepsBar } from "@/shared/ui/StepsBar";
 import type { Facility, FacilityStage } from "@/individual/money/portfolio/types";
 
 const STATUS_STYLES: Record<Facility["status"], { label: string; cls: string }> = {
@@ -14,7 +15,6 @@ const STATUS_STYLES: Record<Facility["status"], { label: string; cls: string }> 
 export default function FacilityCard({ facility: f }: { facility: Facility }) {
   const status = STATUS_STYLES[f.status] ?? STATUS_STYLES.active;
   const visibleStages = f.stages ?? [];
-  const done = visibleStages.filter((s) => s.status === "completed" || s.status === "skipped").length;
 
   return (
     <div className="bg-white rounded-[22px] border border-ink/6 shadow-xs overflow-hidden">
@@ -53,10 +53,7 @@ export default function FacilityCard({ facility: f }: { facility: Facility }) {
 
       {visibleStages.length > 0 && (
         <div className="px-5 py-4">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[12px] font-bold text-ink/60">Progress</span>
-            <span className="text-[12px] text-muted">{done} of {visibleStages.length}</span>
-          </div>
+          <div className="mb-4"><StepsBar steps={visibleStages.map((s) => ({ ...s, dueAt: s.slaDueAt }))} over={f.status !== "active"} /></div>
           <ol className="space-y-2.5">
             {visibleStages.map((s) => <StageRow key={`${s.position}-${s.label}`} stage={s} />)}
           </ol>
@@ -67,7 +64,7 @@ export default function FacilityCard({ facility: f }: { facility: Facility }) {
 }
 
 function StageRow({ stage }: { stage: FacilityStage }) {
-  const isDone    = stage.status === "completed" || stage.status === "skipped";
+  const isDone    = stage.status === "completed";
   const isCurrent = stage.status === "active" || stage.status === "awaiting_approval";
 
   return (

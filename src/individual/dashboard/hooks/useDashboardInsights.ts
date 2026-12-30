@@ -3,6 +3,7 @@ import { TrendingUp, AlertTriangle, BarChart2 } from "lucide-react";
 import { useIntelligence }    from "@/shared/lib/intelligence";
 import { FALLBACK_INSIGHTS }  from "@/individual/dashboard/config/dashboard";
 import type { InsightItem }   from "@/individual/dashboard/config/dashboard";
+import { homeCurrency } from "@/shared/settings/home";
 
 // ── useDashboardInsights ──────────────────────────────────────────────────────
 // Builds the rotating insight cards from live market intelligence data.
@@ -37,7 +38,7 @@ export function useDashboardInsights() {
           icon:  AlertTriangle,
           color: "var(--color-warning)",
           bg:    "color-mix(in srgb, var(--color-warning) 12%, transparent)",
-          text:  `${p.open_requests} ${p.product_type.replace(/_/g, " ")} request${p.open_requests === 1 ? "" : "s"} open now — avg amount MUR ${Number(p.avg_amount).toLocaleString()}`,
+          text:  `${p.open_requests} ${p.product_type.replace(/_/g, " ")} request${p.open_requests === 1 ? "" : "s"} open now — avg amount ${homeCurrency()} ${Number(p.avg_amount).toLocaleString()}`,
           type:  "warning" as const,
         })) ?? []),
       ]

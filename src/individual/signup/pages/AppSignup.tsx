@@ -4,9 +4,11 @@ import { z } from "zod";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail, ScanLine, Pencil } from "lucide-react";
 import { signUpIndividual, verifySignupCode, resendSignupCode } from "@/shared/lib/auth";
 import { scanIdDocument } from "@/shared/lib/kycScan";
+import { CountrySitePicker } from "@/shared/components/CountrySitePicker";
+import { home } from "@/shared/settings/home";
 import { usePasswordMin } from "@/shared/settings/passwordMin";
 import { Button, Field, Input, DocumentCapture, ScanStatusBanner } from "@/shared/ui";
-import { formatMauritianMobile, isMauritianMobile, toE164Mauritius } from "../lib/phone";
+import { formatMobile, isMobile, toE164 } from "../lib/phone";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AppSignup — individual signup, the same in the iOS/Android app and the
@@ -81,8 +83,8 @@ export default function AppSignup() {
               lastName: identity.lastName.trim(),
               dateOfBirth: identity.dateOfBirth,
               gender: identity.sex,
-              phone: toE164Mauritius(mobile) ?? undefined,
-              country: "Mauritius",
+              phone: toE164(mobile) ?? undefined,
+              country: home().name, homeMarket: home().country,
               kycScanToken: scanCarry.token,
               kycDocumentNumber: scanCarry.number,
               kycDocumentType: scanCarry.type,
@@ -169,6 +171,7 @@ function ScanStep({ onScanned, onManual }: {
   const [file, setFile] = useState<File | null>(null);
   const [state, setState] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
+  const [asksCountry, setAsksCountry] = useState<boolean | null>(null);   // null: not known yet, so the camera waits
 
   const run = async (f: File) => {
     setState("scanning"); setMessage(null);
@@ -194,12 +197,14 @@ function ScanStep({ onScanned, onManual }: {
 
   return (
     <>
-      <Heading title="Scan your NIC" sub="We read your name and date of birth from the card, and keep the photo for your identity check so you won't scan it again." />
-      <DocumentCapture icon={<ScanLine size={20} />} title="Scan the front of your NIC" shape="card"
+      {/* Before the photo: it must go to this country's server, so the camera waits too. */}
+      <CountrySitePicker onChoices={setAsksCountry} />
+      <Heading title={`Scan your ${home().idName}`} sub="We read your name and date of birth from the card, and keep the photo for your identity check so you won't scan it again." />
+      <DocumentCapture icon={<ScanLine size={20} />} title={`Scan the front of your ${home().idName}`} shape="card"
         hint="Place the card flat, in good light."
         file={file}
         onFile={(f) => { setFile(f); if (f) void run(f); else { setState("idle"); setMessage(null); } }}
-        inputId="appSignupNic" autoStart />
+        inputId="appSignupNic" autoStart={asksCountry === false} />
       {state !== "idle" && (
         <div className="mt-4"><ScanStatusBanner state={state} message={message} scanningLabel="Reading your card…" /></div>
       )}
@@ -255,10 +260,10 @@ function ContactStep({ identity, email: email0, mobile: mobile0, error, onEdit, 
   onEdit: () => void; onDone: (email: string, mobile: string) => void;
 }) {
   const [email, setEmail] = useState(email0);
-  const [mobile, setMobile] = useState(formatMauritianMobile(mobile0));
+  const [mobile, setMobile] = useState(formatMobile(mobile0));
   const [tried, setTried] = useState(false);
   const emailErr = !emailSchema.safeParse(email).success ? "Enter a valid email address" : undefined;
-  const mobileErr = !isMauritianMobile(mobile) ? "Enter a Mauritian mobile number (8 digits, starts with 5)" : undefined;
+  const mobileErr = !isMobile(mobile) ? `Enter a mobile number in ${home().name}${home().mobileExample ? `, like ${home().mobileExample}` : ""}` : undefined;
 
   return (
     <form className="flex-1 flex flex-col" noValidate
@@ -291,10 +296,10 @@ function ContactStep({ identity, email: email0, mobile: mobile0, error, onEdit, 
         <Field label="Mobile number" htmlFor="appSignupMobile" error={tried ? mobileErr : undefined}>
           {/* The wrapper has its own id so Field doesn't put the input's id on it */}
           <div id="appSignupMobileWrap" className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted pointer-events-none">+230</span>
-            <Input id="appSignupMobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="5XXX XXXX"
-              className="pl-[60px]" value={mobile} invalid={tried && !!mobileErr}
-              onChange={(e) => setMobile(formatMauritianMobile(e.target.value))} />
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted pointer-events-none">+{home().dialCode}</span>
+            <Input id="appSignupMobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={home().mobileExample}
+              style={{ paddingLeft: `${28 + 9 * (home().dialCode.length + 1)}px` }} value={mobile} invalid={tried && !!mobileErr}
+              onChange={(e) => setMobile(formatMobile(e.target.value))} />
           </div>
         </Field>
       </div>

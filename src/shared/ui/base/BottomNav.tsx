@@ -10,7 +10,9 @@
  *   Accepts `role` as a prop (injected by the consuming app's auth context)
  *   rather than importing auth directly — keeps this component app-agnostic.
  *
- *   <BottomNav role={role} />
+ *   <BottomNav role={role} />          over the page, at the bottom of the window
+ *   <BottomNav role={role} docked />   takes its own place under the content (PageShell fill). Left out on a wide screen,
+ *                                      where the top menu has the same links, and while a keyboard leaves little height.
  *
  * @owner Ficium Engineering
  */
@@ -29,7 +31,7 @@ const tabs = [
   { to: "/profile",   label: "Profile",  icon: User,       key: "profile"  },
 ] as const;
 
-export function BottomNav({ role }: { role: string | null | undefined }) {
+export function BottomNav({ role, docked = false }: { role: string | null | undefined; docked?: boolean }) {
   const { pathname } = useLocation();
   const assistantOn = useAppSettings()["app.fia_enabled"];
 
@@ -37,7 +39,7 @@ export function BottomNav({ role }: { role: string | null | undefined }) {
   const shown = assistantOn ? tabs : tabs.filter((t) => t.key !== "advisor");
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-paper/85 backdrop-blur-xl border-t border-line">
+    <nav className={`${docked ? "relative shrink-0 md:hidden [@media(max-height:30rem)]:hidden" : "fixed bottom-0 left-0 right-0"} z-40 bg-paper/85 backdrop-blur-xl border-t border-line`}>
       <div className={`max-w-[640px] mx-auto grid ${shown.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
         {shown.map((t) => {
           const active = pathname === t.to || (t.to !== "/dashboard" && pathname.startsWith(t.to));

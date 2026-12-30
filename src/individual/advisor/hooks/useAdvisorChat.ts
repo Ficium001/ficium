@@ -1,28 +1,27 @@
 /**
  * @module advisor/hooks/useAdvisorChat
  * @description
- *   Owns the advisor's conversational state so the page stays a thin
- *   orchestrator: message stream, the monthly message count, send + clear.
- *   An opening message says what Fixie can and cannot see. It is shown, never
- *   sent to the model: it is ours, not something Fixie worked out.
+ *   One chat with Fixie: what was said, asking the next question, and the monthly message count.
+ *   A chat lives in the query cache under its id, so an answer lands in the chat it was asked in, also when
+ *   another one is on screen by then.
  *
  * @owner Ficium Engineering
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { askAdvisor, type ChatMessage as WireMessage } from '../api/advisor'
-import { clearHistory, loadHistory, saveExchange } from '../api/history'
-import { QUICK_CHIPS } from '../config/prompts'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAppSettings } from '@/shared/settings/appSettings'
-import type { ChatMessage } from '../types'
+import { askAdvisor } from '../api/advisor'
+import { loadChat, saveExchange } from '../api/chats'
+import { context } from '../lib/history'
+import type { Chat } from '../types'
+import { chatKeys } from './useChatHistory'
 
 /**
- * Messages per calendar month per client: the admin setting
- * app.fia_free_messages (this is the fallback). Shown and counted on the
+ * Messages per calendar month per client: the admin setting app.fia_free_messages. Shown and counted on the
  * device only; the server's real cap is the daily limit.
  */
-const FREE_LIMIT_DEFAULT = 3
-
 const usageKey = () => {
   const d = new Date()
   return `ficium_ai_msgs_${d.getFullYear()}_${d.getMonth()}`
@@ -37,105 +36,68 @@ function bumpUsed(): number {
   return next
 }
 
-const OPENING = 'opening'
+/** @param chatId the chat on screen. None: a new one, which gets its id with the first question. */
+export function useAdvisorChat(chatId?: string) {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const [used, setUsed] = useState(readUsed)
+  const remaining = Math.max(0, useAppSettings()['app.fia_free_messages'] - used)
 
-/** What Fixie can and cannot see (api/chat.ts). Never a figure: she has not looked at anything yet. */
-function opening(firstName: string): ChatMessage {
+  const saved = useQuery({
+    queryKey: chatKeys.one(chatId),
+    queryFn: async (): Promise<Chat> => ({ messages: await loadChat(chatId!) }),
+    enabled: !!chatId,
+    staleTime: Infinity, // what is said here is added here, and may not be saved yet
+  })
+  const chat = chatId ? saved.data : undefined
+
+  // From the first question until its address is on screen, a second tap would start a second chat.
+  const starting = useRef(false)
+  useEffect(() => { starting.current = false }, [chatId])
+
+  /** Answers the last question of a chat. */
+  const answer = async (id: string) => {
+    const { messages } = client.getQueryData<Chat>(chatKeys.one(id))!
+    const question = messages.at(-1)!
+    // Nothing to change when the chat is gone: they signed out meanwhile, or deleted it.
+    const change = (next: Chat) => client.setQueryData<Chat>(chatKeys.one(id), (now) => now && next)
+
+    change({ messages, state: 'waiting' })
+    const got = await askAdvisor(context(messages))
+    if ('why' in got) { change({ messages, state: 'failed', why: got.why }); return }
+
+    setUsed(bumpUsed()) // an answer uses one up, a failed question doesn't
+    if (!change({ messages: [...messages, { id: crypto.randomUUID(), role: 'ai', text: got.reply, at: Date.now() }] })) return
+    await saveExchange(id, question.text, got.reply, question.at)
+    await client.invalidateQueries({ queryKey: chatKeys.list })
+  }
+
+  const send = (text: string) => {
+    const question = text.trim()
+    const now: Chat | undefined = chatId ? client.getQueryData(chatKeys.one(chatId)) : { messages: [] }
+    if (!question || remaining === 0 || !now || now.state === 'waiting' || starting.current) return
+    const id = chatId ?? crypto.randomUUID()
+    client.setQueryData<Chat>(chatKeys.one(id), {
+      messages: [...now.messages, { id: crypto.randomUUID(), role: 'user', text: question, at: Date.now() }],
+    })
+    if (!chatId) {
+      starting.current = true
+      void navigate(`/advisor/${id}`, { replace: true })
+    }
+    void answer(id)
+  }
+
   return {
-    id:   OPENING,
-    role: 'ai',
-    text:
-      `Hello ${firstName}. I can see the financial profile you filled in, and rates offered on Ficium when ` +
-      `there are enough of them. I can't see your bank accounts, cards or insurance.\n\n` +
-      `I'm an AI and can be wrong. Check any figure with the provider before you act on it.`,
-    chips: QUICK_CHIPS,
+    chat,
+    /** The saved chat being read, for a screen that has nothing to show yet. */
+    saved,
+    /** A question can be sent now. */
+    ready: !chatId || (!!chat && chat.state !== 'waiting'),
+    remaining,
+    send,
+    /** Asks the question that got no answer again. */
+    retry: () => {
+      if (chatId && remaining > 0 && client.getQueryData<Chat>(chatKeys.one(chatId))?.state === 'failed') void answer(chatId)
+    },
   }
 }
-
-/** Max recent messages sent to the model (server also caps at 20). */
-const CONTEXT_WINDOW = 20
-
-export interface UseAdvisorChat {
-  messages:   ChatMessage[]
-  thinking:   boolean
-  used:       number
-  remaining:  number
-  exhausted:  boolean
-  send:       (text: string) => void
-  /** Permanently deletes the saved conversation and starts over. */
-  clear:      () => Promise<void>
-}
-
-export function useAdvisorChat(firstName: string, userId?: string): UseAdvisorChat {
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [opening(firstName)])
-  const [thinking, setThinking] = useState(false)
-  const [used, setUsed]         = useState(readUsed)
-
-  const freeLimit = useAppSettings()["app.fia_free_messages"] ?? FREE_LIMIT_DEFAULT
-  const remaining = Math.max(0, freeLimit - used)
-  const exhausted = used >= freeLimit
-
-  // The name arrives with the profile, after the first render.
-  useEffect(() => {
-    setMessages((cur) => cur.map((m) => (m.id === OPENING ? opening(firstName) : m)))
-  }, [firstName])
-
-  // Restore the saved conversation once the signed-in user is known.
-  const loadedFor = useRef<string | null>(null)
-  useEffect(() => {
-    if (!userId || loadedFor.current === userId) return
-    loadedFor.current = userId
-    let cancelled = false
-    void loadHistory().then((saved) => {
-      if (cancelled || saved.length === 0) return
-      const restored: ChatMessage[] = saved.map((m) => ({
-        id:   m.id,
-        role: m.role === 'assistant' ? 'ai' : 'user',
-        text: m.content,
-      }))
-      // Anything sent while loading is already in `cur` after the opening.
-      setMessages((cur) => [cur[0], ...restored, ...cur.slice(1)])
-    })
-    return () => { cancelled = true }
-  }, [userId])
-
-  const clear = useCallback(async () => {
-    if (await clearHistory()) setMessages([opening(firstName)])
-  }, [firstName])
-
-  const send = useCallback((text: string) => {
-    const trimmed = text.trim()
-    if (!trimmed || thinking || exhausted) return
-
-    const sentAt = Date.now()
-    const userMsg: ChatMessage = { id: sentAt.toString(), role: 'user', text: trimmed }
-    setMessages((prev) => [...prev, userMsg])
-    setThinking(true)
-
-    const history: WireMessage[] = [...messages.filter((m) => m.id !== OPENING), userMsg]
-      .slice(-CONTEXT_WINDOW)
-      .map((m) => ({
-        role:    m.role === 'ai' ? 'assistant' : 'user',
-        content: m.text ?? '',
-      }))
-
-    void (async () => {
-      try {
-        const reply = await askAdvisor(history, userId)
-        setUsed(bumpUsed()) // only count on success — a network error shouldn't use one up
-        void saveExchange(trimmed, reply, sentAt)
-        setMessages((cur) => [...cur, { id: `${Date.now() + 1}`, role: 'ai', text: reply }])
-      } catch {
-        setMessages((cur) => [...cur, {
-          id: `${Date.now() + 1}`, role: 'ai',
-          text: `Sorry, I couldn't connect right now. Please try again in a moment.`,
-        }])
-      } finally {
-        setThinking(false)
-      }
-    })()
-  }, [thinking, exhausted, messages, userId])
-
-  return { messages, thinking, used, remaining, exhausted, send, clear }
-}
-

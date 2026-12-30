@@ -10,7 +10,7 @@
  */
 import { useEffect } from "react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import { getAppInfo, isNativeApp, type AppInfo } from "@/shared/platform";
 
 const STORAGE_KEY = "ficium.appClientReported";
@@ -26,9 +26,7 @@ async function report(): Promise<void> {
   const marker = reportMarker(app, new Date());
   try {
     if (window.localStorage.getItem(STORAGE_KEY) === marker) return;
-    const { error } = await supabase.rpc("report_app_client", {
-      p_platform: app.platform, p_version: app.version, p_build: app.build,
-    });
+    const { error } = await api.post("/app/version", { platform: app.platform, version: app.version, build: app.build });
     if (!error) window.localStorage.setItem(STORAGE_KEY, marker);
   } catch {
     /* offline or storage unavailable: try again on the next launch */

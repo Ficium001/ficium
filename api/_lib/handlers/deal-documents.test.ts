@@ -46,8 +46,8 @@ function cfg(over: Partial<DocumentsConfig> = {}) {
     if (url.endsWith("/content")) return new Response("{}", { status: 200 });
     return new Response(JSON.stringify({ pipeline_id: P, document: { ...item, status: "received" } }), { status: 200 });
   });
-  return { calls, c: { enabled: true, uploadsUrl: "https://portal.example/integration/v1/deal-documents/uploads",
-    signingKey: KEY, fetchFn: fetchFn as unknown as typeof fetch, ...over } };
+  return { calls, c: { enabled: true, apiOfBid: async () => ({ api: { documentsUrl: "https://portal.example/integration/v1/deal-documents/uploads", callKey: KEY } }),
+    fetchFn: fetchFn as unknown as typeof fetch, ...over } };
 }
 
 const send = { requestId: REQ, requirementId: R, vaultDocumentId: V, source: "vault" as const };
@@ -73,6 +73,7 @@ describe("sendDocument", () => {
   it("is off until switched on", async () => {
     const { db } = fakeDb();
     expect((await sendDocument(db, cfg({ enabled: false }).c, CLIENT, send)).status).toBe(503);
+    expect((await sendDocument(fakeDb().db, cfg({ apiOfBid: async () => ({ api: null }) }).c, CLIENT, send)).status).toBe(503);
   });
 
   it("only from the borrower's own vault, in a format banks take", async () => {

@@ -1,15 +1,10 @@
 /**
- * Offers API — reads public.offer_listing only.
- *
- * Offers are curated and published by Ficium staff from ficium-admin. RLS on
- * the table returns only live rows (live_until > now()), so expired or
- * unverified offers never reach the client. The borrower app has no write path.
+ * Offers — curated and published by Ficium staff from ficium-admin. Our API
+ * gives live ones only (live_until > now()), so expired or unverified offers
+ * never reach the client. The borrower app has no write path.
  */
-import { supabase } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
 import type { Offer, OfferCategory, OfferFilter } from "../types";
-
-const COLUMNS =
-  "id, institution_name, category, product_type, caption, headline, terms, image_tag, image_url, image_alt, is_launch, launch_window_ends, published_at, verified_at, live_until";
 
 type Row = {
   id: string; institution_name: string; category: OfferCategory; product_type: string;
@@ -30,13 +25,9 @@ function toOffer(r: Row): Offer {
 
 /** Listing rule v1: newest first. Launches are badged, never boosted. */
 export async function listOffers(): Promise<Offer[]> {
-  const { data, error } = await supabase
-    .from("offer_listing")
-    .select(COLUMNS)
-    .order("published_at", { ascending: false })
-    .limit(100);
-  if (error) throw error;
-  return (data as Row[]).map(toOffer);
+  const { data, error } = await api.get<Row[]>("/offers");
+  if (error) throw new Error(error.message);
+  return data.map(toOffer);
 }
 
 /** A launch counts as "new" only while its launch window is open. */
@@ -60,17 +51,8 @@ export function safeImageUrl(url: string | null): string | null {
   return url && IMAGE_HOST.test(url) ? url : null;
 }
 
-/** product_type → NewRequest ?type= key. Unmapped types open the product picker. */
-const REQUEST_TYPE: Record<string, string> = {
-  mortgage: "mortgage", personal_loan: "personal", credit_card: "credit", leasing: "vehicle",
-  business_loan: "business", fixed_deposit: "deposit", investment_account: "savings",
-  equities: "equities", unit_trust: "unit_trust", savings_plan: "savings_plan",
-  government_bonds: "government_bonds", offshore_investment: "offshore",
-};
-export function requestLinkFor(productType: string): string {
-  const t = REQUEST_TYPE[productType];
-  return t ? `/requests/new?type=${encodeURIComponent(t)}` : "/requests/new";
-}
+/** The request flow for an offer's product. One we don't offer opens the list of products. */
+export const requestLinkFor = (productType: string): string => `/requests/new?type=${encodeURIComponent(productType)}`;
 
 export function daysLeft(iso: string, now: number = Date.now()): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));

@@ -13,7 +13,12 @@ import { deleteDraft, loadDraft, saveDraft, type RequestDraft, type SavedDraft }
 
 const SAVE_DELAY_MS = 800;
 
-export type DraftLoad = { status: "loading" } | { status: "none" } | { status: "found"; saved: SavedDraft };
+export type DraftLoad =
+  | { status: "loading" }
+  /** Couldn't be read, so there may be one. Nothing may start until this is known: a new one would replace it. */
+  | { status: "failed" }
+  | { status: "none" }
+  | { status: "found"; saved: SavedDraft };
 
 export function useRequestDraft(snapshot: RequestDraft, inProgress: boolean) {
   const [load, setLoad] = useState<DraftLoad>({ status: "loading" });
@@ -23,15 +28,17 @@ export function useRequestDraft(snapshot: RequestDraft, inProgress: boolean) {
   const finished = useRef(false);       // submitted or deleted: never save again
   const json = JSON.stringify(snapshot);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    void loadDraft().then((saved) => {
+    loadDraft().then((saved) => {
       if (!live) return;
       if (saved) lastSaved.current = JSON.stringify(saved.draft);
       setLoad(saved ? { status: "found", saved } : { status: "none" });
-    });
+    }, () => { if (live) setLoad({ status: "failed" }); });
     return () => { live = false; };
-  }, []);
+  }, [attempt]);
+  const reload = useCallback(() => { setLoad({ status: "loading" }); setAttempt((n) => n + 1); }, []);
 
   const save = useCallback(async (): Promise<boolean> => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
@@ -94,5 +101,5 @@ export function useRequestDraft(snapshot: RequestDraft, inProgress: boolean) {
     },
   };
 
-  return { load, saveError, discard, complete, resumed, leave };
+  return { load, reload, saveError, discard, complete, resumed, leave };
 }

@@ -22,9 +22,9 @@ export type HealthResult = {
 
 const n = (v: unknown) => Number(v) || 0;
 
-/** Totals from a possibly half-filled form. */
-export function summarise(data: Partial<DossierInput>) {
-  const totalIncome = n(data.monthlyIncome) + n(data.additionalIncome);
+/** Totals from a possibly half-filled form, in rupees. `rate`: rupees for one unit of the currency of the main income. */
+export function summarise(data: Partial<DossierInput>, rate = 1) {
+  const totalIncome = Math.round(n(data.monthlyIncome) * rate) + n(data.additionalIncome);
   const totalAssets = [
     data.savings, data.investments, data.propertyValue,
     data.vehicleValue, data.businessAssets, data.otherAssets,
@@ -44,13 +44,13 @@ export function presentScore(score: number | null) {
   if (score == null) {
     return { score, colour: "var(--color-fg-subtle)", label: "Getting started", insight: "Add your income to see your score." };
   }
-  if (score >= 80) return { score, colour: "var(--color-success-bright)", label: "Excellent", insight: "A strong profile. Expect competitive bids." };
+  if (score >= 80) return { score, colour: "var(--color-success-bright)", label: "Excellent", insight: "A strong profile." };
   if (score >= 60) return { score, colour: "var(--color-brand-2)", label: "Strong",    insight: "A good profile. Less debt or more savings would lift it." };
-  if (score >= 40) return { score, colour: "var(--color-warning-bright)", label: "Good",      insight: "Banks can bid, but expect cautious offers." };
+  if (score >= 40) return { score, colour: "var(--color-warning-bright)", label: "Good",      insight: "A fair profile. Less debt or more savings would lift it." };
   if (score >= 20) return { score, colour: "var(--color-warning-orange)", label: "Fair",      insight: "Reducing debt will lift this fastest." };
   return              { score, colour: "var(--color-danger-bright)", label: "Weak",      insight: "Banks will see this as high risk." };
 }
 
-export function calcHealth(data: Partial<DossierInput>, score: number | null): HealthResult {
-  return { ...summarise(data), ...presentScore(score) };
+export function calcHealth(data: Partial<DossierInput>, score: number | null, rate = 1): HealthResult {
+  return { ...summarise(data, rate), ...presentScore(score) };
 }

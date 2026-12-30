@@ -5,13 +5,16 @@
  */
 import { CheckCircle, Mail, Phone, User } from "lucide-react";
 import type { Phase2Reveal } from "@/individual/requests/api/requests";
+import { day } from "@/individual/requests/accepted/day";
 import type { BidKind } from "@/individual/requests/bids/lib/bidFacts";
 
-type Props = { bankName: string; reveal: Phase2Reveal | null; kind: BidKind; onClose: () => void };
+type Props = { bankName: string; reveal: Phase2Reveal | null; kind: BidKind;
+  /** When the bank must say yes or no; null when it gives no answer through Ficium. */
+  answerBy?: string | null; onClose: () => void };
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export default function OfferAccepted({ bankName, reveal, kind, onClose }: Props) {
+export default function OfferAccepted({ bankName, reveal, kind, answerBy, onClose }: Props) {
   const borrowing = kind === "loan" || kind === "credit_line";
   const days = reveal?.contact_within_business_days;
   return (
@@ -39,7 +42,7 @@ export default function OfferAccepted({ bankName, reveal, kind, onClose }: Props
           {/* Institution */}
           <div className="bg-paper rounded-2xl px-4 py-4">
             <div className="text-[10px] font-bold text-muted uppercase tracking-widest mb-2">
-              {borrowing ? "Your new lender" : "Your new provider"}
+              {answerBy ? "Checking your file" : borrowing ? "Your new lender" : "Your new provider"}
             </div>
             <div className="font-display text-[18px] font-bold text-ink">
               {upperFirst(bankName)}
@@ -81,6 +84,7 @@ export default function OfferAccepted({ bankName, reveal, kind, onClose }: Props
           {/* What happens next */}
           <div className="bg-ficium/4 border border-ficium/10 rounded-2xl px-4 py-3">
             <div className="text-[12px] text-ink/70 leading-relaxed">
+              {answerBy && <>It can still say no. Its answer is due by <strong className="text-ink">{day(answerBy)}</strong>. After a yes, </>}
               <strong className="text-ink">{upperFirst(bankName)}</strong> will contact
               you {days ? <>within <strong className="text-ink">{days} business day{days === 1 ? "" : "s"}</strong> </> : null}to begin
               {borrowing ? " the loan processing" : " the next steps"}. Please have your documents ready.

@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/shared/lib/supabase";
 import {
   getChatOverview, getMessages, markThreadRead, sendMessage,
   type ChatMessage, type ChatThread, type NewMessage,
@@ -10,8 +9,7 @@ import {
 const overviewKey = (requestId: string) => ["requests", requestId, "chat"] as const;
 const messagesKey = (requestId: string, institutionId: string) => ["requests", requestId, "chat", institutionId] as const;
 
-// Live updates do the work (useChatLive); polling covers networks that block them.
-const poll = () => (document.visibilityState === "visible" ? 30_000 : 5 * 60_000);
+const every = (ms: number) => () => (document.visibilityState === "visible" ? ms : 5 * 60_000);
 
 /** The request's conversations. Also what the page says about anonymity and unread messages. */
 export function useChatOverview(requestId: string) {
@@ -20,34 +18,28 @@ export function useChatOverview(requestId: string) {
     queryFn: () => getChatOverview(requestId),
     enabled: !!requestId,
     staleTime: 15_000,
-    refetchInterval: poll,
+    refetchInterval: every(30_000),
     refetchOnWindowFocus: "always",
   });
 }
 
+/** An open conversation. A new message shows within seconds, and refreshes the list of conversations. */
 export function useMessages(requestId: string, institutionId: string) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: messagesKey(requestId, institutionId),
-    queryFn: () => getMessages(requestId, institutionId),
+    queryFn: async () => {
+      const before = queryClient.getQueryData<ChatMessage[]>(messagesKey(requestId, institutionId));
+      const messages = await getMessages(requestId, institutionId);
+      if (before && messages.length > before.length) {
+        void queryClient.invalidateQueries({ queryKey: overviewKey(requestId), exact: true });
+      }
+      return messages;
+    },
     staleTime: 0,
-    refetchInterval: poll,
+    refetchInterval: every(5_000),
     refetchOnWindowFocus: "always",
   });
-}
-
-/** Refresh the conversations as soon as a message is written. Mount once per request page. */
-export function useChatLive(requestId: string) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (!requestId) return;
-    const channel = supabase
-      .channel(`request-chat:${requestId}`)
-      .on("postgres_changes",
-        { event: "INSERT", schema: "public", table: "request_messages", filter: `request_id=eq.${requestId}` },
-        () => { void queryClient.invalidateQueries({ queryKey: overviewKey(requestId) }); })
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [requestId, queryClient]);
 }
 
 export function useSendMessage(requestId: string, institutionId: string) {

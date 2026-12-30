@@ -14,13 +14,17 @@ import FacilityCard from "@/individual/money/portfolio/components/FacilityCard";
 import type { MoneyTab } from "@/individual/money/lib/tabs";
 import { ASSET_ROWS } from "./AssetsPanel";
 import { Panel, LinkButton } from "./ui";
+import { LoadError } from "@/shared/ui/LoadError";
+import { cantLoad } from "@/shared/lib/loadState";
+import { homeCurrency } from "@/shared/settings/home";
 
 export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
   const navigate = useNavigate();
-  const { data: history, isLoading: historyLoading } = useNetWorthHistory(180);
+  const historyQ = useNetWorthHistory(180);
+  const history = historyQ.data;
   const { data: snap } = useSnapshot();
   const { data: profile } = useProfile();
-  const { data: facilities, isLoading: facLoading } = usePortfolio();
+  const dealsQ = usePortfolio();
 
   const trend = useMemo(() => (history ?? []).map((h) => ({
     label: new Date(h.snapshotDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
@@ -34,14 +38,16 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
     return { rows, total };
   }, [snap]);
 
-  const live = (facilities ?? []).filter((f) => f.status === "active" || f.status === "completed");
+  const live = (dealsQ.data ?? []).filter((f) => f.status === "active" || f.status === "completed");
   const score = profile?.healthScore ?? null;
 
   return (
     <>
       <Panel title="Net worth over time">
         <div className="px-5 pb-5 pt-3">
-          {historyLoading ? (
+          {cantLoad(historyQ) ? (
+            <LoadError what="Your history" of={[historyQ]} className="border-0 p-0 py-4" />
+          ) : !history ? (
             <div className="py-10 grid place-items-center"><Loader2 size={22} className="text-ficium animate-spin" /></div>
           ) : trend.length < 2 ? (
             <p className="text-[13px] text-muted py-6 text-center">
@@ -49,13 +55,13 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
               <LinkButton onClick={() => onGo("accounts")}>Add an account</LinkButton>
             </p>
           ) : (
-            <LineChart data={trend} unit="MUR" ariaLabel="Net worth over the last 6 months" />
+            <LineChart data={trend} unit={homeCurrency()} ariaLabel="Net worth over the last 6 months" />
           )}
         </div>
       </Panel>
 
       <Panel title="Where your money is" right={<LinkButton onClick={() => onGo("assets")}>Edit</LinkButton>}>
-        {allocation.rows.length === 0 ? (
+        {!snap ? null : allocation.rows.length === 0 ? (
           <p className="text-[13px] text-muted p-5 text-center">
             Nothing recorded yet. <LinkButton onClick={() => onGo("assets")}>Add what you own</LinkButton>
           </p>
@@ -68,7 +74,7 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
                   <div className="flex items-center justify-between mb-1.5 text-[13px]">
                     <span className="font-medium text-ink">{r.label}</span>
                     <span className="font-semibold text-ink">
-                      {formatAmount(Math.round(r.value), "MUR")} <span className="text-muted font-normal">{pct.toFixed(0)}%</span>
+                      {formatAmount(Math.round(r.value), homeCurrency())} <span className="text-muted font-normal">{pct.toFixed(0)}%</span>
                     </span>
                   </div>
                   <div className="h-1.5 bg-ink/5 rounded-full overflow-hidden">
@@ -90,8 +96,8 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
           <span className="block font-bold text-[15px] text-ink">Financial health</span>
           <span className="block text-[13px] text-muted mt-0.5">
             {score == null ? "See what banks will look at, and how to improve it."
-              : score >= 70 ? "Good. You qualify for competitive offers."
-              : score >= 50 ? "Fair. A few changes would unlock better rates."
+              : score >= 70 ? "Good."
+              : score >= 50 ? "Fair. A few changes would lift it."
               : "Needs work. See your action plan."}
           </span>
         </span>
@@ -99,7 +105,9 @@ export default function OverviewPanel({ onGo }: { onGo: (t: MoneyTab) => void })
 
       <section className="space-y-3">
         <h2 className="font-bold text-[15px] text-ink px-1">Through Ficium</h2>
-        {facLoading ? (
+        {cantLoad(dealsQ) ? (
+          <LoadError what="Your deals" of={[dealsQ]} />
+        ) : !dealsQ.data ? (
           <div className="py-8 grid place-items-center"><Loader2 size={22} className="text-ficium animate-spin" /></div>
         ) : live.length === 0 ? (
           <div className="bg-white rounded-[22px] border border-dashed border-ink/15 p-6 text-center">

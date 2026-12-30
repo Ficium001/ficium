@@ -13,18 +13,23 @@ export interface Prepared {
   anon_borrower_id: string;
   released_identity: Record<string, unknown>;
   consent_ref: string;
+  /** The others on a joint request, who agreed to this when they joined (contract 1.20.0). */
+  co_applicants?: Record<string, unknown>[] | null;
 }
 
 export type ReleaseOutcome = "accepted" | "refused" | "failed";
 
 export interface AcceptanceDeps {
   prepare(clientId: string, requestId: string, bidId: string): Promise<Prepared>;
-  complete(consentRef: string, outcome: ReleaseOutcome, institutionId: string | null): Promise<void>;
+  /** `given`: when the bank must answer, and within how many business days it calls (contract 1.15.0, 1.14.0). */
+  complete(consentRef: string, outcome: ReleaseOutcome, institutionId: string | null, given?: { answerDueAt: string | null; contactDays: number | null }): Promise<void>;
   /** Contract 1.11.0: an anonymous bid's stored name and logo become the real ones once accepted. Best effort. */
   revealInstitution?(bidId: string, name: string, logoUrl: string | null): Promise<void>;
   fetchFn: typeof fetch;
   url: string;
   signingKey: string;
+  /** Whose offer it is. Any other name in the answer is not believed. */
+  institutionId: string | null;
 }
 
 export interface AcceptanceResult {
@@ -52,6 +57,7 @@ export function toLegacyReveal(r: any): Record<string, unknown> {
     logo_url: r.institution.logo_url ?? null,
     contact_within_business_days: contactDays(r.institution.contact_within_business_days),
     pipeline_id: r.pipeline_id,
+    answer_due_at: r.answer_due_at ?? null,
     rate: r.deal.rate,
     rate_type: r.deal.rate_type ?? "fixed",
     amount_offered: r.deal.amount,
@@ -79,6 +85,7 @@ export async function acceptViaContract(
     anon_borrower_id: prep.anon_borrower_id,
     released_identity: prep.released_identity,
     consent_ref: prep.consent_ref,
+    ...(prep.co_applicants?.length && { co_applicants: prep.co_applicants }),
   };
   try {
     validateAcceptanceRequest(body);
@@ -114,11 +121,14 @@ export async function acceptViaContract(
   try {
     out = JSON.parse(text);
     validateAcceptanceResponse(out);
+    if (deps.institutionId && out.institution.institution_id !== deps.institutionId) throw new Error("answered for another institution");
   } catch (e) {
     await deps.complete(prep.consent_ref, "failed", null);
     return { status: 502, error: `portal answer outside the contract: ${msg(e)}` };
   }
-  await deps.complete(prep.consent_ref, "accepted", out.institution.institution_id);
+  await deps.complete(prep.consent_ref, "accepted", out.institution.institution_id, {
+    answerDueAt: out.answer_due_at ?? null, contactDays: contactDays(out.institution.contact_within_business_days),
+  });
   try {
     await deps.revealInstitution?.(bidId, out.institution.name, out.institution.logo_url ?? null);
   } catch (e) {

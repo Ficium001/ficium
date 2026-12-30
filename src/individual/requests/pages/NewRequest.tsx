@@ -6,26 +6,39 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
-  Loader2, AlertCircle, BarChart2, CalendarDays, Sparkles, UserCheck,
+  Loader2, AlertCircle, CalendarDays, Sparkles, UserCheck,
 } from "lucide-react";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { createRequest, createMultiProductRequest, type ProductType, type AllocationMode } from "../api/requests";
 import { createInvitation } from "@/individual/couple/api/couple";
 import { Users } from "lucide-react";
-import { useIntelligence } from "@/shared/lib/intelligence";
-import { BottomNav } from "../../../shared/ui";
+import { BottomNav, LoadError } from "../../../shared/ui";
+import { cantLoad } from "@/shared/lib/loadState";
+import WhoCanSee from "@/individual/requests/banks/WhoCanSee";
+import { isTooFew, useBankChoices } from "@/individual/requests/banks/banks";
 import NamedBidderConsent from "../components/NamedBidderConsent";
 import SharingNotice from "../components/SharingNotice";
 import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
+import { IncomeStep } from "../income/IncomeStep";
+import { WhatBanksSee } from "../income/WhatBanksSee";
+import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
+import {
+  currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
+} from "../lib/currency";
+import { AmountField, CurrencySelect } from "../components/AmountField";
+import { PaidIn } from "../components/PaidIn";
+import { formatAmount } from "@/shared/lib/format";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
 import { DRAFT_VERSION, type RequestDraft } from "../api/draft";
-import { COLORS, type CatalogProduct, type CatalogQuestion } from "../catalog/types";
+import { COLORS } from "../catalog/colors";
+import type { CatalogProduct, CatalogQuestion } from "../catalog/types";
 import { PRODUCT_ICONS } from "../catalog/icons";
 import { offered, productForLink, useCatalog } from "../catalog/useCatalog";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
 /* ─── Product catalogue ─────────────────────────────────────
    Products, their limits and questions, and the quiz come from the catalogue
@@ -73,9 +86,34 @@ function activeAnswers(p: Product, answers: Record<string, string>): Record<stri
   return out;
 }
 
+/** The price, what is financed and the client's part, once there is a price. */
+function splitOf(q: Question, answers: Record<string, string>): Split | null {
+  const cost = q.type === "financing" && q.costKey ? answers[q.costKey] : undefined;
+  return cost ? { cost: Number(cost), financing: Number(answers["__amount"] || 0), contribution: Number(answers["deposit_amount"] || 0) } : null;
+}
+const splitAnswers = (q: Question, s: Split): Record<string, string> =>
+  ({ [q.costKey!]: String(s.cost), __amount: String(s.financing), deposit_amount: String(s.contribution) });
+
+const isAmount = (q: Question) => q.type === "amount" || q.type === "financing";
+
+/** The same request in another currency: about the same money, inside the limits. */
+function inOther(p: Product, answers: Record<string, string>, from: string, to: string, fx?: Rates): Record<string, string> {
+  if (from === to) return { ...answers, __currency: to };
+  const q = p.questions.map(x => resolveQuestion(x, answers)).find(isAmount);
+  const split = q ? splitOf(q, answers) : null;
+  if (q && split) return { ...answers, ...splitAnswers(q, movedSplit(split, from, to, p, fx)), __currency: to };
+  return { ...answers, __currency: to, ...(answers["__amount"] && { __amount: String(moved(Number(answers["__amount"]), from, to, p, fx)) }) };
+}
+
+/** Without an amount: the currency it was in can no longer be chosen, and the number alone would be read as another one. */
+function withoutAmount(p: Product, answers: Record<string, string>): Record<string, string> {
+  const gone = new Set(["__amount", "__currency", "deposit_amount", ...p.questions.flatMap(q => (q.costKey ? [q.costKey] : []))]);
+  return Object.fromEntries(Object.entries(answers).filter(([k]) => !gone.has(k)));
+}
+
 /* ─── Helpers ────────────────────────────────────────────── */
-function fmtMUR(n: number) {
-  return `MUR ${new Intl.NumberFormat("en-MU").format(n)}`;
+function fmtHome(n: number) {
+  return `${homeCurrency()} ${new Intl.NumberFormat(locale()).format(n)}`;
 }
 
 function buildPurpose(answers: Record<string, string>): string {
@@ -88,7 +126,7 @@ function buildPurpose(answers: Record<string, string>): string {
 /* ─── Single question screen ─────────────────────────────── */
 function QuestionScreen({
   question: rawQuestion, product, answers, onAnswer, onAdvance, onBack, onSkip,
-  questionNum, totalQuestions,
+  questionNum, totalQuestions, currency, currencies, onCurrency, fx, below,
 }: {
   question:        Question;
   product:         Product;
@@ -99,6 +137,13 @@ function QuestionScreen({
   onSkip?:         () => void;
   questionNum:     number;
   totalQuestions:  number;
+  currency:        string;
+  /** Those this client can choose. */
+  currencies:      string[];
+  onCurrency:      (to: string) => void;
+  fx?:             Rates;
+  /** Under the amount: the currency of their pay, and what an exchange rate can do. */
+  below?:          React.ReactNode;
 }) {
   const question = resolveQuestion(rawQuestion, answers);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -111,16 +156,16 @@ function QuestionScreen({
   }, [question.key, answers]);
 
   // For amount/term: read from __amount/__term special keys
-  const amountVal = Number(answers["__amount"] || product.defaultAmount);
+  const range = limitsIn(product, currency, fx);
+  const amountVal = Number(answers["__amount"] || range.defaultAmount);
   const termVal   = Number(answers["__term"]   || product.defaultTerm);
 
   // Price / financing / own contribution, for asset finance.
-  const limits = { minFinancing: product.minAmount, maxFinancing: product.maxAmount };
-  const costAnswer = question.costKey ? answers[question.costKey] : undefined;
-  const split: Split | null = question.type === "financing" && costAnswer
-    ? { cost: Number(costAnswer), financing: Number(answers["__amount"] || 0), contribution: Number(answers["deposit_amount"] || 0) }
-    : null;
-  const splitError = question.type === "financing" ? splitProblem(split, limits, fmtMUR) : null;
+  const limits = { minFinancing: range.minAmount, maxFinancing: range.maxAmount };
+  const split = splitOf(question, answers);
+  const splitError = question.type === "financing" ? splitProblem(split, limits, (n) => formatAmount(n, currency)) : null;
+  // A loan's other figures, such as a turnover, are in rupees whatever it is asked in.
+  const worded = (t: string) => (needsIncome(product.type) && !isAmount(question) ? t : inCurrency(t, currency));
 
   const choicesDone = question.type === "choices" && (question.groups ?? []).every(g => !!answers[g.key]);
 
@@ -133,8 +178,9 @@ function QuestionScreen({
     : !!localVal.trim();
 
   const handleContinue = () => {
+    if (question.type === "financing") onAnswer("__currency", currency);
     if (question.type === "financing" || question.type === "choices") { onAdvance(); return; }
-    if (question.type === "amount") { onAnswer("__amount", String(amountVal)); onAdvance(); return; }
+    if (question.type === "amount") { onAnswer("__currency", currency); onAnswer("__amount", String(amountVal)); onAdvance(); return; }
     if (question.type === "term")   { onAnswer("__term",   String(termVal));   onAdvance(); return; }
     onAnswer(question.key, localVal);
     onAdvance();
@@ -162,30 +208,21 @@ function QuestionScreen({
 
       {/* Question */}
       <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">
-        {question.question}
+        {worded(question.question)}
       </h2>
       {question.subtext && (
         // The catalogue's wording may promise "not your name": true only while the name is not shown on posting.
-        <p className="text-[13px] text-muted mb-6">{namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, "")}</p>
+        <p className="text-[13px] text-muted mb-6">{worded(namePrivate ? question.subtext : question.subtext.replace(/\s*[—,-]\s*not your name/i, ""))}</p>
       )}
       {!question.subtext && <div className="mb-6" />}
 
       {/* Input */}
       <div className="flex-1">
 
-        {/* Amount slider */}
         {question.type === "amount" && (
-          <div className="space-y-4">
-            <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(amountVal)}</div>
-            <input type="range" min={product.minAmount} max={product.maxAmount} step={product.minAmount} value={amountVal}
-              onChange={e => onAnswer("__amount", e.target.value)} className="w-full" />
-            <div className="flex justify-between text-[11px] text-muted">
-              <span>{fmtMUR(product.minAmount)}</span><span>{fmtMUR(product.maxAmount)}</span>
-            </div>
-            <input type="number" value={amountVal}
-              onChange={e => onAnswer("__amount", String(Math.min(product.maxAmount, Math.max(product.minAmount, Number(e.target.value)))))}
-              className="w-full bg-surface border border-ink/10 rounded-xl px-4 py-3 text-[16px] font-bold text-ink outline-hidden focus:border-ficium transition-colors" />
-          </div>
+          <AmountField value={amountVal} currency={currency} currencies={currencies} min={range.minAmount} max={range.maxAmount}
+            onAmount={(n) => { onAnswer("__currency", currency); onAnswer("__amount", String(n)); }}
+            onCurrency={onCurrency} />
         )}
 
         {question.type === "choices" && (
@@ -215,16 +252,21 @@ function QuestionScreen({
 
         {question.type === "financing" && question.costKey && (
           <>
-            <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits}
+            <div className="mb-5 -mt-4">{below}</div>
+            {currencies.length > 1 && (
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <span className="text-[14px] text-ink">Currency</span>
+                <CurrencySelect value={currency} currencies={currencies} onChange={onCurrency} />
+              </div>
+            )}
+            <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits} currency={currency}
               typicalMaxPct={product.typicalMaxFinancedPct}
-              onChange={(s) => {
-                onAnswer(question.costKey!, String(s.cost));
-                onAnswer("__amount", String(s.financing));
-                onAnswer("deposit_amount", String(s.contribution));
-              }} />
+              onChange={(s) => { for (const [k, v] of Object.entries({ ...splitAnswers(question, s), __currency: currency })) onAnswer(k, v); }} />
             {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
           </>
         )}
+
+        {question.type === "amount" && below}
 
         {/* Term slider */}
         {question.type === "term" && (
@@ -313,9 +355,9 @@ function draftSummary(d: RequestDraft, products: Product[]): string {
   const p = d.productType ? products.find(x => x.code === d.productType) ?? products.find(x => x.type === d.productType) : null;
   if (p) {
     const amt = Number(d.answers["__amount"]);
-    return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${fmtMUR(amt)}` : p.label;
+    return Number.isFinite(amt) && amt > 0 ? `${p.label}, ${formatAmount(amt, d.answers["__currency"])}` : p.label;
   }
-  if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtMUR(d.quizAmount)}`;
+  if (d.selectedTypes.length > 1) return `${d.selectedTypes.length} products, ${fmtHome(d.quizAmount)}`;
   return "Finding the right product for you";
 }
 function withSummary(d: RequestDraft, products: Product[]): RequestDraft { return { ...d, summary: draftSummary(d, products) }; }
@@ -323,8 +365,8 @@ function withSummary(d: RequestDraft, products: Product[]): RequestDraft { retur
 export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { data: profile, isLoading: profileLoading } = useProfile();
-  const { getRates } = useIntelligence();
+  const profileQ = useProfile();
+  const { data: profile, isLoading: profileLoading } = profileQ;
 
   // The catalogue: products offered, their questions, the quiz.
   const { catalog, loading: catalogLoading } = useCatalog();
@@ -367,6 +409,48 @@ export default function NewRequest() {
   const setAgreed = (v: boolean) => setAgreedTo(v ? posted.join() : "");
   const mustAgree = !anonymous && !agreed;
 
+  // Loans, cards and overdrafts: what the client earns comes before the review, and is part of it.
+  const credit = stage === "review" && !!product && needsIncome(product.type);
+  // A loan in another currency depends on what the client is paid in: what they just said, else their profile.
+  const home = homeCurrency();
+  const offeredIn = product ? currenciesFor(product, catalog.fx) : [home];
+  const payMatters = !!product && (stage === "questions" || stage === "review") && needsIncome(product.type) && offeredIn.length > 1;
+  const income = useIncome(credit || payMatters);
+  const [changeIncome, setChangeIncome] = useState(false);
+  const saidPay = answers["__paid_in"] || income.data?.income_currency;
+  const paidIn = saidPay || (payMatters && answers["__currency"]) || home;
+  const currencies = product ? currenciesPaidIn(product, catalog.fx, payMatters ? paidIn : home) : [home];
+  // An amount kept without its currency (an older draft) is in rupees.
+  const askedIn = answers["__currency"] || (answers["__amount"] ? home : undefined);
+  const currency = currencyOf(askedIn, currencies, payMatters ? paidIn : home);
+  const [notice, setNotice] = useState<string | null>(null);
+  const changeCurrency = (to: string, also: Record<string, string> = {}) => {
+    if (!product) return;
+    setNotice(null);
+    setAnswers(prev => ({ ...inOther(product, prev, currency, to, catalog.fx), ...also }));
+  };
+  // Asked in a currency that can no longer be chosen (another pay, or no rate today): the amount is worked out again, or
+  // asked again without a rate. The number alone is never read as another currency.
+  const lost = !!product && !catalogLoading && (!payMatters || !!saidPay) && !!askedIn && !currencies.includes(askedIn) ? askedIn : null;
+  useEffect(() => {
+    if (!lost || !product) return;
+    const known = lost === home || !!catalog.fx?.[lost];
+    setNotice(known ? `This is now in ${currency}. Check the amount.` : `You can't ask for this in ${lost} today. Enter the amount again.`);
+    setAnswers(prev => (known ? inOther(product, prev, lost, currency, catalog.fx) : withoutAmount(product, prev)));
+    setQIndex(Math.max(0, product.questions.findIndex(isAmount)));
+    setStage("questions");
+  }, [lost, product, currency, home, catalog.fx]);
+  const exchange = payMatters && product ? exchangeNote(product, currency, paidIn) : null;
+  const amount = Number(answers["__amount"] || (product ? limitsIn(product, currency, catalog.fx).defaultAmount : 0));
+  const ask: Ask = {
+    // Held against pay, which is in rupees.
+    productType: product?.type ?? "", amount: amount * rateOf(currency, catalog.fx),
+    termMonths: Number(answers["__term"] || product?.defaultTerm || 0),
+  };
+  const askIncome = credit && !!income.data && (changeIncome || !income.data.current || (!!answers["__paid_in"] && answers["__paid_in"] !== income.data.income_currency));
+  const seen = useSeen(ask, credit && !!income.data?.current && !askIncome);
+  const incomeReady = !credit || !!seen.data;
+
   // "Not sure what fits?" quiz state
   const [monthlyAmount, setMonthlyAmount] = useState(5_000);
   const [quizStep,    setQuizStep]    = useState(0);
@@ -383,14 +467,19 @@ export default function NewRequest() {
   const [multiTermMonths,setMultiTermMonths]= useState(24);
   const [wantsMonthly,   setWantsMonthly]   = useState(false);
 
+  // Who may see it. null: as on their own list, which the server applies too.
+  const [leftOut, setLeftOut] = useState<string[] | null>(null);
+  const banks = useBankChoices(stage === "allocate" ? "mixed_portfolio" : product?.type, stage === "review" || stage === "allocate");
+  const tooFewBanks = !!banks.data && isTooFew(banks.data, leftOut);
+
   // ── Draft: saved as they go; leaving asks keep going / save / delete ──
   const snapshot = useMemo<RequestDraft>(() => withSummary({
     v: DRAFT_VERSION, stage, productType: product?.code ?? null, qIndex, answers, isJoint, partnerEmail,
     deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
-    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly,
+    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly, leftOut,
   }, PRODUCTS), [PRODUCTS, stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
        quizStep, quizScores, quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose,
-       multiTermMonths, wantsMonthly]);
+       multiTermMonths, wantsMonthly, leftOut]);
   const draft = useRequestDraft(snapshot, stage !== "product" && !submitted && !submitting);
 
   const restoreDraft = (d: RequestDraft) => {
@@ -407,7 +496,7 @@ export default function NewRequest() {
     setQuizAmount(d.quizAmount); setBucket(d.bucket as RiskBucket | null);
     setSelectedTypes(d.selectedTypes as ProductType[]); setAllocationMode(d.allocationMode as AllocationMode);
     setLineAmounts(d.lineAmounts); setMultiPurpose(d.multiPurpose); setMultiTermMonths(d.multiTermMonths);
-    setWantsMonthly(d.wantsMonthly);
+    setWantsMonthly(d.wantsMonthly); setLeftOut(d.leftOut ?? null);
     setStage(d.stage as typeof stage);
     draft.resumed();
   };
@@ -474,6 +563,7 @@ export default function NewRequest() {
       namedBidderConsent: namedConsent && bid.length > 0,
       namedBidderFields: bid,
       shareOnPosting: agreed ? posted : [],
+      ...(leftOut && { excludedBanks: leftOut }),
     });
     if (!result.ok) { setError(result.error); setSubmitting(false); return; }
     void draft.complete();
@@ -539,19 +629,12 @@ export default function NewRequest() {
     const matched = found ? toProduct(found) : null;
     if (matched) {
       setProduct(matched);
-      setAnswers({ __amount: String(matched.defaultAmount), __term: String(matched.defaultTerm) });
+      setAnswers({ __term: String(matched.defaultTerm) });
       setQIndex(0);
       setStage("questions");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the draft and catalogue are known
   }, [searchParams, draftChecked, catalogLoading]);
-
-  const selectProduct = (p: Product) => {
-    setProduct(p);
-    setAnswers({ __amount: String(p.defaultAmount), __term: String(p.defaultTerm) });
-    setQIndex(0);
-    setStage("questions");
-  };
 
   const handleBack = () => {
     if (qIndex === 0) { navigate("/dashboard"); }
@@ -571,12 +654,17 @@ export default function NewRequest() {
   const submit = async () => {
     if (!product) return;
     setSubmitting(true); setError(null);
-    const amount      = Number(answers["__amount"] || product.defaultAmount);
+    const partner = isJoint ? partnerEmail.trim() : "";
+    if (isJoint && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(partner)) {
+      setError("Enter your partner's email address, or switch the joint request off."); setSubmitting(false); return;
+    }
     const termMonths  = Number(answers["__term"]   || product.defaultTerm);
     const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
       amount,
+      currency,
+      joint: isJoint,
       purpose:             buildPurpose(activeAnswers(product, answers)),
       preferredTermMonths: termMonths,
       decisionDeadline,
@@ -586,18 +674,19 @@ export default function NewRequest() {
       namedBidderConsent: namedConsent && bid.length > 0,
       namedBidderFields: bid,
       shareOnPosting: agreed ? posted : [],
+      ...(leftOut && { excludedBanks: leftOut }),
     });
-    if (!result.ok) { setError(result.error); setSubmitting(false); return; }
+    if (!result.ok) { setError(result.error); setSubmitting(false); if (credit) void income.refetch(); return; }
 
-    if (isJoint && partnerEmail.trim()) {
+    if (partner) {
       const inviteResult = await createInvitation({
         requestId: result.requestId,
-        invitedEmail: partnerEmail.trim(),
+        invitedEmail: partner,
       });
       setInviteNote(
         inviteResult.ok
-          ? `Invitation sent to ${partnerEmail.trim()}.`
-          : `Request posted, but the invite couldn't be sent: ${inviteResult.error}. You can invite your partner from the request page.`,
+          ? `We emailed ${partner}. Banks see your request once they agree.`
+          : `The invitation didn't go out: ${inviteResult.error} Send it again from the request, or go ahead alone.`,
       );
     }
 
@@ -618,9 +707,8 @@ export default function NewRequest() {
         <div className="w-20 h-20 rounded-full bg-success-tint grid place-items-center mx-auto mb-6">
           <CheckCircle2 size={40} className="text-success-strong" />
         </div>
-        <h2 className="font-display text-3xl font-bold text-ink mb-2">Request posted!</h2>
-        <p className="text-muted text-[15px]">Providers are reviewing your request. You'll be notified when offers arrive.</p>
-        {inviteNote && <p className="text-ficium text-[13px] mt-3 font-medium max-w-xs mx-auto">{inviteNote}</p>}
+        <h2 className="font-display text-3xl font-bold text-ink mb-2">{inviteNote ? "Request saved" : "Request posted!"}</h2>
+        <p className="text-muted text-[15px] max-w-xs mx-auto">{inviteNote ?? "Providers are reviewing your request. You'll be notified when offers arrive."}</p>
         <p className="text-muted text-[13px] mt-2">Redirecting to dashboard…</p>
       </div>
     </div>
@@ -664,6 +752,9 @@ export default function NewRequest() {
         {stage === "product" && (draft.load.status === "loading" || catalogLoading) && (
           <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>
         )}
+        {stage === "product" && !catalogLoading && (draft.load.status === "failed" || cantLoad(profileQ)) && (
+          <LoadError what="Your application" of={[profileQ, { isLoadingError: draft.load.status === "failed", refetch: draft.reload }]} />
+        )}
         {stage === "product" && !catalogLoading && draft.load.status === "found" && (
           <ResumeDraftCard summary={draftSummary(draft.load.saved.draft, PRODUCTS)} updatedAt={draft.load.saved.updatedAt}
             onResume={() => { if (draft.load.status === "found") restoreDraft(draft.load.saved.draft); }}
@@ -671,7 +762,7 @@ export default function NewRequest() {
         )}
 
         {/* ── Product picker ── */}
-        {stage === "product" && !catalogLoading && draft.load.status === "none" && (
+        {stage === "product" && !catalogLoading && draft.load.status === "none" && !cantLoad(profileQ) && (
           <div>
             {QUIZ.enabled && <button
               type="button"
@@ -691,28 +782,19 @@ export default function NewRequest() {
             <p className="text-[14px] text-muted mb-5">What are you looking for?</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {PRODUCTS.map(p => {
-                const rates = getRates(p.type);
-                const Icon  = p.icon;
+                const Icon = p.icon;
                 return (
-                  <button key={p.code} onClick={() => selectProduct(p)}
-                    className="bg-white border border-ink/6 rounded-2xl p-5 text-left hover:border-ficium/30 hover:shadow-md transition-all group">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className={`w-10 h-10 rounded-xl grid place-items-center ${p.iconBg}`}>
-                        <Icon size={18} className={p.color} />
-                      </div>
-                      {rates && (
-                        <div className="flex items-center gap-1 bg-ficium/6 px-2 py-1 rounded-pill">
-                          <BarChart2 size={10} className="text-ficium" />
-                          <span className="text-[10px] font-bold text-ficium">{rates.avg_rate_pct}% avg</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="font-display text-[16px] font-bold text-ink mb-1">{p.label}</div>
-                    <div className="text-[12px] text-muted leading-snug">{p.hint}</div>
-                    <div className="mt-3 flex items-center gap-1 text-[12px] font-semibold text-ficium opacity-0 group-hover:opacity-100 transition-opacity">
-                      Select <ArrowRight size={12} />
-                    </div>
-                  </button>
+                  <Link key={p.code} to={`/products/${p.code}`}
+                    className="flex items-center gap-4 bg-white border border-ink/6 rounded-2xl p-5 no-underline hover:border-ficium/30 hover:shadow-md transition-all">
+                    <span aria-hidden className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${p.iconBg}`}>
+                      <Icon size={18} className={p.color} />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-display text-[16px] font-bold text-ink mb-1">{p.label}</span>
+                      <span className="block text-[12px] text-muted leading-snug">{p.hint}</span>
+                    </span>
+                    <ArrowRight size={16} aria-hidden className="text-ficium shrink-0" />
+                  </Link>
                 );
               })}
             </div>
@@ -747,11 +829,11 @@ export default function NewRequest() {
             <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">How much can you set aside monthly?</h2>
             <p className="text-[13px] text-muted mb-6">You can adjust this later</p>
             <div className="flex-1 space-y-4">
-              <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(monthlyAmount)}<span className="text-[14px] text-muted font-medium">/mo</span></div>
+              <div className="text-[32px] font-display font-extrabold text-ficium">{fmtHome(monthlyAmount)}<span className="text-[14px] text-muted font-medium">/mo</span></div>
               <input type="range" min={2_000} max={200_000} step={1_000} value={monthlyAmount}
                 onChange={e => setMonthlyAmount(Number(e.target.value))} className="w-full" />
               <div className="flex justify-between text-[11px] text-muted">
-                <span>{fmtMUR(2_000)}</span><span>{fmtMUR(200_000)}</span>
+                <span>{fmtHome(2_000)}</span><span>{fmtHome(200_000)}</span>
               </div>
             </div>
             <div className="flex gap-3 mt-8">
@@ -787,11 +869,11 @@ export default function NewRequest() {
                   <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-ink mb-2 leading-tight">How much are you looking to invest?</h2>
                   <p className="text-[13px] text-muted mb-6">A rough figure is fine — you can adjust it later</p>
                   <div className="flex-1 space-y-4">
-                    <div className="text-[32px] font-display font-extrabold text-ficium">{fmtMUR(quizAmount)}</div>
+                    <div className="text-[32px] font-display font-extrabold text-ficium">{fmtHome(quizAmount)}</div>
                     <input type="range" min={10_000} max={10_000_000} step={10_000} value={quizAmount}
                       onChange={e => setQuizAmount(Number(e.target.value))} className="w-full" />
                     <div className="flex justify-between text-[11px] text-muted">
-                      <span>{fmtMUR(10_000)}</span><span>{fmtMUR(10_000_000)}</span>
+                      <span>{fmtHome(10_000)}</span><span>{fmtHome(10_000_000)}</span>
                     </div>
                   </div>
                   <div className="flex gap-3 mt-8">
@@ -924,7 +1006,7 @@ export default function NewRequest() {
           <div>
             <div className="mb-6">
               <p className="text-[13px] text-muted mb-2">{selectedTypes.includes("savings_plan") ? "Lump-sum total (separate from Monthly Plan below)" : "Total amount"}</p>
-              <div className="text-[32px] font-display font-extrabold text-ficium mb-2">{fmtMUR(quizAmount)}</div>
+              <div className="text-[32px] font-display font-extrabold text-ficium mb-2">{fmtHome(quizAmount)}</div>
               <input type="range" min={10_000} max={10_000_000} step={10_000} value={quizAmount}
                 onChange={e => setQuizAmount(Number(e.target.value))} className="w-full" />
             </div>
@@ -995,7 +1077,7 @@ export default function NewRequest() {
 
             {allocationMode === "client_specified" && !allocationValid && (
               <p className="text-[12px] text-warning-strong mb-4">
-                {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtMUR(lineAmountSum)} — needs to match the total ({fmtMUR(quizAmount)}).
+                {selectedTypes.includes("savings_plan") ? "Lump-sum lines" : "Lines"} add up to {fmtHome(lineAmountSum)} — needs to match the total ({fmtHome(quizAmount)}).
               </p>
             )}
 
@@ -1013,7 +1095,8 @@ export default function NewRequest() {
             </div>
 
             {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mb-4" />}
-            <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mb-6" />
+            <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mb-4" />
+            <WhoCanSee choices={banks} leftOut={leftOut} onChange={setLeftOut} className="mb-6" />
 
             {error && (
               <div className="flex items-center gap-2 text-danger-strong text-[13px] mb-4">
@@ -1025,7 +1108,7 @@ export default function NewRequest() {
               <button onClick={() => setStage("recommend")} className="px-5 py-3.5 rounded-2xl border border-ink/10 text-[13px] font-semibold text-muted hover:bg-ink/3 transition-colors">
                 Back
               </button>
-              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || mustAgree || selectedTypes.length < 2}
+              <button onClick={submitMultiProduct} disabled={!allocationValid || !multiPurpose.trim() || submitting || mustAgree || tooFewBanks || selectedTypes.length < 2}
                 className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-2xl transition-colors text-[14px] shadow-ficium">
                 {submitting ? <Loader2 size={16} className="animate-spin" /> : <>Post request <ArrowRight size={15} /></>}
               </button>
@@ -1052,11 +1135,31 @@ export default function NewRequest() {
             onSkip={!currentQ.required ? handleSkip : undefined}
             questionNum={qIndex + 1}
             totalQuestions={questions.length}
+            currency={currency}
+            currencies={currencies}
+            onCurrency={changeCurrency}
+            fx={catalog.fx}
+            below={<>
+              {payMatters && <PaidIn value={paidIn} home={home} currencies={payCurrencies(catalog.fx, paidIn)}
+                hint={product.currencyRule === "pay" ? "You borrow in that one." : product.currencyRule === "pay_or_mur" ? "You can borrow in it." : ""}
+                onChange={(to) => changeCurrency(offeredIn.includes(to) ? to : home, { __paid_in: to })} />}
+              {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
+              {notice && <p role="status" className="mt-4 text-[14px] text-warning-strong">{notice}</p>}
+            </>}
           />
         )}
 
         {/* ── Review ── */}
-        {stage === "review" && product && (
+        {credit && !income.data && (income.isError
+          ? <div role="alert" className="py-10 text-center text-[14px] text-ink">{income.error.message}{" "}
+              <button type="button" onClick={() => void income.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></div>
+          : <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>)}
+        {askIncome && product && income.data && (
+          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={product.exampleRatePct ?? 9} fx={catalog.fx}
+            paidIn={answers["__paid_in"] || income.data.income_currency} editing={changeIncome}
+            onDone={() => { setChangeIncome(false); setAnswers(({ __paid_in: _saved, ...rest }) => rest); }} />
+        )}
+        {stage === "review" && product && !askIncome && (!credit || income.data) && (
           <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-ink/6 shadow-xs overflow-hidden">
               <div className="bg-linear-to-r from-ficium to-ficium-deep px-6 py-5">
@@ -1065,15 +1168,25 @@ export default function NewRequest() {
               </div>
 
               <div className="px-6 py-5 space-y-3">
-                <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={fmtMUR(Number(answers["__amount"] || product.defaultAmount))} />
-                {answers["__term"] && product.type !== "credit_card" && product.type !== "fixed_deposit" && (
+                <ReviewRow label={isAssetFinance(product, answers) ? "Financing" : "Amount"} value={formatAmount(amount, currency)} />
+                {answers["__term"] && !["credit_card", "fixed_deposit", "savings_account"].includes(product.type) && (
                   <ReviewRow label="Term" value={`${answers["__term"]} months`} />
                 )}
                 {Object.entries(activeAnswers(product, answers))
                   .filter(([k, v]) => v && !k.startsWith("__"))
-                  .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v)} />)
+                  .map(([k, v]) => <ReviewRow key={k} label={reviewLabel(k)} value={reviewValue(k, v, currency)} />)
                 }
               </div>
+
+              {credit && (
+                <div className="px-6 pb-5">
+                  {seen.data ? <WhatBanksSee seen={seen.data} anonymous={anonymous && !namedConsent} onEdit={() => setChangeIncome(true)} />
+                    : seen.isError ? <p role="alert" className="text-[14px] text-ink">{seen.error.message}{" "}
+                        <button type="button" onClick={() => void seen.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></p>
+                      : <Loader2 size={20} className="text-ficium animate-spin" />}
+                  {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
+                </div>
+              )}
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden">
                 <button
@@ -1086,7 +1199,7 @@ export default function NewRequest() {
                   </div>
                   <div className="flex-1 text-left">
                     <p className="text-[13px] font-semibold text-ink">Make this a joint request</p>
-                    <p className="text-[11px] text-muted mt-0.5">Invite a spouse to apply together</p>
+                    <p className="text-[11px] text-muted mt-0.5">Ask together with your partner, on both incomes</p>
                   </div>
                   <div className={["w-10 h-6 rounded-pill flex items-center px-0.5 transition-colors shrink-0", isJoint ? "bg-ficium justify-end" : "bg-ink/15 justify-start"].join(" ")}>
                     <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
@@ -1096,13 +1209,14 @@ export default function NewRequest() {
                   <div className="px-4 pb-4 pt-1 bg-white">
                     <input
                       type="email"
+                      aria-label="Partner's email"
                       value={partnerEmail}
                       onChange={e => setPartnerEmail(e.target.value)}
                       placeholder="partner@email.com"
                       className="w-full bg-surface border border-ink/10 rounded-xl px-4 py-3 text-[14px] text-ink placeholder:text-muted/50 outline-hidden focus:border-ficium transition-colors"
                     />
                     <p className="text-[11px] text-muted mt-2">
-                      They'll need to verify their identity and confirm a marriage certificate before the request goes to market.
+                      We email them a link. Banks see the request once they have checked their ID and agreed. You can still go ahead alone.
                     </p>
                   </div>
                 )}
@@ -1110,6 +1224,7 @@ export default function NewRequest() {
 
               {!anonymous && <SharingNotice items={posted} early={bid} agreed={agreed} onChange={setAgreed} className="mx-6 mb-5" />}
               <NamedBidderConsent items={bid} checked={namedConsent} onChange={setNamedConsent} className="mx-6 mb-5" />
+              <WhoCanSee choices={banks} leftOut={leftOut} onChange={setLeftOut} className="mx-6 mb-5" />
 
               <div className="mx-6 mb-5 rounded-xl border border-line overflow-hidden bg-white px-4 py-3.5">
                 <div className="flex items-center gap-3 mb-3">
@@ -1157,7 +1272,7 @@ export default function NewRequest() {
               )}
 
               <div className="px-6 pb-6 flex gap-3">
-                <button onClick={submit} disabled={submitting || mustAgree}
+                <button onClick={submit} disabled={submitting || mustAgree || tooFewBanks || !incomeReady}
                   className="flex-1 flex items-center justify-center gap-2 bg-ficium hover:bg-ficium-deep text-white font-bold py-3.5 rounded-2xl transition-colors text-[15px] disabled:opacity-60 shadow-ficium">
                   {submitting ? <><Loader2 size={16} className="animate-spin" /> Posting…</> : <><CheckCircle2 size={16} /> Post request</>}
                 </button>
@@ -1185,8 +1300,14 @@ const REVIEW_LABELS: Record<string, string> = {
 const MONEY_KEYS = new Set(["property_value", "vehicle_value", "asset_value", "deposit_amount", "annual_turnover",
   "credit_limit", "target_amount", "monthly_contribution"]);
 function reviewLabel(k: string): string { return REVIEW_LABELS[k] ?? k.replace(/_/g, " "); }
-function reviewValue(k: string, v: string): string {
-  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? fmtMUR(Number(v)) : v;
+/** Asked in rupees, whatever the request is in. */
+const HOME_KEYS = new Set(["annual_turnover", "credit_limit"]);
+function reviewValue(k: string, v: string, currency: string): string {
+  return MONEY_KEYS.has(k) && /^\d+$/.test(v) ? formatAmount(Number(v), HOME_KEYS.has(k) ? homeCurrency() : currency) : v;
+}
+
+function ExchangeNote({ children }: { children: string }) {
+  return <p className="mt-4 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-[14px] text-warning-strong leading-relaxed">{children}</p>;
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {

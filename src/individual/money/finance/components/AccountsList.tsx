@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { Landmark, Wallet, PiggyBank, Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { formatAmount } from "@/shared/lib/format";
+import { cantLoad } from "@/shared/lib/loadState";
+import { LoadError } from "@/shared/ui/LoadError";
 import { useAccounts, useDeleteAccount } from "@/individual/money/finance/hooks/useAccounts";
 import { ACCOUNT_TYPE_LABELS } from "@/individual/money/finance/types";
 import type { Account, AccountType } from "@/individual/money/finance/types";
@@ -14,25 +16,30 @@ const ICONS: Record<AccountType, React.ElementType> = {
 };
 
 export default function AccountsList({ reportingCurrency }: { reportingCurrency: string }) {
-  const { data: accounts, isLoading } = useAccounts();
+  const query = useAccounts();
+  const accounts = query.data;
   const { mutateAsync: deleteAccount, isPending: deleting } = useDeleteAccount();
   const [editing, setEditing] = useState<Account | null | "new">(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const handleDelete = async (account: Account) => {
     if (!confirm(`Remove ${account.institutionName}? This can't be undone.`)) return;
     setDeletingId(account.id);
-    await deleteAccount(account.id);
+    const { ok } = await deleteAccount(account.id);
+    setProblem(ok ? null : `${account.institutionName} couldn't be removed. Check your connection and try again.`);
     setDeletingId(null);
   };
 
-  if (isLoading) {
+  if (cantLoad(query)) return <LoadError what="Your bank accounts" of={[query]} />;
+  if (!accounts) {
     return <div className="py-10 grid place-items-center"><Loader2 size={24} className="text-ficium animate-spin" /></div>;
   }
 
   return (
     <div className="space-y-3">
-      {(!accounts || accounts.length === 0) && (
+      {problem && <p role="alert" className="text-[13px] text-danger-strong px-1">{problem}</p>}
+      {accounts.length === 0 && (
         <div className="bg-white rounded-[22px] border border-dashed border-ink/15 p-8 text-center">
           <Wallet size={22} className="mx-auto text-muted mb-2" />
           <div className="text-[14px] font-semibold text-ink">No bank accounts yet</div>
@@ -40,7 +47,7 @@ export default function AccountsList({ reportingCurrency }: { reportingCurrency:
         </div>
       )}
 
-      {accounts?.map((a) => {
+      {accounts.map((a) => {
         const Icon = ICONS[a.accountType];
         return (
           <div key={a.id} className="bg-white rounded-[22px] border border-ink/6 shadow-xs px-5 py-4 flex items-center gap-3">

@@ -1,6 +1,8 @@
 // src/individual/money/networth/api/snapshot.ts
 // Real financial snapshot — assets, liabilities, cashflow
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api, need } from "@/shared/lib/api";
+import type { Currency } from "@/individual/money/finance/types";
+import { homeCurrency } from "@/shared/settings/home";
 
 export type FinancialSnapshot = {
   /** false when no snapshot row exists yet for this user (ZERO fallback). */
@@ -30,6 +32,8 @@ export type FinancialSnapshot = {
   monthlyLoanPayments:number;
   monthlySavings:     number;
   // Meta
+  /** What the client chose to see their accounts and investments in. */
+  currency:           Currency;
   snapshotDate:       string;
   updatedAt:          string;
 };
@@ -59,21 +63,16 @@ const ZERO: FinancialSnapshot = {
   vehicleLoanBalance: 0, otherLiabilities: 0, totalLiabilities: 0,
   netWorth: 0, debtToIncomeRatio: 0,
   monthlyIncome: 0, monthlyExpenses: 0, monthlyLoanPayments: 0, monthlySavings: 0,
+  get currency() { return homeCurrency(); },
   snapshotDate: new Date().toISOString().split("T")[0],
   updatedAt: new Date().toISOString(),
 };
 
+type SnapshotRow = Record<string, number | string | null>;
+
 export async function getSnapshot(): Promise<FinancialSnapshot> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return ZERO;
-
-  const { data, error } = await supabase
-    .from("client_financial_snapshot")
-    .select("*")
-    .eq("client_id", user.id)
-    .maybeSingle();
-
-  if (error || !data) return ZERO;
+  const data = need(await api.get<SnapshotRow | null>("/finance/snapshot"));
+  if (!data) return ZERO;
 
   return {
     exists: true,
@@ -97,30 +96,13 @@ export async function getSnapshot(): Promise<FinancialSnapshot> {
     monthlyExpenses:     Number(data.monthly_expenses      ?? 0),
     monthlyLoanPayments: Number(data.monthly_loan_payments ?? 0),
     monthlySavings:      Number(data.monthly_savings       ?? 0),
-    snapshotDate:        data.snapshot_date ?? new Date().toISOString().split("T")[0],
-    updatedAt:           data.updated_at   ?? new Date().toISOString(),
+    currency:            (data.currency as Currency | null) ?? homeCurrency(),
+    snapshotDate:        String(data.snapshot_date ?? new Date().toISOString().split("T")[0]),
+    updatedAt:           String(data.updated_at    ?? new Date().toISOString()),
   };
 }
 
 export async function upsertSnapshot(input: SnapshotInput): Promise<{ ok: boolean; error?: string }> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return { ok: false, error: "Not signed in." };
-
-  const { error } = await supabase
-    .from("client_financial_snapshot")
-    .upsert({
-      client_id:         user.id,
-      cash_savings:      input.cashSavings,
-      fixed_deposits:    input.fixedDeposits,
-      investments_value: input.investmentsValue,
-      property_value:    input.propertyValue,
-      vehicle_value:     input.vehicleValue,
-      business_assets:   input.businessAssets,
-      other_assets:      input.otherAssets,
-      monthly_expenses:  input.monthlyExpenses,
-      monthly_savings:   input.monthlySavings,
-      snapshot_date:     new Date().toISOString().split("T")[0],
-    }, { onConflict: "client_id" });
-
+  const { error } = await api.patch("/finance/snapshot", input);
   return { ok: !error, error: error?.message };
 }

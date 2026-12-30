@@ -5,9 +5,8 @@
  * A web deploy reaches every browser at once; an installed app does not. When
  * an old app version must stop being used (a security fix in the native shell,
  * a breaking API change), Ficium staff raise the minimum version in the admin
- * site (four-eyes, audited). The decision is synced to the public
- * app_release_policy table, which the app reads here, and older installs are
- * blocked until the user updates from the store.
+ * site (four-eyes, audited). The app reads the decision here from our API, and
+ * older installs are blocked until the user updates from the store.
  *
  * Failure behaviour, chosen deliberately:
  *  - Policy unreachable: use the last policy this phone saw. A version already
@@ -18,7 +17,7 @@
  * authorises every request on its own.
  */
 import { getAppInfo } from "./appInfo";
-import { releasePolicySource } from "./endpoints";
+import { apiUrl } from "./endpoints";
 
 interface PlatformReleasePolicy {
   /** Lowest app version allowed to run, e.g. "1.2.0". */
@@ -113,7 +112,7 @@ function writeCached(policy: ReleasePolicy): void {
   }
 }
 
-/** Rows of app_release_policy → the policy. Null unless both platforms are present and well-formed. */
+/** What our API answers, one row per platform → the policy. Null unless both are present and well-formed. */
 export function policyFromRows(rows: unknown): ReleasePolicy | null {
   if (!Array.isArray(rows)) return null;
   const byPlatform: Record<string, unknown> = {};
@@ -127,15 +126,11 @@ export function policyFromRows(rows: unknown): ReleasePolicy | null {
   return parseReleasePolicy(byPlatform);
 }
 
-async function fetchPolicy(source: { url: string; apiKey: string }): Promise<ReleasePolicy | null> {
+async function fetchPolicy(): Promise<ReleasePolicy | null> {
   try {
-    const res = await fetch(source.url, {
-      cache: "no-store",
-      headers: { apikey: source.apiKey, Accept: "application/json" },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
+    const res = await fetch(apiUrl("/api/v1/release-policy"), { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return null;
-    return policyFromRows(await res.json());
+    return policyFromRows(((await res.json()) as { data?: unknown }).data);
   } catch {
     return null;
   }
@@ -147,10 +142,9 @@ async function fetchPolicy(source: { url: string; apiKey: string }): Promise<Rel
  */
 export async function checkForRequiredUpdate(): Promise<UpdateCheck> {
   const app = await getAppInfo();
-  const source = releasePolicySource();
-  if (!app || !source) return { required: false };
+  if (!app) return { required: false };
 
-  const fresh = await fetchPolicy(source);
+  const fresh = await fetchPolicy();
   if (fresh) writeCached(fresh);
   return evaluateUpdate(fresh ?? readCached(), app.platform, app.version);
 }

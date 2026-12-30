@@ -34,6 +34,7 @@ export const CHANNELS = {
   "kyc.vision_out":             { direction: "outbound", pausable: true },   // Claude Vision
   "ai.advisor_out":             { direction: "outbound", pausable: true },   // Fixie
   "ai.documents_out":           { direction: "outbound", pausable: true },   // document reading (vault extract)
+  "mail.out":                   { direction: "outbound", pausable: true },   // email provider
 } as const satisfies Record<string, Channel>;
 
 export type ChannelKey = keyof typeof CHANNELS;

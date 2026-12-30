@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { RequestSummary } from "@/individual/requests/api/requests";
 import { statusLabel } from "@/individual/requests/api/requests";
+import { locale } from "@/shared/settings/home";
 
 const PRODUCT_CONFIG: Record<string, {
   icon:        React.ElementType;
@@ -46,10 +47,11 @@ function journeyProgress(r: RequestSummary) {
   return 0;
 }
 
-function fmtAmt(n: number) {
-  if (n >= 1_000_000) return `Rs ${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)     return `Rs ${(n / 1_000).toFixed(0)}k`;
-  return `Rs ${n}`;
+function fmtAmt(n: number, currency: string) {
+  const c = currency === "MUR" ? "Rs" : currency;
+  if (n >= 1_000_000) return `${c} ${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000)     return `${c} ${(n / 1_000).toFixed(0)}k`;
+  return `${c} ${n}`;
 }
 
 function timeAgo(dateStr: string) {
@@ -58,7 +60,7 @@ function timeAgo(dateStr: string) {
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7)  return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString("en-MU", { day: "numeric", month: "short" });
+  return new Date(dateStr).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 
 export function ActiveRequestCard({ request }: { request: RequestSummary }) {
@@ -66,7 +68,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
   const cfg      = getConfig(request.productType);
   const Icon     = cfg.icon;
   const progress = journeyProgress(request);
-  const isClosed = request.status !== "open";
+  const isClosed = request.status !== "open" && request.status !== "awaiting_consent";
   const pct      = Math.round((progress / (JOURNEY_STEPS.length - 1)) * 100);
 
   return (
@@ -111,7 +113,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         <div>
           <p className="text-[11px] text-muted font-medium mb-0.5">{cfg.label}</p>
           <p className="font-display text-[32px] font-extrabold text-ink leading-none tracking-tight">
-            {fmtAmt(request.amount)}
+            {fmtAmt(request.amount, request.currency)}
           </p>
           <p className="text-[11px] text-muted mt-1 flex items-center gap-1">
             <Clock size={10} /> {timeAgo(request.createdAt)}
@@ -176,7 +178,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         {!isClosed && request.bidCount === 0 && (
           <div className="flex items-center gap-2 bg-warning-soft border border-warning-tint rounded-xl px-3 py-2.5">
             <Clock size={13} className="text-warning-strong shrink-0" />
-            <span className="text-[11px] text-warning-strong font-medium">Waiting for offers · usually within 24h</span>
+            <span className="text-[11px] text-warning-strong font-medium">{request.status === "awaiting_consent" ? "Waiting for your partner to agree" : "Waiting for offers"}</span>
           </div>
         )}
         {request.bidCount > 0 && (
@@ -199,7 +201,7 @@ export function ActiveRequestCard({ request }: { request: RequestSummary }) {
         {/* Dual CTAs */}
         <div className="flex gap-2 pt-1">
           <button
-            onClick={e => { e.stopPropagation(); navigate(`/requests/new?type=${request.productType.replace("_loan","").replace("_account","").replace("_deposit","deposit")}`); }}
+            onClick={e => { e.stopPropagation(); navigate(`/requests/new?type=${request.productType}`); }}
             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[12px] font-bold border-2 transition-all hover:opacity-80"
             style={{ borderColor: cfg.accent, color: cfg.accent }}
           >

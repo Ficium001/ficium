@@ -2,12 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BellOff, ShieldCheck, ShieldAlert, FileText, Sparkles,
-  TrendingDown, TrendingUp, Clock, CheckCheck, Zap, Trash2, MessageSquare,
+  TrendingDown, TrendingUp, Clock, CheckCheck, Zap, Trash2, MessageSquare, Building2, HandCoins,
 } from "lucide-react";
 import { useNotifications, useMarkAllRead, useMarkOneRead, useClearAll } from "../hooks/useAlerts";
 import { timeAgo } from "../api/notifications";
 import type { AppNotification, NotificationKind } from "../api/notifications";
 import { PageShell } from "../../../shared/ui";
+import { LoadError } from "@/shared/ui/LoadError";
+import { cantLoad } from "@/shared/lib/loadState";
 import { Hero } from "../../../shared/ui/dashboard";
 
 /* ============================================================
@@ -30,6 +32,9 @@ const KIND_CONFIG: Record<NotificationKind, {
   bid_received:     { icon: TrendingUp,   bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Bid",     actionRequired: true  },
   bid_accepted:     { icon: Sparkles,     bg: "bg-success-soft", fg: "text-success-strong", dot: "bg-success-bright", label: "Bid",     actionRequired: true  },
   bid_expired:      { icon: TrendingDown, bg: "bg-ink/6", fg: "text-muted",       dot: "bg-ink/25",      label: "Bid",     actionRequired: false },
+  bank_answer:      { icon: Building2,    bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Bank",    actionRequired: true  },
+  bank_answer_late: { icon: Clock,        bg: "bg-warning-soft", fg: "text-warning-strong", dot: "bg-warning-bright", label: "Bank", actionRequired: true },
+  money_question:   { icon: HandCoins,    bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "Bank",    actionRequired: true  },
   chat_message:     { icon: MessageSquare, bg: "bg-ficium/10", fg: "text-ficium",      dot: "bg-ficium",      label: "Message", actionRequired: false },
   system:           { icon: Sparkles,     bg: "bg-ficium/10",  fg: "text-ficium",      dot: "bg-ficium",      label: "System",  actionRequired: false },
 };
@@ -43,7 +48,8 @@ type FilterTab = "all" | "action";
    MAIN PAGE
    ============================================================ */
 export default function Alerts() {
-  const { data: items = [], isLoading } = useNotifications();
+  const query = useNotifications();
+  const items = query.data ?? [];
   const { mutate: markAll, isPending: markingAll } = useMarkAllRead();
   const { mutate: markOne } = useMarkOneRead();
   const { mutate: clearAll, isPending: clearingAll } = useClearAll();
@@ -88,7 +94,7 @@ export default function Alerts() {
         subline={
           unreadCount > 0
             ? `${unreadCount} unread · ${actionCount} need action`
-            : "You're all caught up"
+            : query.data ? "You're all caught up" : undefined
         }
         actions={
           items.length > 0 ? (
@@ -139,7 +145,9 @@ export default function Alerts() {
       </div>
 
       {/* ── CONTENT ── */}
-      {isLoading ? (
+      {cantLoad(query) ? (
+        <LoadError what="Your alerts" of={[query]} />
+      ) : !query.data ? (
         <SkeletonList />
       ) : filtered.length === 0 ? (
         <EmptyState tab={activeTab} />

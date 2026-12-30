@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { homeCurrency } from "@/shared/settings/home";
 
 // ── Loan sub-schema ───────────────────────────────────────────────────────────
 const loanSchema = z.object({
@@ -12,8 +13,10 @@ const loanSchema = z.object({
 // ── Main schema ───────────────────────────────────────────────────────────────
 export const dossierSchema = z.object({
   employmentStatus:     z.enum(["employed","self_employed","business_owner","freelance","retired","student","unemployed"]),
-  monthlyIncome:        z.number().min(0).max(100_000_000),
-  additionalIncome:     z.number().min(0).max(100_000_000).default(0),
+  monthlyIncome:        z.number().min(0).max(100_000_000_000),
+  /** What monthlyIncome is in. */
+  incomeCurrency:       z.string().regex(/^[A-Z]{3}$/).default(homeCurrency),
+  additionalIncome:     z.number().min(0).max(100_000_000_000).default(0),
   dependants:           z.number().int().min(0).max(20).default(0),
   employerName:         z.string().max(150).optional().or(z.literal("")),
   industry:             z.string().max(100).optional().or(z.literal("")),

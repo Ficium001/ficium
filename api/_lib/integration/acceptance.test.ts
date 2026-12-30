@@ -24,7 +24,7 @@ function deps(over: Partial<AcceptanceDeps> = {}) {
     complete: vi.fn(async (ref, o, i) => void completed.push([ref, o, i])),
     fetchFn: vi.fn(async () => new Response(JSON.stringify(RESPONSE), { status: 200 })) as unknown as typeof fetch,
     url: "https://portal.test/integration/v1/acceptances",
-    signingKey: KEY,
+    signingKey: KEY, institutionId: null,
     ...over,
   };
   return { d, completed };
@@ -44,6 +44,19 @@ describe("acceptViaContract", () => {
     expect(completed).toEqual([[PREP.consent_ref, "accepted", RESPONSE.institution.institution_id]]);
   });
 
+  it("sends the others on a joint request too, and nothing outside the contract about them", async () => {
+    const others = [{ role: "co_applicant", released_identity: { full_name: "Dev Doe", email: "dev@example.com" } }];
+    const { d } = deps({ prepare: vi.fn(async () => ({ ...PREP, co_applicants: others })) });
+    expect((await run(d)).status).toBe(200);
+    expect(JSON.parse((d.fetchFn as any).mock.calls[0][1].body).co_applicants).toEqual(others);
+    const alone = deps({ prepare: vi.fn(async () => ({ ...PREP, co_applicants: null })) });
+    expect((await run(alone.d)).status).toBe(200);
+    expect(JSON.parse((alone.d.fetchFn as any).mock.calls[0][1].body)).not.toHaveProperty("co_applicants");
+    const odd = deps({ prepare: vi.fn(async () => ({ ...PREP, co_applicants: [{ role: "co_applicant", released_identity: { full_name: "Dev", employer: "X" } }] })) });
+    expect((await run(odd.d)).status).toBe(422);
+    expect(odd.completed).toEqual([[PREP.consent_ref, "refused", null]]);
+  });
+
   it("names the institution on the stored bid after acceptance, and a failure there never undoes it", async () => {
     const revealInstitution = vi.fn(async () => { throw new Error("db down"); });
     const { d, completed } = deps({ revealInstitution });
@@ -51,6 +64,14 @@ describe("acceptViaContract", () => {
     expect(out.status).toBe(200);
     expect(revealInstitution).toHaveBeenCalledWith(RESPONSE.bid_id, "MCB", null);
     expect(completed).toEqual([[PREP.consent_ref, "accepted", RESPONSE.institution.institution_id]]);
+  });
+
+  it("believes only the institution whose offer it is", async () => {
+    const mine = deps({ institutionId: RESPONSE.institution.institution_id });
+    expect((await run(mine.d)).status).toBe(200);
+    const other = deps({ institutionId: "00000000-0000-4000-8000-0000000000ff" });
+    expect((await run(other.d)).status).toBe(502);
+    expect(other.completed).toEqual([[PREP.consent_ref, "failed", null]]);
   });
 
   it("does not name anyone when the portal refused", async () => {
@@ -65,7 +86,8 @@ describe("acceptViaContract", () => {
     expect(out.reveal).toEqual({
       institution_id: RESPONSE.institution.institution_id, institution_name: "MCB", legal_name: "MCB",
       contact_person: "MCB Admin", contact_email: "mcbadmin@mcb.mu", contact_phone: "+23058610490", logo_url: null,
-      contact_within_business_days: 3, pipeline_id: RESPONSE.pipeline_id, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
+      contact_within_business_days: 3, pipeline_id: RESPONSE.pipeline_id,
+      answer_due_at: null, rate: 0.08, rate_type: "fixed", amount_offered: 3000000, term_months: 240,
     });
     expect(toLegacyReveal(RESPONSE)).toEqual(out.reveal);
   });

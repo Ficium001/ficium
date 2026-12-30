@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { filterOffers, isOpenLaunch, requestLinkFor, safeImageUrl, daysLeft } from "./offers";
 import type { Offer } from "../types";
+import { DEFAULT_CATALOG } from "@/individual/requests/catalog/defaults";
+import { productForLink } from "@/individual/requests/catalog/useCatalog";
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
 const base: Offer = {
@@ -36,9 +38,12 @@ describe("offers api helpers", () => {
     expect(safeImageUrl(null)).toBeNull();
   });
 
-  it("maps product types to the request flow and falls back to the picker", () => {
-    expect(requestLinkFor("leasing")).toBe("/requests/new?type=vehicle");
-    expect(requestLinkFor("overdraft")).toBe("/requests/new");
+  it("opens the request flow of the offer's own product", () => {
+    for (const type of ["mortgage", "personal_loan", "credit_card", "leasing", "business_loan", "fixed_deposit", "investment_account", "equities", "unit_trust",
+      "savings_plan", "government_bonds", "offshore_investment", "overdraft"]) {
+      const word = new URL(requestLinkFor(type), "https://x").searchParams.get("type")!;
+      expect(productForLink(DEFAULT_CATALOG, word)?.productType, type).toBe(type);
+    }
   });
 
   it("counts whole days left, never negative", () => {

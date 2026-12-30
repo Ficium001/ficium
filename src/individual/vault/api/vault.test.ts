@@ -1,34 +1,40 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Regression: client_vault_access_log writes failed silently for weeks (Aug 2026)
-// because the result was never read. A failed audit write must now be reported.
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
+const sendFile = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/lib/api", () => ({ api, sendFile }));
 
-let insertError: { code: string; message: string } | null = null;
+import { uploadVaultDocument } from "./vault";
 
-vi.mock("@/shared/lib/supabase", () => ({
-  getCachedUser: async () => ({ data: { user: { id: "u1" } } }),
-  supabase: {
-    from: () => ({ insert: async () => ({ error: insertError }) }),
-  },
-}));
+const file = new File(["x"], "march.pdf", { type: "application/pdf" });
+const added = { document: { id: "d1", file_name: "march.pdf" }, uploadUrl: "https://storage.example/here" };
 
-import { logVaultAccess } from "./vault";
-
-const entry = { documentId: "d1", clientId: "u1", action: "view" as const, actorId: "u1" };
-
-describe("logVaultAccess", () => {
-  let errSpy: ReturnType<typeof vi.spyOn>;
-  beforeEach(() => { insertError = null; errSpy = vi.spyOn(console, "error").mockImplementation(() => {}); });
-
-  it("returns true and stays quiet when the log row is written", async () => {
-    expect(await logVaultAccess(entry)).toBe(true);
-    expect(errSpy).not.toHaveBeenCalled();
+describe("uploadVaultDocument", () => {
+  beforeEach(() => {
+    api.post.mockReset().mockResolvedValue({ data: added, error: null });
+    api.delete.mockReset().mockResolvedValue({ data: null, error: null });
+    sendFile.mockReset().mockResolvedValue(true);
   });
 
-  it("returns false and reports an audit gap when the write fails", async () => {
-    insertError = { code: "42501", message: "new row violates row-level security policy" };
-    expect(await logVaultAccess(entry)).toBe(false);
-    expect(errSpy).toHaveBeenCalledTimes(1);
-    expect(String(errSpy.mock.calls[0][0])).toContain("audit gap");
+  it("asks for a place, sends the file there, and says it arrived", async () => {
+    expect(await uploadVaultDocument(file, "payslip")).toEqual({ ok: true, document: added.document });
+    expect(api.post.mock.calls).toEqual([
+      ["/vault/documents", { docType: "payslip", fileName: "march.pdf", type: "application/pdf", size: 1 }],
+      ["/vault/documents/d1/uploaded"],
+    ]);
+    expect(sendFile).toHaveBeenCalledWith("https://storage.example/here", file);
+  });
+
+  it("takes the record away again when the file doesn't arrive", async () => {
+    sendFile.mockResolvedValue(false);
+    expect(await uploadVaultDocument(file, "payslip")).toMatchObject({ ok: false });
+    expect(api.delete).toHaveBeenCalledWith("/vault/documents/d1?neverUploaded=true");
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes on why a file was refused, and sends nothing", async () => {
+    api.post.mockResolvedValue({ data: null, error: { message: "Use a PDF.", code: "FILE_TYPE" } });
+    expect(await uploadVaultDocument(file, "payslip")).toEqual({ ok: false, error: "Use a PDF." });
+    expect(sendFile).not.toHaveBeenCalled();
   });
 });

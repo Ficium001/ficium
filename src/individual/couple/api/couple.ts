@@ -1,5 +1,4 @@
-import { supabase } from "@/shared/lib/supabase";
-import { apiUrl } from "@/shared/platform";
+import { api, need, type Answer } from "@/shared/lib/api";
 
 /* ---------- Types ---------- */
 
@@ -8,7 +7,7 @@ export type InvitationPreview = {
   expiresAt: string;
   proposedRole: string;
   inviterFirstName: string;
-  request: { productType: string; amount: number; purpose: string | null } | null;
+  request: { productType: string; amount: number; currency?: string; purpose: string | null; termMonths?: number } | null;
 };
 
 export type CoupleData = {
@@ -25,89 +24,46 @@ export type CoupleData = {
   } | null;
   pendingInvitationsSent?: Array<{ id: string; request_id: string; invited_email: string; status: string; expires_at: string }>;
   pendingInvitationsReceived?: Array<{ id: string; request_id: string; inviter_client_id: string; status: string; expires_at: string }>;
-  jointRequests?: Array<{ id: string; product_type: string; amount: number; status: string; created_at: string }>;
+  jointRequests?: Array<{ id: string; /** I asked; otherwise I joined. */ mine: boolean; currency?: string; product_type: string; amount: number; status: string; created_at: string }>;
 };
 
 type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
-/* ---------- Helpers ---------- */
+const result = <T>({ data, error }: Answer<T>): ApiResult<T> =>
+  error ? { ok: false, error: error.message } : { ok: true, data: data as T };
 
-async function authedFetch(qs: string, init?: RequestInit): Promise<Response> {
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token ?? "";
-  return fetch(apiUrl(`/api/request-actions${qs}`), {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
-    },
-  });
-}
+/** A POST names its action in the body: the server ignores the address (api/request-actions.ts). */
+const act = async <T>(action: string, input: object) =>
+  result(await api.route<T>("POST", "/api/request-actions", { action, ...input }));
 
-/* ---------- Public preview (no auth) ---------- */
+/** What an invitation is about. Works without signing in. */
+export const previewInvitation = async (token: string) =>
+  result(await api.route<InvitationPreview>("GET", `/api/request-actions?action=invitation-preview&token=${encodeURIComponent(token)}`));
 
-export async function previewInvitation(token: string): Promise<ApiResult<InvitationPreview>> {
-  try {
-    const r = await fetch(apiUrl(`/api/request-actions?action=invitation-preview&token=${encodeURIComponent(token)}`));
-    const json = await r.json();
-    if (!r.ok || !json.ok) return { ok: false, error: json.error ?? `HTTP ${r.status}` };
-    return { ok: true, data: json.data as InvitationPreview };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
-
-/* ---------- Invite a co-applicant ---------- */
-
-export async function createInvitation(input: {
+export const createInvitation = (input: {
   requestId: string;
   invitedEmail: string;
   proposedRole?: "co_applicant" | "guarantor";
   proposedLiability?: "joint_and_several" | "several" | "guarantor";
   proposedOwnershipBps?: number;
-}): Promise<ApiResult<{ invitationId: string }>> {
-  try {
-    const r = await authedFetch("?action=invitation-create", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    const json = await r.json();
-    if (!r.ok || !json.ok) return { ok: false, error: json.error ?? `HTTP ${r.status}` };
-    return { ok: true, data: json.data };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
+}) => act<{ invitationId: string }>("invitation-create", input);
 
-/* ---------- Accept / decline ---------- */
+/** What the partner agrees to on the invitation page. New words there: a new version here. */
+const JOINT_TERMS = "joint-1";
+export const respondToInvitation = (token: string, respondAction: "accept" | "decline") =>
+  act<{ status: string; participantId?: string }>("invitation-respond", { token, respondAction, ...(respondAction === "accept" && { terms: JOINT_TERMS }) });
 
-export async function respondToInvitation(
-  token: string,
-  respondAction: "accept" | "decline",
-): Promise<ApiResult<{ status: string; participantId?: string }>> {
-  try {
-    const r = await authedFetch("?action=invitation-respond", {
-      method: "POST",
-      body: JSON.stringify({ token, respondAction }),
-    });
-    const json = await r.json();
-    if (!r.ok || !json.ok) return { ok: false, error: json.error ?? `HTTP ${r.status}` };
-    return { ok: true, data: json.data };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
+export type JointState = {
+  invitation: { email: string; status: InvitationPreview["status"]; expiresAt: string } | null;
+  people: { role: string; name: string }[];
+};
+/** Who my request waits for, and who is on it. For react-query: throws when it can't be read. */
+export const getJointState = async (requestId: string) =>
+  need(await api.route<JointState>("GET", `/api/request-actions?action=joint&requestId=${encodeURIComponent(requestId)}`));
+/** Send my request to the banks without waiting for my partner. */
+export const goAheadAlone = (requestId: string) => act<{ status: string }>("joint-alone", { requestId });
+/** Leave a request I joined. It closes: its offers were made to both of us. */
+export const leaveJointRequest = (requestId: string) => act<{ status: string }>("joint-leave", { requestId });
 
-/* ---------- Fetch my couple ---------- */
-
-export async function getCouple(): Promise<ApiResult<CoupleData>> {
-  try {
-    const r = await authedFetch("?action=couple");
-    const json = await r.json();
-    if (!r.ok || !json.ok) return { ok: false, error: json.error ?? `HTTP ${r.status}` };
-    return { ok: true, data: json.data as CoupleData };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-}
+/** The client's linked partner, and invitations still open. For react-query: throws when it can't be read. */
+export const getCouple = async () => need(await api.route<CoupleData>("GET", "/api/request-actions?action=couple"));

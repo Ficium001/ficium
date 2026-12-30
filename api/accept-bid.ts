@@ -16,8 +16,9 @@
  *      same consent_ref, the bank side answers from its idempotency log, and the write is redone.
  *   5. Return Phase 2 institution contact to the browser.
  *
- * Env required (Vercel + .env):
- *   INTEGRATION_ACCEPTANCE_ENABLED, INTEGRATION_ACCEPT_URL, INTEGRATION_ACCEPT_SIGNING_KEY,
+ * Settings it needs:
+ *   INTEGRATION_ACCEPTANCE_ENABLED, INTEGRATION_ACCEPT_URL, INTEGRATION_ACCEPT_SIGNING_KEY
+ *   (or the bank's own API: _lib/integration/banks.ts),
  *   SUPABASE_URL / VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
 import { Env }                                    from "./_lib/env.js";
@@ -26,6 +27,7 @@ import { requireUser, requireOwnership, sendAuthError } from "./_lib/auth.js";
 import { writeBidAcceptedNotification }           from "./_lib/handlers/bid-accepted.js";
 import { getServiceDb }                           from "./_lib/db.js";
 import { acceptViaContract, type Prepared }       from "./_lib/integration/acceptance.js";
+import { apiOfBid }                               from "./_lib/integration/banks.js";
 import { handleCors }                 from "./_lib/cors.js";
 import { traffic } from "./_lib/api-traffic.js";
 
@@ -71,12 +73,12 @@ async function _handler(req: any, res: any): Promise<void> {
   }
 
   const ownerRes = await fetch(
-    `${supabaseUrl}/rest/v1/requests?id=eq.${encodeURIComponent(requestId)}&select=client_id,status`,
+    `${supabaseUrl}/rest/v1/requests?id=eq.${encodeURIComponent(requestId)}&select=client_id,status,currency`,
     { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } },
   );
   if (!ownerRes.ok) return Response.error(res, "Request lookup failed", 502, "LOOKUP_FAILED");
 
-  const rows = (await ownerRes.json()) as Array<{ client_id: string; status: string }>;
+  const rows = (await ownerRes.json()) as Array<{ client_id: string; status: string; currency?: string }>;
   if (!rows.length) return Response.error(res, "Request not found", 404, "NOT_FOUND");
 
   try {
@@ -98,9 +100,9 @@ async function _handler(req: any, res: any): Promise<void> {
   let reveal: Record<string, unknown>;
   {
     // Contract path (step 5): only the borrower's released fields leave this side; audited in the App DB.
-    const url = Env.integrationAcceptUrl();
-    const key = Env.integrationAcceptSigningKey();
-    if (!url || !key) {
+    const db = getServiceDb();
+    const { api, institutionId } = await apiOfBid(db, bidId);
+    if (!api?.acceptUrl || !api.callKey) {
       return Response.error(res, "Acceptance call not configured", 503, "ACCEPTANCE_NOT_CONFIGURED");
     }
     // Paused in the admin site: refuse before anything is prepared, so a pause leaves no half-made consent behind.
@@ -109,7 +111,6 @@ async function _handler(req: any, res: any): Promise<void> {
       await traffic.flushIfDue();
       return Response.error(res, "Accepting bids is paused for a moment. Nothing was changed. Try again shortly.", 503, "ACCEPTANCE_PAUSED");
     }
-    const db = getServiceDb();
     let notSaved = false;
     const out = await acceptViaContract(
       {
@@ -118,8 +119,11 @@ async function _handler(req: any, res: any): Promise<void> {
           if (error) throw new Error(error.message);
           return data as Prepared;
         },
-        async complete(ref, outcome, inst) {
-          const { error } = await (db as any).rpc("integration_complete_acceptance", { p_consent_ref: ref, p_outcome: outcome, p_institution: inst });
+        async complete(ref, outcome, inst, given) {
+          const { error } = await (db as any).rpc("integration_complete_acceptance", {
+            p_consent_ref: ref, p_outcome: outcome, p_institution: inst,
+            ...(given && { p_due: given.answerDueAt, p_contact_days: given.contactDays }),
+          });
           if (error) {
             console.error("[accept-bid] completion failed:", outcome, error.message);
             if (outcome === "accepted") notSaved = true;
@@ -130,8 +134,9 @@ async function _handler(req: any, res: any): Promise<void> {
           if (error) throw new Error(error.message);
         },
         fetchFn: traffic.fetch("integration.acceptance_out"),
-        url,
-        signingKey: key,
+        url: api.acceptUrl,
+        signingKey: api.callKey,
+        institutionId,
       },
       consumerId,
       requestId,
@@ -160,8 +165,10 @@ async function _handler(req: any, res: any): Promise<void> {
     rate:             Number(reveal.rate)           || 0,
     rate_type:        (reveal.rate_type as string)  ?? "fixed",
     amount_offered:   Number(reveal.amount_offered) || 0,
+    currency:         rows[0].currency,
     term_months:      reveal.term_months ? Number(reveal.term_months) : null,
     contact_days:     (reveal.contact_within_business_days as number | null) ?? null,
+    answer_due_at:    (reveal.answer_due_at as string | null) ?? null,
   }).catch((e) => console.error("[accept-bid] notification error:", e));
 
   return Response.ok(res, reveal);

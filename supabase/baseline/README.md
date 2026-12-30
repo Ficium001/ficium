@@ -20,7 +20,7 @@ All generated from live by the `schema-baseline` workflow. Never edit by hand:
 |---|---|
 | `platform_pre.sql` | Extensions, and Ficium's own roles (created `NOLOGIN`) |
 | `schema.sql` | `pg_dump --schema-only` of `admin`, `fico`, `finance`, `integration`, `public`, `vault_extract`. No rows, so no client data |
-| `platform_post.sql` | Ours, inside Supabase-managed schemas: storage buckets and their policies, triggers on `auth.users`, cron jobs, the realtime publication, and the **names** of the Vault secrets the cron jobs read (never their values) |
+| `platform_post.sql` | Ours, inside Supabase-managed schemas: storage buckets and their policies, triggers on `auth.users`, cron jobs, the realtime publication, who may use the public address, and the **names** of the Vault secrets the cron jobs read (never their values) |
 | `BASELINE` | `through` (last ledger migration included), when it was taken, a SHA-256 per file |
 
 Cron commands that call this project's edge functions are stored with
@@ -54,8 +54,10 @@ them in the admin site. Afterwards:
 ## Proof, every day and on every PR touching migrations
 
 The `new-environment` job needs no secret: it builds a database from the files
-alone and runs every test in `supabase/tests` on it. The `baseline` job compares
-with live:
+alone and runs every test in `supabase/tests` on it. When a PR brings a newer
+baseline, it also builds one from the old baseline and fails if a row is missing
+from the new one: rows added by a migration the baseline now covers belong in
+`supabase/reference/reference.sql`. The `baseline` job compares with live:
 
 `.github/workflows/schema-baseline.yml`, needing the repository secret
 `APP_DB_DSN` (App DB session pooler, port 5432):

@@ -1,26 +1,36 @@
 import { Building2, CheckCircle2 } from "lucide-react";
 import { TrackerTimeline }         from "../components/TrackerTimeline";
-import { useLoanTracker }          from "../hooks/useTracker";
+import { useDocumentsOwed, useLoanTracker } from "../hooks/useTracker";
+import { StepsBar }                from "@/shared/ui/StepsBar";
+import { LoadError }               from "@/shared/ui/LoadError";
+import { cantLoad }                from "@/shared/lib/loadState";
+import { locale } from "@/shared/settings/home";
 
-const fmtMUR = (v: number) =>
-  `MUR ${Number(v).toLocaleString("en-MU", { maximumFractionDigits: 0 })}`;
+const money = (v: number, currency: string) =>
+  `${currency} ${Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 })}`;
 
 const fmtDate = (s: string | null) =>
   s
-    ? new Date(s).toLocaleDateString("en-MU", {
+    ? new Date(s).toLocaleDateString(locale(), {
         day: "numeric", month: "short", year: "numeric",
       })
     : null;
 
 interface TrackerTabProps {
   requestId: string;
+  /** The request's: the deal is in it. */
+  currency: string;
 }
 
-export function TrackerTab({ requestId }: TrackerTabProps) {
-  const { data: tracker, isLoading } = useLoanTracker(requestId);
+export function TrackerTab({ requestId, currency }: TrackerTabProps) {
+  const query = useLoanTracker(requestId);
+  const tracker = query.data;
+  const owed = useDocumentsOwed(requestId);
+
+  if (cantLoad(query)) return <LoadError what="The bank's progress" of={[query]} />;
 
   /* ── Loading ── */
-  if (isLoading) {
+  if (tracker === undefined) {
     return (
       <div className="space-y-3 py-2">
         {[1, 2, 3].map((i) => (
@@ -39,11 +49,10 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
   /* ── No pipeline yet ── */
   if (!tracker || tracker.status === "pending") {
     return (
-      <div className="py-8 text-center space-y-2">
-        <div className="text-[32px]">⏳</div>
-        <div className="font-semibold text-ink text-[14px]">Setting up your pipeline</div>
+      <div className="py-8 text-center space-y-1">
+        <div className="font-semibold text-ink text-[15px]">No steps to show</div>
         <div className="text-[13px] text-muted max-w-xs mx-auto leading-relaxed">
-          Your loan processing pipeline is being created. Check back shortly.
+          If the bank whose offer you accept shares its steps, you follow them here. Its answer is in the Bids tab.
         </div>
       </div>
     );
@@ -63,7 +72,7 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
         <div className="flex gap-4 text-[12px]">
           <div>
             <div className="text-[9px] text-muted uppercase tracking-widest font-bold">Amount</div>
-            <div className="font-bold text-ink">{fmtMUR(tracker.deal_amount)}</div>
+            <div className="font-bold text-ink">{money(tracker.deal_amount, currency)}</div>
           </div>
           <div>
             <div className="text-[9px] text-muted uppercase tracking-widest font-bold">Rate</div>
@@ -88,18 +97,20 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
                         rounded-2xl px-4 py-3">
           <CheckCircle2 size={20} className="text-success-strong shrink-0" />
           <div>
-            <div className="text-[13px] font-semibold text-success-strong">Loan disbursed</div>
+            <div className="text-[13px] font-semibold text-success-strong">All steps done</div>
             <div className="text-[12px] text-success-strong mt-0.5">
-              Your funds have been released. Congratulations!
+              {tracker.institution_name} has finished its steps for this deal.
             </div>
           </div>
         </div>
       )}
 
+      <StepsBar steps={tracker.stages.map((s) => ({ label: s.label, status: s.status, dueAt: s.sla_due_at }))} over={tracker.status !== "active"} owed={owed} />
+
       {/* Stage timeline */}
       <div>
         <div className="text-[10px] font-bold text-muted uppercase tracking-widest mb-4">
-          Processing stages
+          {tracker.institution_name}’s steps
         </div>
         <TrackerTimeline stages={tracker.stages} />
       </div>
@@ -107,8 +118,7 @@ export function TrackerTab({ requestId }: TrackerTabProps) {
       {/* Help note */}
       {!isComplete && (
         <div className="bg-ink/3 rounded-2xl px-4 py-3 text-[12px] text-muted leading-relaxed">
-          Your lender will contact you directly if any action is needed from you.
-          Processing typically takes <strong className="text-ink">5–10 business days</strong>.
+          Your provider will contact you directly if it needs anything from you.
         </div>
       )}
     </div>

@@ -62,13 +62,13 @@ problem.
 >
 > HOW IT WORKS
 > • Post a request to borrow, save or invest. It takes a few minutes.
-> • Institutions see an anonymous profile, never your name or contact details.
+> • Before you post, the app shows what institutions will see about you, and you agree to it.
 > • They respond with offers. Compare them side by side.
-> • Accept the one you want. Only then does that institution learn who you are.
+> • Accept the one you want, and complete it with that institution.
 >
 > WHAT YOU GET
 > • One request, several offers
-> • Your identity stays private until you choose
+> • You always know who sees your name and contact details, and when
 > • A secure vault for your documents
 > • A money tracker for your accounts, loans and investments
 > • Fixie, an assistant that explains offers in plain language

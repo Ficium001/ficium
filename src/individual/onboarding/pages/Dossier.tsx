@@ -13,7 +13,10 @@ import {
 } from "@/individual/onboarding/components/dossier/DossierShared";
 import { Step1Employment } from "@/individual/onboarding/components/dossier/Step1Employment";
 import { Step2AssetsLoans } from "@/individual/onboarding/components/dossier/Step2AssetsLoans";
+import { useCatalog } from "@/individual/requests/catalog/useCatalog";
+import { payCurrencies, rateOf } from "@/individual/requests/lib/currency";
 import { Step3Compliance } from "@/individual/onboarding/components/dossier/Step3Compliance";
+import { home, homeCurrency } from "@/shared/settings/home";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dossier — thin orchestrator.
@@ -22,14 +25,14 @@ import { Step3Compliance } from "@/individual/onboarding/components/dossier/Step
 // it rather than starting from blank and overwriting it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const DEFAULTS: DossierInput = {
+const defaults = (): DossierInput => ({
   employmentStatus: undefined as unknown as DossierInput["employmentStatus"],
-  monthlyIncome: 0, additionalIncome: 0, dependants: 0,
+  monthlyIncome: 0, incomeCurrency: homeCurrency(), additionalIncome: 0, dependants: 0,
   hasExistingLoans: false, loans: [],
   savings: 0, investments: 0, propertyValue: 0, vehicleValue: 0, businessAssets: 0, otherAssets: 0,
-  taxResidency: "MU", isPep: false,
+  taxResidency: home().country, isPep: false,
   missedRepayments: false, blacklisted: false, bankruptcy: false, legalDisputes: false,
-};
+});
 
 /** Waits this long after the last keystroke before asking the database for a score. */
 const PREVIEW_DEBOUNCE_MS = 400;
@@ -49,14 +52,14 @@ export default function Dossier() {
   const form = useForm<DossierInput, unknown, DossierData>({
     resolver: zodResolver(dossierSchema),
     mode: "onTouched",
-    defaultValues: DEFAULTS,
+    defaultValues: defaults(),
   });
 
   const { register, handleSubmit, control, setValue, trigger, reset, formState: { errors, isSubmitting } } = form;
 
   useEffect(() => {
     if (!loaded.data?.exists) return;
-    const v = { ...DEFAULTS, ...loaded.data.values };
+    const v = { ...defaults(), ...loaded.data.values };
     // A saved profile with nothing ticked was already answered "none".
     const none = !v.missedRepayments && !v.blacklisted && !v.bankruptcy && !v.legalDisputes;
     reset({ ...v, creditHistoryNone: none });
@@ -72,7 +75,9 @@ export default function Dossier() {
 
   // Live score: the same database formula that scores the saved profile.
   const watched = allWatched as unknown as Partial<DossierInput>;
-  const totals  = useMemo(() => summarise(watched), [watched]);
+  const { catalog: { fx } } = useCatalog();
+  const rate    = rateOf(watched.incomeCurrency ?? homeCurrency(), fx);
+  const totals  = useMemo(() => summarise(watched, rate), [watched, rate]);
   const previewKey = JSON.stringify([
     totals.totalIncome, totals.netWorth, totals.totalAssets, totals.totalRepayment,
     watched.employmentStatus, watched.annualRevenue, watched.isPep, watched.bankruptcy,
@@ -95,7 +100,7 @@ export default function Dossier() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
 
-  const h = useMemo(() => calcHealth(watched, preview), [watched, preview]);
+  const h = useMemo(() => calcHealth(watched, preview, rate), [watched, preview, rate]);
 
   useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [step]);
 
@@ -111,7 +116,7 @@ export default function Dossier() {
     setSubmitError(null);
     const result = await submitDossier({
       employmentStatus: data.employmentStatus,
-      monthlyIncome: data.monthlyIncome, additionalIncome: data.additionalIncome, dependants: data.dependants,
+      monthlyIncome: data.monthlyIncome, incomeCurrency: data.incomeCurrency, additionalIncome: data.additionalIncome, dependants: data.dependants,
       employmentDetails: {
         employerName: data.employerName||undefined, industry: data.industry||undefined,
         jobTitle: data.jobTitle||undefined, yearsOfEmployment: data.yearsOfEmployment,
@@ -135,7 +140,7 @@ export default function Dossier() {
         missedRepayments: data.missedRepayments, blacklisted: data.blacklisted,
         bankruptcy: data.bankruptcy, legalDisputes: data.legalDisputes,
       },
-    }, { isUpdate });
+    });
     if (!result.ok) { setSubmitError(result.error); return; }
     // Everything that shows these figures re-reads them from the database.
     for (const key of [["dossier"], ["profile"], ["financial_snapshot"]]) {
@@ -186,7 +191,7 @@ export default function Dossier() {
           {step === 1 && (
             <Step1Employment
               control={control} register={register} errors={errors}
-              setValue={setValue} employmentStatus={employmentStatus}
+              setValue={setValue} employmentStatus={employmentStatus} currencies={payCurrencies(fx, watched.incomeCurrency)}
               onNext={goNext}
             />
           )}

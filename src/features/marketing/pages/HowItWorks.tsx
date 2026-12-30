@@ -1,8 +1,8 @@
 import { Link } from "react-router-dom";
 import {
   UserPlus, FileText, Building2, Trophy, ArrowRight,
-  Shield, Zap, Globe, Clock, CheckCircle2, ChevronRight,
-  Sparkles, TrendingDown, Users, Star,
+  Shield, Zap, Globe, CheckCircle2, ChevronRight,
+  Sparkles, HandCoins, Users,
 } from "lucide-react";
 
 /* ── NAV (reuse your existing Navbar or inline a simple one) ── */
@@ -49,19 +49,20 @@ export default function HowItWorks() {
       </section>
 
       {/* ══════════════════════════════════════
-          STATS BAR
+          WHAT YOU CAN COUNT ON
+          True by how the product works, never a statistic (scripts/check-claims.mjs).
       ══════════════════════════════════════ */}
       <section className="relative z-10 -mt-8 mx-auto max-w-[1100px] px-5 sm:px-8 mb-20">
         <div className="bg-white rounded-[24px] shadow-xl border border-ink/6 grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-ink/6">
           {[
-            { value: "14+", label: "Financial institutions", icon: Building2 },
-            { value: "24h", label: "Average first bid", icon: Clock },
-            { value: "MUR 2.3B", label: "In bids placed", icon: TrendingDown },
-            { value: "4.9 ★", label: "User satisfaction", icon: Star },
+            { value: "Free", label: "For clients, always", icon: HandCoins },
+            { value: "One request", label: "Seen by every provider of that product", icon: FileText },
+            { value: "Private", label: "Your contact details, until you choose", icon: Shield },
+            { value: "Your choice", label: "Accept one offer, or none", icon: CheckCircle2 },
           ].map((s) => (
             <div key={s.label} className="flex flex-col items-center justify-center py-6 px-4 text-center gap-1">
               <s.icon size={18} className="text-ficium mb-1" />
-              <div className="font-display text-[28px] font-extrabold text-ink">{s.value}</div>
+              <div className="font-display text-[20px] sm:text-[24px] font-extrabold text-ink leading-tight">{s.value}</div>
               <div className="text-[12px] text-muted font-medium">{s.label}</div>
             </div>
           ))}
@@ -75,10 +76,10 @@ export default function HowItWorks() {
         <div className="text-center mb-14">
           <div className="text-[12px] font-bold text-ficium uppercase tracking-widest mb-2">For individuals</div>
           <h2 className="font-display text-4xl sm:text-5xl font-bold leading-tight">
-            Get the best deal in<br /><span className="text-ficium">4 simple steps</span>
+            From request to offer<br /><span className="text-ficium">in 4 steps</span>
           </h2>
           <p className="text-[16px] text-muted mt-3 max-w-[500px] mx-auto">
-            No more visiting branch after branch. One profile, one request — multiple competing offers.
+            No more visiting branch after branch. One profile, one request, and providers answer with their offers.
           </p>
         </div>
 
@@ -150,10 +151,10 @@ export default function HowItWorks() {
         <div className="text-center mb-14">
           <div className="text-[12px] font-bold text-info-strong uppercase tracking-widest mb-2">For financial institutions</div>
           <h2 className="font-display text-4xl sm:text-5xl font-bold leading-tight">
-            Access qualified leads.<br /><span className="text-info-strong">Bid. Win.</span>
+            Clients who are looking.<br /><span className="text-info-strong">Bid. Win.</span>
           </h2>
           <p className="text-[16px] text-muted mt-3 max-w-[500px] mx-auto">
-            Stop spending on acquisition. Every lead on Ficium is pre-screened, KYC-verified and actively looking.
+            Every client proves their identity before their request reaches you.
           </p>
         </div>
 
@@ -184,7 +185,7 @@ export default function HowItWorks() {
               Built on <span className="text-ficium">trust</span>
             </h2>
             <p className="text-[16px] text-muted mt-3 max-w-[500px] mx-auto">
-              Bank-grade security, FSC-compliant, your data never sold.
+              What we do with your data, and who gets to see it.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -299,60 +300,60 @@ const INDIVIDUAL_STEPS = [
   {
     icon: UserPlus,
     title: "Create your profile",
-    description: "Sign up in minutes. Complete your KYC and financial dossier once — securely stored.",
-    detail: "Free · Takes ~10 minutes",
+    description: "Sign up and verify your identity once. Your documents are stored securely.",
+    detail: "Free",
   },
   {
     icon: FileText,
     title: "Post your request",
-    description: "Tell us what you need — a loan, deposit, investment. Set your preferred terms.",
-    detail: "No commitment required",
+    description: "Tell us what you need: a loan, a deposit or an investment. Set your preferred terms.",
+    detail: "No commitment",
   },
   {
     icon: Building2,
-    title: "Banks bid for you",
-    description: "Verified Mauritian institutions review your profile and compete with their best offers.",
-    detail: "First bid within 24 hours",
+    title: "Providers make offers",
+    description: "Every provider on Ficium that offers the product can see your request and answer it.",
+    detail: "You see each offer as it arrives",
   },
   {
     icon: Trophy,
-    title: "You choose the winner",
-    description: "Compare all bids side by side. Accept the one that suits you best. Done.",
-    detail: "You're always in control",
+    title: "You choose",
+    description: "Compare the offers side by side and accept one, or none. The provider then does its own checks before you sign with it.",
+    detail: "The decision is yours",
   },
 ];
 
 const INSTITUTION_STEPS = [
   {
     icon: UserPlus,
-    title: "Register your institution",
-    description: "Onboard your team, set your product offerings and bidding parameters.",
-    detail: "Compliance-first onboarding",
+    title: "Apply to join",
+    description: "We review your application, sign a contract and set up your administrators with you.",
+    detail: "Access by agreement",
   },
   {
     icon: Users,
-    title: "Access the marketplace",
-    description: "Browse KYC-verified, pre-screened client requests that match your criteria.",
-    detail: "Real-time feed",
+    title: "See the requests",
+    description: "Browse requests for your products, each from a client whose identity is verified.",
+    detail: "Only your products",
   },
   {
     icon: Zap,
-    title: "Place competitive bids",
-    description: "Submit your best offer — rate, term, conditions. Outbid your competition.",
-    detail: "Instant submission",
+    title: "Make your offer",
+    description: "Send your rate, term and conditions, by hand, by your own rules or through the API.",
+    detail: "Your terms",
   },
   {
     icon: Trophy,
     title: "Win the client",
-    description: "Client accepts your bid. You get a warm, pre-qualified lead ready to convert.",
-    detail: "Zero cold outreach",
+    description: "When a client accepts, you receive their contact details and start your own process.",
+    detail: "Direct contact",
   },
 ];
 
 const OLD_WAY = [
-  "Visit 5 different bank branches",
+  "Visit branch after branch",
   "Fill the same forms over and over",
-  "Wait weeks for a response",
+  "Chase each bank for an answer",
   "Accept whatever rate they offer",
   "No visibility into competing offers",
   "Banks hold all the power",
@@ -360,11 +361,11 @@ const OLD_WAY = [
 
 const FICIUM_WAY = [
   "One profile, built once",
-  "Post your request in minutes",
-  "First bid within 24 hours",
-  "Banks compete — you get the best rate",
-  "Full transparency across all bids",
-  "You hold all the power",
+  "One request, posted once",
+  "Offers come to you",
+  "Providers compete for your request",
+  "Every offer side by side",
+  "You choose one, or walk away",
 ];
 
 const TRUST_ITEMS = [
@@ -372,73 +373,77 @@ const TRUST_ITEMS = [
     icon: Shield,
     iconBg: "bg-ficium/10",
     iconColor: "text-ficium",
-    title: "Bank-grade security",
-    description: "256-bit encryption, row-level security on all data. Your financial information is never accessible to other users.",
+    title: "Encrypted",
+    description: "Your data is encrypted in transit and at rest. Other clients cannot see it.",
   },
   {
     icon: CheckCircle2,
     iconBg: "bg-success-soft",
     iconColor: "text-success-strong",
-    title: "KYC & AML compliant",
-    description: "Every user is identity-verified. Every institution is licensed. Ficium is fully compliant with FSC Mauritius regulations.",
+    title: "Verified clients",
+    description: "Everyone proves their identity before a request of theirs reaches a provider.",
   },
   {
     icon: Globe,
     iconBg: "bg-warning-soft",
     iconColor: "text-warning-strong",
     title: "Data never sold",
-    description: "Your data is used only to connect you with institutions on Ficium. We do not sell, share, or monetise your personal data.",
+    description: "We use your data to connect you with providers on Ficium. We do not sell it.",
   },
   {
     icon: Zap,
     iconBg: "bg-primary-soft",
     iconColor: "text-brand-cta-2",
-    title: "Real-time notifications",
-    description: "Get instant alerts the moment a bank places a bid on your request. Never miss an offer.",
+    title: "Offers as they arrive",
+    description: "Each offer appears in the app when a provider sends it, with its rate, cost and conditions.",
   },
   {
     icon: Users,
     iconBg: "bg-info-soft",
     iconColor: "text-info-strong",
-    title: "Verified institutions only",
-    description: "Only FSC-licensed banks, fintechs, and micro-credit institutions are permitted to bid on the platform.",
+    title: "Providers by agreement",
+    description: "A provider can only join after we review its application and licence and sign a contract with it.",
   },
   {
-    icon: TrendingDown,
+    icon: HandCoins,
     iconBg: "bg-danger-soft",
     iconColor: "text-danger-strong",
-    title: "Always free for users",
-    description: "Ficium is completely free for individuals and businesses. We earn from institutions — never from you.",
+    title: "Free for clients",
+    description: "You pay Ficium nothing. We earn from the providers, never from you.",
   },
 ];
 
 const FAQS = [
   {
     q: "Is Ficium free to use?",
-    a: "Yes — completely free for individuals and businesses. You pay nothing to create a profile, post a request, or accept a bid. Ficium charges the institutions, not you.",
+    a: "Yes. You pay nothing to create a profile, post a request or accept an offer. Ficium charges the providers, not you.",
   },
   {
-    q: "How many banks can bid on my request?",
-    a: "All 14+ verified institutions on the platform can see and bid on your request. In practice, most requests receive between 3 and 8 bids within 48 hours.",
+    q: "How many offers will I get?",
+    a: "It depends on what you ask for and which providers offer it on Ficium at the time. Every one of them can see your request, but we can't promise a number of offers, or that you will get one.",
   },
   {
     q: "Is my financial information safe?",
-    a: "Yes. Your data is encrypted at rest and in transit, protected by row-level security, and never shared with any party outside the platform. Institutions only see the information relevant to your request.",
+    a: "Your data is encrypted in transit and at rest. Providers see what they need to make an offer. Your contact details stay hidden until you accept an offer, unless you choose to share them earlier. The Privacy Notice lists the companies that process data for us.",
   },
   {
-    q: "Do I have to accept a bid?",
-    a: "Never. You are under no obligation to accept any bid. If no offer suits you, simply let the request expire or close it yourself.",
+    q: "Do I have to accept an offer?",
+    a: "No. If no offer suits you, let the request end or close it yourself.",
   },
   {
-    q: "How long does KYC take?",
-    a: "KYC is powered by Smile ID and typically completes within 2–5 minutes. In rare cases involving manual review it may take up to 24 hours.",
+    q: "Is it final once I accept?",
+    a: "Not yet. The provider still does its own checks and can say no. If it goes ahead, you sign with the provider, not with Ficium.",
   },
   {
-    q: "What types of products can I request?",
-    a: "Personal loans, business loans, fixed deposits, savings accounts, credit cards, investment products, and more. If a Mauritian bank offers it, you can request it on Ficium.",
+    q: "How is my identity checked?",
+    a: "You scan your identity card or passport and take a selfie in the app. Most checks are automatic. If something needs a closer look, our team reviews it, and the app tells you the result.",
+  },
+  {
+    q: "What can I ask for?",
+    a: "Personal, home and vehicle loans, credit cards, overdrafts, fixed deposits, savings plans and investments.",
   },
   {
     q: "I'm a bank. How do I join?",
-    a: "Apply as a Financial Institution. Access is by agreement: we review your application, sign a contract, then your administrator is invited to set up your team and complete compliance onboarding. Contact us at hello@ficium.mu to fast-track it.",
+    a: "Apply as a Financial Institution. Access is by agreement: we review your application, sign a contract, then invite your administrator to set up your team and complete compliance onboarding. Questions: info@ficium.net.",
   },
 ];

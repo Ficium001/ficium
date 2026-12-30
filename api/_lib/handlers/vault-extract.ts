@@ -28,7 +28,9 @@
 
 import { Env }         from "../env.js";
 import { getServiceDb, type ServiceDb } from "../db.js";
+import { clientHome } from "../client-home.js";
 import { traffic } from "../api-traffic.js";
+import { MODELS } from "../models.js";
 
 export const config = { runtime: "nodejs" };
 
@@ -198,8 +200,9 @@ async function extractWithClaude(
   base64: string,
   mimeType: string,
   docType: VaultDocType,
+  currency: string,
 ): Promise<{ raw: Record<string, unknown>; confidence: number }> {
-  const prompt    = PROMPTS[docType] ?? DEFAULT_PROMPT;
+  const prompt    = (PROMPTS[docType] ?? DEFAULT_PROMPT).replace(/\bMUR\b/g, currency); // amounts are kept in the client's home currency
   const isPdf     = mimeType === "application/pdf";
   const mediaType = isPdf ? "application/pdf" : mimeType;
 
@@ -211,7 +214,7 @@ async function extractWithClaude(
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model:      "claude-sonnet-4-6",
+      model:      MODELS.documents,
       max_tokens: 1024,
       messages: [{
         role:    "user",
@@ -279,7 +282,9 @@ async function attestIncome(
   // database (trg_snapshot_derive), so only the verification is recorded there.
   await (db as any).from("client_dossier")
     .update({ monthly_income: income, updated_at: now })
-    .eq("client_id", clientId);
+    .eq("client_id", clientId)
+    // What the borrower confirmed stays: they saw that figure as the one banks get.
+    .is("income_confirmed_at", null);
 
   await (db as any).from("client_financial_snapshot")
     .update({
@@ -507,6 +512,13 @@ export async function handle(body: unknown, res: any): Promise<void> {
   const doc = docRaw;
   const now = new Date().toISOString();
 
+  // This country's documents may not go to an AI abroad: a person reads them. Not even downloaded.
+  if (!Env.aiAllowed()) {
+    await (db as any).from("client_vault_document")
+      .update({ extract_status: "manual_review" as ExtractStatus, updated_at: now }).eq("id", document_id);
+    return res.status(200).json({ ok: true, status: "manual_review", confidence: 0 });
+  }
+
   try {
     const { data: fileData, error: dlErr } = await (db as any).storage
       .from("documents")
@@ -518,7 +530,7 @@ export async function handle(body: unknown, res: any): Promise<void> {
     const base64   = buffer.toString("base64");
     const mimeType = doc.mime_type ?? "image/jpeg";
 
-    const { raw, confidence } = await extractWithClaude(base64, mimeType, doc.doc_type);
+    const { raw, confidence } = await extractWithClaude(base64, mimeType, doc.doc_type, (await clientHome(doc.client_id)).currency);
 
     const hasError      = "error" in raw;
     const lowConfidence = confidence < 0.4;

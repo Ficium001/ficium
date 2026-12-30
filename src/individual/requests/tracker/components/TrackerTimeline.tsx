@@ -1,10 +1,11 @@
 import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { TrackerStage, TrackerStageStatus } from "../types/tracker";
+import { locale } from "@/shared/settings/home";
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 const fmtDate = (s: string | null) =>
   s
-    ? new Date(s).toLocaleDateString("en-MU", {
+    ? new Date(s).toLocaleDateString(locale(), {
         day: "numeric", month: "short",
       })
     : null;
@@ -54,6 +55,8 @@ function StageRow({
     ? fmtDate(stage.completed_at)
     : isActive
     ? "In progress"
+    : stage.status === "blocked" || stage.status === "skipped"
+    ? "Not done"
     : null;
 
   return (
@@ -84,14 +87,6 @@ function StageRow({
         {dateLabel && (
           <div className={`text-[12px] mt-0.5 ${isActive ? "text-ficium/70" : "text-muted"}`}>
             {dateLabel}
-          </div>
-        )}
-        {isActive && (
-          <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold
-                          bg-ficium/8 text-ficium border border-ficium/20
-                          px-2.5 py-1 rounded-full">
-            <span className="w-1.5 h-1.5 rounded-full bg-ficium animate-pulse" />
-            Current stage
           </div>
         )}
       </div>

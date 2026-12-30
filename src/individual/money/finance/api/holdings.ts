@@ -1,5 +1,5 @@
 // src/individual/money/finance/api/holdings.ts
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api, type Answer } from "@/shared/lib/api";
 import type { Holding, HoldingInput } from "@/individual/money/finance/types";
 
 function mapRow(row: Record<string, unknown>): Holding {
@@ -24,45 +24,13 @@ function mapRow(row: Record<string, unknown>): Holding {
 }
 
 export async function listHoldings(): Promise<Holding[]> {
-  const { data: { user } } = await getCachedUser();
-  if (!user) return [];
-
-  const { data, error } = await supabase.rpc("finance_holdings_summary", { p_reporting_currency: null });
+  const { data, error } = await api.get<Record<string, unknown>[] | null>("/finance/holdings");
   if (error) throw new Error(error.message);
-  return ((data as Record<string, unknown>[]) ?? []).map(mapRow);
+  return (data ?? []).map(mapRow);
 }
 
-export async function createHolding(input: HoldingInput): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase.rpc("finance_upsert_holding", {
-    p_id:         null,
-    p_asset_type: input.assetType,
-    p_symbol:     input.symbol,
-    p_exchange:   input.exchange ?? "",
-    p_quantity:   input.quantity,
-    p_currency:   input.currency,
-    p_cost_basis: input.costBasis ?? null,
-    p_notes:      input.notes ?? null,
-  });
+const outcome = ({ error }: Answer<unknown>) => ({ ok: !error, error: error?.message });
 
-  return { ok: !error, error: error?.message };
-}
-
-export async function updateHolding(id: string, input: HoldingInput): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase.rpc("finance_upsert_holding", {
-    p_id:         id,
-    p_asset_type: input.assetType,
-    p_symbol:     input.symbol,
-    p_exchange:   input.exchange ?? "",
-    p_quantity:   input.quantity,
-    p_currency:   input.currency,
-    p_cost_basis: input.costBasis ?? null,
-    p_notes:      input.notes ?? null,
-  });
-
-  return { ok: !error, error: error?.message };
-}
-
-export async function deleteHolding(id: string): Promise<{ ok: boolean; error?: string }> {
-  const { error } = await supabase.rpc("finance_delete_holding", { p_id: id });
-  return { ok: !error, error: error?.message };
-}
+export const createHolding = async (input: HoldingInput) => outcome(await api.post("/finance/holdings", input));
+export const updateHolding = async (id: string, input: HoldingInput) => outcome(await api.patch(`/finance/holdings/${id}`, input));
+export const deleteHolding = async (id: string) => outcome(await api.delete(`/finance/holdings/${id}`));

@@ -1,8 +1,8 @@
 import { ArrowRight, Sparkles, Check } from "lucide-react";
 import type { HealthResult }           from "@/individual/onboarding/utils/calcHealth";
 import { STEP_LABELS }                 from "@/individual/onboarding/config/dossierOptions";
-import { formatMUR }                   from "@/shared/lib/format";
-export { formatMUR }                   from "@/shared/lib/format";
+import { formatHome }                   from "@/shared/lib/format";
+export { formatHome }                   from "@/shared/lib/format";
 
 // ── StepButton ────────────────────────────────────────────────────────────────
 
@@ -39,8 +39,8 @@ export function DoneScreen({ h, isUpdate }: { h: HealthResult; isUpdate?: boolea
       <div className="flex gap-6 mt-2">
         {[
           ["Score",     h.score == null ? "—" : `${h.score}/100`],
-          ["Income",    `${formatMUR(h.totalIncome)}/mo`],
-          ["Net worth", formatMUR(h.netWorth)],
+          ["Income",    `${formatHome(h.totalIncome)}/mo`],
+          ["Net worth", formatHome(h.netWorth)],
         ].map(([l, v]) => (
           <div key={l} className="text-center">
             <div className="text-white/40 text-xs uppercase tracking-wider">{l}</div>

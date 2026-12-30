@@ -9,16 +9,18 @@ import {
   financedPct, parseMoney, withContribution, withCost, withFinancing,
   type Limits, type Split,
 } from "../lib/financingSplit";
+import { homeCurrency, locale } from "@/shared/settings/home";
 
-const fmt = (n: number) => new Intl.NumberFormat("en-MU").format(n);
+const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n);
 const QUICK_SHARES = [0, 10, 20, 30];
 
-export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxPct = 80 }: {
+export function FinancingSplit({ costLabel, split, limits, currency, onChange, typicalMaxPct = 80 }: {
   costLabel: string;               // e.g. "Vehicle price"
   /** Above this share financed, suggest a bigger contribution (set per product in the admin site). */
   typicalMaxPct?: number;
   split: Split | null;
   limits: Limits;
+  currency: string;
   onChange: (s: Split) => void;
 }) {
   const costRef = useRef<HTMLInputElement>(null);
@@ -32,12 +34,13 @@ export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxP
   useEffect(() => { if (!split) setTimeout(() => costRef.current?.focus(), 100); }, [split]);
 
   const pct = split ? financedPct(split) : 0;
+  const unit = currency === homeCurrency() ? 1_000 : 100;
   const capped = !!split && split.cost > limits.maxFinancing;
 
   return (
     <div className="space-y-5">
-      <MoneyField id="fs-cost" label={costLabel} inputRef={costRef}
-        value={split?.cost ?? null} placeholder="e.g. 800,000"
+      <MoneyField id="fs-cost" label={costLabel} inputRef={costRef} currency={currency}
+        value={split?.cost ?? null} placeholder={currency === homeCurrency() ? "e.g. 800,000" : "e.g. 80,000"}
         onValue={(v) => set(withCost(v, split && { ...split, contribution: wantOwn.current }, limits), false)} />
 
       {split && split.cost > 0 && (
@@ -49,18 +52,18 @@ export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxP
           </div>
 
           <div>
-            <MoneyField id="fs-financing" label="Financing you want" dot="bg-ficium"
+            <MoneyField id="fs-financing" label="Financing you want" dot="bg-ficium" currency={currency}
               value={split.financing} suffix={`${pct}% of the price`}
               onValue={(v) => set(withFinancing(v, split, limits), true)} />
             <input type="range" aria-label="Financing you want" className="w-full mt-3"
               min={0} max={Math.min(split.cost, limits.maxFinancing)}
-              step={Math.max(1_000, Math.round(split.cost / 200 / 1_000) * 1_000)}
+              step={Math.max(unit, Math.round(split.cost / 200 / unit) * unit)}
               value={split.financing}
               onChange={(e) => set(withFinancing(Number(e.target.value), split, limits), true)} />
           </div>
 
           <div>
-            <MoneyField id="fs-own" label="Your own contribution" dot="bg-success-bright"
+            <MoneyField id="fs-own" label="Your own contribution" dot="bg-success-bright" currency={currency}
               value={split.contribution} suffix={split.contribution === 0 ? "Nothing out of pocket" : undefined}
               onValue={(v) => set(withContribution(v, split, limits), true)} />
             <div className="flex gap-2 mt-2" role="group" aria-label="Quick contribution">
@@ -82,12 +85,12 @@ export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxP
 
           {/* What it adds up to, in words */}
           <p className="text-[13px] text-ink bg-surface border border-ink/8 rounded-xl px-4 py-3 leading-relaxed">
-            Price <b>MUR {fmt(split.cost)}</b> = financing <b>MUR {fmt(split.financing)}</b> + you <b>MUR {fmt(split.contribution)}</b>
+            Price <b>{currency} {fmt(split.cost)}</b> = financing <b>{currency} {fmt(split.financing)}</b> + you <b>{currency} {fmt(split.contribution)}</b>
           </p>
 
           {capped && (
             <p className="text-[12px] text-warning-strong bg-warning-soft border border-warning-line rounded-xl px-4 py-2.5">
-              The most providers finance here is MUR {fmt(limits.maxFinancing)}, so you'd put in at least MUR {fmt(split.cost - limits.maxFinancing)}.
+              The most providers finance here is {currency} {fmt(limits.maxFinancing)}, so you'd put in at least {currency} {fmt(split.cost - limits.maxFinancing)}.
             </p>
           )}
           {!capped && pct > typicalMaxPct && (
@@ -101,8 +104,8 @@ export function FinancingSplit({ costLabel, split, limits, onChange, typicalMaxP
   );
 }
 
-function MoneyField({ id, label, value, placeholder, suffix, dot, onValue, inputRef }: {
-  id: string; label: string; value: number | null; placeholder?: string; suffix?: string; dot?: string;
+function MoneyField({ id, label, currency, value, placeholder, suffix, dot, onValue, inputRef }: {
+  id: string; label: string; currency: string; value: number | null; placeholder?: string; suffix?: string; dot?: string;
   onValue: (v: number) => void; inputRef?: React.RefObject<HTMLInputElement | null>;
 }) {
   // While typing, keep the text as typed; show it formatted otherwise.
@@ -114,7 +117,7 @@ function MoneyField({ id, label, value, placeholder, suffix, dot, onValue, input
         {dot && <span className={`w-2.5 h-2.5 rounded-full ${dot}`} />}{label}
       </label>
       <div className="flex items-center bg-surface border border-ink/10 rounded-xl px-4 focus-within:border-ficium focus-within:ring-2 focus-within:ring-ficium/10 transition-all">
-        <span className="text-[14px] font-semibold text-muted mr-2">MUR</span>
+        <span className="text-[14px] font-semibold text-muted mr-2">{currency}</span>
         <input id={id} ref={inputRef} type="text" inputMode="numeric" autoComplete="off"
           value={shown} placeholder={placeholder}
           onChange={(e) => { setText(e.target.value); onValue(parseMoney(e.target.value)); }}

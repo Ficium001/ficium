@@ -64,7 +64,7 @@ export function AssistantMark({
       </svg>
       {pulse && (
         <span
-          className='absolute inset-0 motion-safe:animate-pulse-ring'
+          className='absolute inset-0 border-2 border-brand-magenta motion-reduce:hidden animate-halo'
           style={{ borderRadius }}
         />
       )}

@@ -14,7 +14,9 @@ import { timeAgo } from "@/individual/alerts/api/notifications";
 import type { NotificationKind } from "@/individual/alerts/api/notifications";
 import { ActiveRequestCard } from "@/individual/requests/components/ActiveRequestCard";
 import { statusFilterKey } from "@/individual/requests/api/requests";
-import { BottomNav, CardScroller } from "@/shared/ui";
+import { BottomNav, CardScroller, LoadError } from "@/shared/ui";
+import { LiveDot } from "@/shared/ui/base/LiveDot";
+import { cantLoad } from "@/shared/lib/loadState";
 import {
   Hero, HeroButton, GradText, type HeroStat,
   Reveal, SectionHead, Panel, PanelHead, Feed, FeedItem, DarkCallout,
@@ -33,14 +35,19 @@ const KIND_TONE: Record<NotificationKind, "good" | "warn" | "bad" | "blue" | "vi
   bid_accepted:     "good",
   bid_expired:      "warn",
   chat_message:     "violet",
+  bank_answer:      "blue",
+  bank_answer_late: "warn",
+  money_question:   "blue",
   system:           "blue",
 };
 
 export default function Requests() {
   const navigate = useNavigate();
-  const { data: requests = [], isLoading } = useMyRequests();
+  const requestsQ = useMyRequests();
+  const requests  = requestsQ.data ?? [];
   const { score: readiness } = useBankReadiness();
-  const { data: notifications = [] } = useNotifications();
+  const alertsQ   = useNotifications();
+  const notifications = alertsQ.data ?? [];
 
   const [statusFilter, setStatusFilter] = useState<"open" | "accepted" | "rejected" | "expired" | "closed">("open");
 
@@ -49,13 +56,14 @@ export default function Requests() {
   const totalOffers   = requests.reduce((s, r) => s + r.bidCount, 0);
 
   const heroStats: HeroStat[] = [
-    { label: "Active requests",    value: openRequests.length },
-    { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" },
-    { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length },
-    { label: "Readiness",          value: readiness ?? 72, suffix: "%" },
+    ...(requestsQ.data
+      ? [{ label: "Active requests",    value: openRequests.length },
+         { label: "Providers offering", value: totalOffers, trend: totalOffers > 0 ? "live" : undefined, trendTone: "good" as const },
+         { label: "Requests with offers", value: requests.filter(r => r.status === "open" && r.bidCount > 0).length }]
+      : ["Active requests", "Providers offering", "Requests with offers"].map((label) => ({ label, display: "—" }))),
+    readiness === null ? { label: "Readiness", display: "—" } : { label: "Readiness", value: readiness, suffix: "%" },
   ];
 
-  const empty = !isLoading && requests.length === 0;
 
   return (
     <div className="min-h-screen bg-paper pb-28 lg:pb-10">
@@ -69,7 +77,7 @@ export default function Requests() {
               ? <>Providers are <GradText>competing for you.</GradText></>
               : <>Post a need.<br /><GradText>Let providers compete.</GradText></>
           }
-          subline="You post what you need — banks, fintechs and insurers come to you with their best rates."
+          subline="You post what you need, and providers come to you with their offers."
           actions={
             <>
               <HeroButton onClick={() => navigate("/requests/new")}>Post a need</HeroButton>
@@ -97,11 +105,13 @@ export default function Requests() {
               toLabel="Post a need"
             />
 
-            {isLoading ? (
+            {cantLoad(requestsQ) ? (
+              <LoadError what="Your requests" of={[requestsQ]} />
+            ) : !requestsQ.data ? (
               <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
                 {[1,2,3].map(i => <div key={i} className="shrink-0 w-[260px] bg-white rounded-card h-[440px] animate-pulse border border-line" />)}
               </div>
-            ) : empty ? (
+            ) : requests.length === 0 ? (
               <Panel className="text-center py-12">
                 <div className="w-16 h-16 rounded-[22px] bg-ficium/10 text-ficium grid place-items-center mx-auto mb-4">
                   <FileText size={28} />
@@ -201,10 +211,12 @@ export default function Requests() {
                 <PanelHead
                   title="Activity"
                   subtitle="Latest across your requests"
-                  action={<span className="w-2 h-2 rounded-full bg-good animate-pulse-ring-green" aria-hidden />}
+                  action={<LiveDot className="w-2 h-2 bg-good" />}
                 />
-                {notifications.length === 0 ? (
-                  <p className="text-[13px] text-muted text-center py-6">No activity yet.</p>
+                {cantLoad(alertsQ) ? (
+                  <LoadError what="Your activity" of={[alertsQ]} className="border-0 p-0" />
+                ) : notifications.length === 0 ? (
+                  <p className="text-[13px] text-muted text-center py-6">{alertsQ.data ? "No activity yet." : "Loading…"}</p>
                 ) : (
                   <Feed>
                     {notifications.slice(0, 6).map((n, i) => (
@@ -221,17 +233,17 @@ export default function Requests() {
               </Panel>
             </Reveal>
 
-            <Reveal delay={160}>
+            {readiness !== null && <Reveal delay={160}>
               <DarkCallout
-                title="Your profile is strong."
-                body="Based on your financial profile, you're likely to receive competitive offers within 24 hours of posting."
+                title="Profile readiness"
+                body="How complete your profile is, together with your financial health score. A fuller profile gives providers more to price an offer on."
                 action={
                   <div className="w-full">
                     <div className="flex items-center gap-3 mb-5">
                       <div className="flex-1 h-2 bg-white/10 rounded-pill overflow-hidden">
-                        <div className="h-2 rounded-pill" style={{ width: `${readiness ?? 72}%`, background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
+                        <div className="h-2 rounded-pill" style={{ width: `${readiness}%`, background: "linear-gradient(90deg,var(--color-brand-2),var(--color-brand-3))" }} />
                       </div>
-                      <span className="text-[13px] font-bold text-white">{readiness ?? 72}%</span>
+                      <span className="text-[13px] font-bold text-white">{readiness}%</span>
                     </div>
                     <Link
                       to="/advisor"
@@ -242,7 +254,7 @@ export default function Requests() {
                   </div>
                 }
               />
-            </Reveal>
+            </Reveal>}
 
             <Reveal delay={240}>
               <Panel className="p-5!">

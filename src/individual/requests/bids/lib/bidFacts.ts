@@ -14,6 +14,7 @@
 import { counterReason, type Bid, type ProductType } from "@/individual/requests/api/requests";
 import { bidCost, comparableApr } from "@/individual/requests/lib/bidCost";
 import { formatAmount, formatRate } from "@/shared/lib/format";
+import { locale } from "@/shared/settings/home";
 
 /** What the rate means to the client: something they pay, something they earn, or only a quote. */
 export type BidKind = "loan" | "credit_line" | "deposit" | "savings" | "investment" | "other";
@@ -89,10 +90,9 @@ const sameAprMethod = (bids: Bid[]) => new Set(bids.map((b) => b.terms.quote?.ap
 
 // ── Formatting ────────────────────────────────────────────────
 
-const money = (n: number) => formatAmount(Math.round(n));
 const day = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-MU", { day: "numeric", month: "short", year: "numeric" });
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-MU", { hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 
 function termText(months: number): string {
   if (months % 12 !== 0) return `${months} month${months === 1 ? "" : "s"}`;
@@ -135,6 +135,8 @@ function flags(values: (number | null)[], want: Flag | null, shown: (v: number) 
 /** The comparison, row by row. A row no bank filled in is left out. */
 export function bidRows(bids: Bid[], kind: BidKind, asked: { amount: number; termMonths: number }): BidRow[] {
   const figures = bids.map((b) => bidFigures(b, kind));
+  /** Every offer on a request is in the request's currency. */
+  const money = (n: number) => formatAmount(Math.round(n), bids[0]?.currency);
   const want = FAVOURS[kind];
   const byApr = allHaveApr(bids, kind);
   const rows: BidRow[] = [];

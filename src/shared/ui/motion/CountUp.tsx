@@ -12,6 +12,7 @@
  * @owner Ficium Engineering
  */
 
+import { locale } from "@/shared/settings/home";
 import { useEffect, useRef, useState } from 'react'
 import { useInView, usePrefersReducedMotion } from './hooks'
 
@@ -65,7 +66,7 @@ export default function CountUp({
   }, [inView, value, reduced])
 
   let text = display.toFixed(decimals)
-  if (format === 'comma') text = Number(text).toLocaleString('en-MU')
+  if (format === 'comma') text = Number(text).toLocaleString(locale())
 
   if (accounting && display < 0) {
     const abs = text.startsWith('-') ? text.slice(1) : text

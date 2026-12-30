@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { FiciumLogo } from "@/shared/ui/FiciumLogo";
-import { ArrowLeft, Shield, Zap, Globe } from "lucide-react";
+import { CountrySitePicker } from "./CountrySitePicker";
+import { ArrowLeft, Shield, HandCoins, UserCheck } from "lucide-react";
 
 type Props = {
   back?: { label: string; to: string };
@@ -41,15 +42,15 @@ export function RegisterShell({ back, children }: Props) {
               Banks compete.<br />You choose.
             </h2>
             <p className="text-white/50 text-base leading-relaxed max-w-[320px]">
-              Post what you need once. Banks across Mauritius bid against each other with their best offer.
+              Post what you need once. Providers answer with their offers, and you compare them side by side.
             </p>
 
             {/* Trust badges */}
             <div className="flex flex-col gap-3 mt-10">
               {[
-                { icon: Shield, text: "Bank-grade security & encryption" },
-                { icon: Zap, text: "Bids in as little as 24 hours" },
-                { icon: Globe, text: "All major Mauritian banks" },
+                { icon: Shield, text: "Your data is encrypted" },
+                { icon: HandCoins, text: "Free for clients" },
+                { icon: UserCheck, text: "Your contact details stay private until you choose" },
               ].map((item) => (
                 <div key={item.text} className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-lg bg-white/10 grid place-items-center shrink-0">
@@ -113,6 +114,7 @@ export function RegisterShell({ back, children }: Props) {
             <div className="w-full max-w-[480px]">
               {/* Render children ONCE — mobile gets glass card styling, desktop gets plain white */}
               <div className="bg-white/97 lg:bg-transparent backdrop-blur-2xl lg:backdrop-blur-none rounded-3xl lg:rounded-none shadow-2xl lg:shadow-none p-6 lg:p-0 mb-5 lg:mb-0">
+                <CountrySitePicker />
                 {children}
               </div>
 

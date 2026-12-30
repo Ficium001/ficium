@@ -1,12 +1,12 @@
-import { lazy, Suspense, Component } from "react";
-import type { ReactNode, ErrorInfo } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { PublicOnlyRoute, ClientOnlyRoute } from "./ProtectedRoute";
 
 // Splash is the anonymous landing route — keep it eager so it paints immediately.
 import Splash    from "../features/marketing/pages/Splash";
 import PortalRedirect from "../shared/components/PortalRedirect";
-import { isChunkError, reloadForNewVersion } from "./chunkReload";
+import { PageErrorBoundary } from "./PageErrorBoundary";
+import { StartAtTop } from "./StartAtTop";
 import { isNativeApp } from "../shared/platform/runtime";
 
 // Login pulls in react-hook-form + zod + @hookform/resolvers. Importing it
@@ -34,12 +34,15 @@ const Dashboard           = lazy(() => import("../individual/dashboard/pages/Das
 const Offers              = lazy(() => import("../individual/offers/pages/Offers"));
 const Profile             = lazy(() => import("../individual/dashboard/pages/Profile"));
 const CloseAccount        = lazy(() => import("../individual/account/pages/CloseAccount"));
+const YourAlerts          = lazy(() => import("../individual/account/pages/YourAlerts"));
+const YourBanks           = lazy(() => import("../individual/account/pages/YourBanks"));
 const Security            = lazy(() => import("../individual/account/pages/Security"));
 const Kyc                 = lazy(() => import("../individual/onboarding/pages/Kyc"));
 const KycPending          = lazy(() => import("../individual/onboarding/pages/KycPending"));
 const Dossier             = lazy(() => import("../individual/onboarding/pages/Dossier"));
 const Requests            = lazy(() => import("../individual/requests/pages/Requests"));
 const NewRequest          = lazy(() => import("../individual/requests/pages/NewRequest"));
+const ProductInfo         = lazy(() => import("../individual/requests/pages/ProductInfo"));
 const RequestDetail       = lazy(() => import("../individual/requests/pages/RequestDetail"));
 const Alerts              = lazy(() => import("../individual/alerts/pages/Alerts"));
 const Markets             = lazy(() => import("../individual/markets/pages/Markets"));
@@ -63,48 +66,21 @@ function PageLoader() {
   );
 }
 
-class ChunkErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state: { error: Error | null } = { error: null };
-  static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(err: Error, _info: ErrorInfo) {
-    if (isChunkError(err)) reloadForNewVersion();
-  }
-  render() {
-    const { error } = this.state;
-    if (error) {
-      return (
-        <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-4 px-6 text-center">
-          <p className="text-ink font-semibold">Something went wrong loading this page.</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-ficium text-white rounded-xl text-sm font-semibold"
-          >
-            Reload
-          </button>
-          {/* Shown so a screenshot says what broke. Browser error text only, no data. */}
-          <p className="text-[11px] text-muted max-w-xs break-words">{String(error.message).slice(0, 160)}</p>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-function S({ children }: { children: React.ReactNode }) {
+function S({ children }: { children: ReactNode }) {
   return (
-    <ChunkErrorBoundary>
+    <PageErrorBoundary>
       <Suspense fallback={<PageLoader />}>{children}</Suspense>
-    </ChunkErrorBoundary>
+    </PageErrorBoundary>
   );
 }
 
 // Decided once at startup: the shell never changes while the app runs.
 const NATIVE = isNativeApp();
 
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{ element: <StartAtTop />, children: [
 
   // The app opens on a short intro (then sign-in); the web keeps the marketing page.
-  { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <Splash /> },
+  { path: "/",                       element: NATIVE ? <S><PublicOnlyRoute><AppWelcome /></PublicOnlyRoute></S> : <S><Splash /></S> },
   { path: "/how-it-works",           element: <S><HowItWorks /></S> },
   { path: "/terms",                  element: <S><TermsPage /></S> },
   { path: "/privacy",                element: <S><PrivacyPage /></S> },
@@ -132,17 +108,21 @@ export const router = createBrowserRouter([
   { path: "/dashboard",              element: <ClientOnlyRoute><S><Dashboard /></S></ClientOnlyRoute> },
   { path: "/profile",                element: <ClientOnlyRoute><S><Profile /></S></ClientOnlyRoute> },
   { path: "/profile/close",          element: <ClientOnlyRoute><S><CloseAccount /></S></ClientOnlyRoute> },
+  { path: "/profile/alerts",         element: <ClientOnlyRoute><S><YourAlerts /></S></ClientOnlyRoute> },
+  { path: "/profile/banks",          element: <ClientOnlyRoute><S><YourBanks /></S></ClientOnlyRoute> },
   { path: "/security",               element: <ClientOnlyRoute><S><Security /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc",         element: <ClientOnlyRoute><S><Kyc /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc-pending", element: <ClientOnlyRoute><S><KycPending /></S></ClientOnlyRoute> },
   { path: "/onboarding/dossier",     element: <ClientOnlyRoute><S><Dossier /></S></ClientOnlyRoute> },
   { path: "/requests",               element: <ClientOnlyRoute><S><Requests /></S></ClientOnlyRoute> },
+  // What a product is, before asking for it. Open before the ID check, unlike the request itself.
+  { path: "/products/:code",         element: <ClientOnlyRoute><S><ProductInfo /></S></ClientOnlyRoute> },
   { path: "/requests/new",           element: <ClientOnlyRoute><S><NewRequest /></S></ClientOnlyRoute> },
   { path: "/requests/:id",           element: <ClientOnlyRoute><S><RequestDetail /></S></ClientOnlyRoute> },
   { path: "/offers",                 element: <ClientOnlyRoute><S><Offers /></S></ClientOnlyRoute> },
   { path: "/alerts",                 element: <ClientOnlyRoute><S><Alerts /></S></ClientOnlyRoute> },
   { path: "/markets",                element: <ClientOnlyRoute><S><Markets /></S></ClientOnlyRoute> },
-  { path: "/advisor",                element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },
+  { path: "/advisor/:chatId?",       element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },
   { path: "/activity",               element: <ClientOnlyRoute><S><ClientAudit /></S></ClientOnlyRoute> },
   { path: "/money",                  element: <ClientOnlyRoute><S><MoneyPage /></S></ClientOnlyRoute> },
   { path: "/vault",                  element: <ClientOnlyRoute><S><Vault /></S></ClientOnlyRoute> },
@@ -166,5 +146,5 @@ export const router = createBrowserRouter([
   { path: "/institution/*",          element: <PortalRedirect /> },
 
   { path: "*", element: <S><NotFound /></S> },
-]);
+]}]);
 

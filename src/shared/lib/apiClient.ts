@@ -2,13 +2,13 @@
  * @module shared/lib/apiClient
  * @description
  *   The single entry point for calling our serverless API routes.
- *   Auto-attaches the caller's Supabase access token as a Bearer header
+ *   Attaches the caller's access token as a Bearer header
  *   so the server-side auth gate (api/_lib/auth.ts → requireUser) can
  *   verify identity. One place to change auth transport for every call.
  *
- *   Usage:
- *     const res  = await apiFetch("/api/market", { method: "POST", body });
- *     const json = await apiJson<MyType>("/api/intelligence");
+ *   Screens use shared/lib/api, which gives data or a sentence for the borrower.
+ *   Call apiFetch directly only for an answer that isn't in that shape (a stream, say):
+ *     const res = await apiFetch("/api/market", { method: "POST", body });
  *
  *   On 401/403 it surfaces a typed ApiAuthError so callers can react
  *   (e.g. prompt re-login) instead of silently failing.
@@ -29,6 +29,13 @@ export class ApiAuthError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * A connection that is up but carries nothing would keep a screen loading for minutes.
+ * Writes get longer: a phone may be sending photos, and the server itself may take 30 seconds (server/index.ts).
+ */
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 90_000;
 
 /** Current access token, or null if signed out. */
 async function accessToken(): Promise<string | null> {
@@ -54,7 +61,9 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(apiUrl(input), { ...init, headers });
+  const reading = (init.method ?? "GET") === "GET";
+  const signal = init.signal ?? AbortSignal.timeout(reading ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  const res = await fetch(apiUrl(input), { ...init, headers, signal });
 
   if (res.status === 401 || res.status === 403) {
     let code = "UNAUTHORIZED";

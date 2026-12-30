@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { supabase , getCachedUser } from "@/shared/lib/supabase";
+import { api } from "@/shared/lib/api";
+import { getCachedUser } from "@/shared/lib/supabase";
 import {
   DEFAULT_MARKET_PREFERENCES,
   type MarketPreferences,
@@ -7,7 +8,7 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useMarketPreferences — loads the signed-in user's market feed preferences
-// from public.market_preferences (owner-only RLS) and exposes a save().
+// and exposes a save().
 //
 // Signed-out users get in-memory defaults (no localStorage: prefs only
 // persist against a real account, consistent with the platform's stance
@@ -50,19 +51,14 @@ export function useMarketPreferences(): UseMarketPreferencesReturn {
     let cancelled = false;
     (async () => {
       try {
-        const { data: auth } = await getCachedUser();
-        if (!auth?.user) return;
-        const { data, error } = await supabase
-          .from("market_preferences")
-          .select("categories,currencies,scopes,default_mode")
-          .eq("user_id", auth.user.id)
-          .maybeSingle();
+        if (!(await getCachedUser())) return;
+        const { data, error } = await api.get<PreferencesRow | null>("/market-preferences");
         if (error) {
           console.error("[markets] preferences load error:", error);
           return;
         }
         if (!cancelled && data) {
-          setPreferences(fromRow(data as PreferencesRow));
+          setPreferences(fromRow(data));
           setHasSaved(true);
         }
       } finally {
@@ -74,19 +70,11 @@ export function useMarketPreferences(): UseMarketPreferencesReturn {
 
   const save = useCallback(async (next: MarketPreferences): Promise<boolean> => {
     setPreferences(next); // optimistic — the feed re-ranks immediately
-    const { data: auth } = await getCachedUser();
-    if (!auth?.user) return true; // signed-out: in-memory only, still "works"
+    if (!(await getCachedUser())) return true; // signed-out: in-memory only, still "works"
 
     setIsSaving(true);
     try {
-      const { error } = await supabase.from("market_preferences").upsert({
-        user_id:      auth.user.id,
-        categories:   next.categories,
-        currencies:   next.currencies,
-        scopes:       next.scopes,
-        default_mode: next.defaultMode,
-        updated_at:   new Date().toISOString(),
-      });
+      const { error } = await api.patch("/market-preferences", next);
       if (error) {
         console.error("[markets] preferences save error:", error);
         return false;

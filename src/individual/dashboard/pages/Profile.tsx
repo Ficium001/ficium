@@ -4,15 +4,18 @@ import {
   LogOut, ShieldCheck, ShieldAlert, MapPin, Briefcase,
   CheckCircle2, Clock, Wallet,
   User, Mail, Globe, Building2, DollarSign,
-  AlertCircle, ChevronRight, Lock, Heart,
+  AlertCircle, ChevronRight, Lock, Heart, Bell, EyeOff,
 } from "lucide-react";
 import { useAuth }                       from "@/features/auth/context/AuthContext";
 import { useProfile, useBankReadiness }  from "@/individual/dashboard/hooks/useDashboard";
-import { PageShell }                     from "@/shared/ui";
+import { useBankChoices }                from "@/individual/requests/banks/banks";
+import { PageShell, LoadError }          from "@/shared/ui";
+import { cantLoad }                      from "@/shared/lib/loadState";
+import { formatAmount }                  from "@/shared/lib/format";
 import {
   ProfileSection, InfoRow, EmptySection,
   LoadingScreen, IdentityEditForm, LockedIdentityNote, AddressEditForm,
-  formatMUR, formatEmployment,
+  formatHome, formatEmployment,
 } from "@/individual/dashboard/components/profile/ProfileComponents";
 
 type EditSection = "identity" | "address" | null;
@@ -81,14 +84,17 @@ function MilestoneStep({ label, done, last }: { label: string; done: boolean; la
 export default function Profile() {
   const { signOut }  = useAuth();
   const navigate     = useNavigate();
-  const { data: profile, isLoading } = useProfile();
+  const profileQ     = useProfile();
+  const banks        = useBankChoices();
+  const profile      = profileQ.data;
   const { score: bankReadiness }     = useBankReadiness();
   const [editing, setEditing]        = useState<EditSection>(null);
   const [hidden,  setHidden]         = useState(true);
 
   const handleSignOut = async () => { await signOut(); navigate("/"); };
 
-  if (isLoading) return <LoadingScreen />;
+  const failed = cantLoad(profileQ);
+  if (profile === undefined && !failed) return <LoadingScreen />;
 
   const kycVerified = profile?.kycStatus === "verified";
   const kycInReview = profile?.kycStatus === "pending_review" || profile?.kycStatus === "under_review";
@@ -123,8 +129,10 @@ export default function Profile() {
         </button>
       </div>
 
+      <LoadError what="Your profile" of={[profileQ]} />
+
       {/* ── Two-column layout on md+, single column on mobile ── */}
-      <div className="grid grid-cols-1 md:grid-cols-[360px_1fr] gap-5">
+      {!failed && <div className="grid grid-cols-1 md:grid-cols-[360px_1fr] gap-5">
 
         {/* ── LEFT: identity card + scores + quick links ──────── */}
         <div className="space-y-4">
@@ -216,6 +224,30 @@ export default function Profile() {
               </div>
               <ChevronRight size={15} className="text-muted/40 group-hover:text-ficium transition-colors" />
             </Link>
+            {!!banks.data?.banks.length && (
+              <Link to="/profile/banks"
+                className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group border-b border-line">
+                <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">
+                  <EyeOff size={16} className="text-muted" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-[14px] font-semibold text-ink">Who sees your requests</p>
+                  <p className="text-[12px] text-muted mt-0.5">Banks you never want to ask</p>
+                </div>
+                <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
+              </Link>
+            )}
+            <Link to="/profile/alerts"
+              className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group">
+              <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">
+                <Bell size={16} className="text-muted" />
+              </div>
+              <div className="flex-1">
+                <p className="text-[14px] font-semibold text-ink">Your alerts</p>
+                <p className="text-[12px] text-muted mt-0.5">What we email you</p>
+              </div>
+              <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
+            </Link>
             <Link to="/security"
               className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group">
               <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">
@@ -280,8 +312,8 @@ export default function Profile() {
             {profile?.hasDossier ? (
               <>
                 <InfoRow icon={<Briefcase size={14} />}   label="Employment"     value={formatEmployment(profile.employmentStatus)} />
-                <InfoRow icon={<DollarSign size={14} />}  label="Monthly income" value={profile.monthlyIncome ? formatMUR(profile.monthlyIncome) : "—"} sensitive hidden={hidden} onToggle={() => setHidden((h) => !h)} />
-                <InfoRow icon={<Wallet size={14} />}      label="Net worth"      value={profile.totalNetWorth ? formatMUR(profile.totalNetWorth) : "—"} sensitive hidden={hidden} />
+                <InfoRow icon={<DollarSign size={14} />}  label="Monthly income" value={profile.incomeAmount ? `${formatAmount(profile.incomeAmount, profile.incomeCurrency)}, about ${formatHome(Math.round(profile.monthlyIncome ?? 0))}` : profile.monthlyIncome ? formatHome(profile.monthlyIncome) : "—"} sensitive hidden={hidden} onToggle={() => setHidden((h) => !h)} />
+                <InfoRow icon={<Wallet size={14} />}      label="Net worth"      value={profile.totalNetWorth ? formatHome(profile.totalNetWorth) : "—"} sensitive hidden={hidden} />
                 <InfoRow icon={<AlertCircle size={14} />} label="Existing loans" value={profile.hasExistingLoans ? "Yes" : "No"} />
                 <InfoRow icon={<ShieldCheck size={14} />} label="Compliance"     value={
                   profile.eddRequired
@@ -301,7 +333,7 @@ export default function Profile() {
           </div>
 
         </div>
-      </div>
+      </div>}
     </PageShell>
   );
 }

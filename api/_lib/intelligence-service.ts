@@ -24,6 +24,13 @@ import type {
 
 const CACHE_TTL_SECS = 300; // 5 minutes
 
+/**
+ * Below this, an "average" is one bank's price or one client's amount shown to everybody, and says nothing about the
+ * market: one test bid once read as "30% avg" for personal loans. Fewer than this and the figure is left out.
+ */
+const MIN_COUNT = 10;
+const MIN_BANKS = 3;
+
 // Rates, acceptance and competitiveness are institution-side data (bids). They arrive as the
 // market.intelligence contract event (1.10) and are read from this side's snapshot. Request
 // demand (v_request_patterns) is this app's own data and stays a direct query.
@@ -38,10 +45,12 @@ async function _fetchMarketplaceIntel(): Promise<{
   try {
     const { data, error } = await (getServiceDb() as any).rpc("integration_market_intelligence");
     if (error || !data) return empty;
+    const competitiveness = (data.competitiveness ?? []) as MarketCompetitiveness[];
+    const manyBanks = new Set(competitiveness.filter((c) => c.active_institutions >= MIN_BANKS).map((c) => c.product_type));
     return {
-      marketRates:     (data.marketRates     ?? []) as MarketRate[],
-      acceptanceIntel: (data.acceptanceIntel ?? []) as AcceptanceIntel[],
-      competitiveness: (data.competitiveness ?? []) as MarketCompetitiveness[],
+      marketRates:     ((data.marketRates     ?? []) as MarketRate[]).filter((r) => r.bid_count >= MIN_COUNT && manyBanks.has(r.product_type)),
+      acceptanceIntel: ((data.acceptanceIntel ?? []) as AcceptanceIntel[]).filter((a) => a.total_acceptances >= MIN_COUNT && manyBanks.has(a.product_type)),
+      competitiveness,
     };
   } catch {
     return empty; // degrade gracefully: request patterns still work
@@ -52,13 +61,14 @@ async function _fetchFromDb(): Promise<FiciumIntelligence> {
   const db = getServiceDb();
 
   const [
-    { data: patterns = [] },
+    { data: allPatterns },
     marketplaceIntel,
   ] = await Promise.all([
     db.from("v_request_patterns").select("*"),
     _fetchMarketplaceIntel(),
   ]);
 
+  const patterns    = ((allPatterns ?? []) as RequestPattern[]).filter((p) => p.total_requests >= MIN_COUNT);
   const rates       = marketplaceIntel.marketRates;
   const acceptances = marketplaceIntel.acceptanceIntel;
   const competition = marketplaceIntel.competitiveness;
@@ -66,15 +76,10 @@ async function _fetchFromDb(): Promise<FiciumIntelligence> {
   return {
     generatedAt:     new Date().toISOString(),
     marketRates:     rates,
-    requestPatterns: (patterns     ?? []) as RequestPattern[],
+    requestPatterns: patterns,
     acceptanceIntel: acceptances,
     competitiveness: competition,
-    summary:         _buildSummary(
-      rates,
-      (patterns ?? []) as RequestPattern[],
-      acceptances,
-      competition,
-    ),
+    summary:         _buildSummary(rates, patterns, acceptances, competition),
   };
 }
 
@@ -108,7 +113,7 @@ function _buildSummary(
     for (const p of patterns) {
       const pt = p.product_type.replace(/_/g, " ");
       lines.push(
-        `  ${pt}: avg MUR ${Number(p.avg_amount).toLocaleString()} | ` +
+        `  ${pt}: avg amount ${Number(p.avg_amount).toLocaleString()} | ` +
         `${p.avg_term_months}mo avg | ${p.close_rate_pct ?? 0}% close rate | ${p.open_requests} open now`
       );
     }
