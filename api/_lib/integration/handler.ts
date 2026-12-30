@@ -147,6 +147,11 @@ export async function handleIntegration(req: any, res: any): Promise<void> {
         if (error) throw new Error(`admin_marketplace_stats: ${error.message}`);
         return (data ?? {}) as Record<string, unknown>;
       },
+      faqs: async () => {
+        const { data, error } = await db.rpc("admin_faq_stats");
+        if (error) throw new Error(`admin_faq_stats: ${error.message}`);
+        return (data ?? {}) as Record<string, unknown>;
+      },
     });
     res.setHeader?.("Cache-Control", "no-store");
     return res.status(result.status).json(result.body);

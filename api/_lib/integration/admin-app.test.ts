@@ -54,4 +54,12 @@ describe("admin app monitoring over HTTPS", () => {
     }
     expect(marketplace).toHaveBeenCalledTimes(1);
   });
+
+  it("returns how often each common question is used, and only when it can count them", async () => {
+    const used = { "7b1d9f5e-0000-4000-8000-00000000000f": { opened: 9, asked: 2 } };
+    const b = raw({ action: "faqs" });
+    const r = await receiveAdminApp(b, signed(b), [KEY], { ...deps(), faqs: async () => used });
+    expect([r.status, (r.body as any).faqs]).toEqual([200, used]);
+    expect((await receiveAdminApp(b, signed(b), [KEY], deps())).status).toBe(422);
+  });
 });

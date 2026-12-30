@@ -28,3 +28,11 @@ export interface ChatSummary {
   title:  string
   lastAt: string
 }
+
+/** A common question with its ready answer, the same for everybody. */
+export interface Faq {
+  id:       string
+  topic:    string
+  question: string
+  answer:   string
+}

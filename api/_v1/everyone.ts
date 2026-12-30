@@ -25,6 +25,11 @@ export const everyone = [
     run: ({ input }) => kept(`catalogue:${input.country ?? ""}`, async (db) => got(await db.rpc("product_catalog", { p_country: input.country ?? null }))),
   }),
   operation({
+    // Common questions with ready answers, approved in the app admin site.
+    method: "GET", path: "/faqs", open: true, input: z.object({ country: z.string().regex(/^[A-Z]{2}$/).optional() }),
+    run: ({ input }) => kept(`faqs:${input.country ?? ""}`, async (db) => got(await db.rpc("faqs", { p_country: input.country ?? null }))),
+  }),
+  operation({
     method: "GET", path: "/release-policy", open: true,
     run: () => kept("release-policy", async (db) =>
       got(await db.from("app_release_policy").select("platform, min_version, store_url"))),

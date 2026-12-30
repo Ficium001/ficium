@@ -5,13 +5,16 @@
  * @owner Ficium Engineering
  */
 
-import { ArrowUpRight } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, MessageCircleQuestionMark } from 'lucide-react'
 import { AssistantMark } from '@/shared/ui'
 import { ASSISTANT, greetingFor } from '../config/assistant'
 import { SUGGESTIONS } from '../config/prompts'
 
-export function Welcome({ firstName, onAsk }: {
+export function Welcome({ firstName, commonQuestions, onAsk }: {
   firstName?: string
+  /** There are common questions with ready answers. */
+  commonQuestions: boolean
   /** Left out when no messages are left this month: then there is nothing to tap. */
   onAsk?: (question: string) => void
 }) {
@@ -26,7 +29,7 @@ export function Welcome({ firstName, onAsk }: {
           <>
             <p className="mt-2 text-[16px] text-muted">What would you like to work out?</p>
             <ul className="mt-5 divide-y divide-line border-y border-line">
-              {SUGGESTIONS.map((question) => (
+              {(commonQuestions ? SUGGESTIONS.slice(0, -1) : SUGGESTIONS).map((question) => (
                 <li key={question}>
                   <button type="button" onClick={() => onAsk(question)}
                     className="group flex min-h-11.5 w-full items-center justify-between gap-3 text-left text-[15px] text-ink hover:text-ficium transition-colors">
@@ -37,6 +40,13 @@ export function Welcome({ firstName, onAsk }: {
               ))}
             </ul>
           </>
+        )}
+
+        {commonQuestions && (
+          <Link to="/advisor?questions" className={`flex min-h-12 items-center gap-2.5 text-[15px] font-semibold text-ficium no-underline ${onAsk ? 'border-b border-line' : 'mt-4'}`}>
+            <MessageCircleQuestionMark size={18} aria-hidden /> Common questions
+            <span className="ml-auto text-[12.5px] font-normal text-muted">uses no message</span>
+          </Link>
         )}
 
         <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
