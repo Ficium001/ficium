@@ -1,17 +1,17 @@
 /**
  * @component CommonQuestions
- * @description Common questions by topic; a tap opens the ready answer in its place. Fixie can be asked how it applies
+ * @description A new chat before the first question: common questions by topic; a tap opens the ready answer in its place. Fixie can be asked how it applies
  *   to the client.
  * @owner Ficium Engineering
  */
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronLeft } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { ASSISTANT } from '../config/assistant'
 import { countFaq } from '../api/faqs'
 import type { Faq } from '../types'
 import { FormattedReply } from './FormattedReply'
+import { WhatItSees } from './WhatItSees'
 
 export function CommonQuestions({ faqs, onAsk }: {
   faqs: Faq[]
@@ -23,10 +23,7 @@ export function CommonQuestions({ faqs, onAsk }: {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-      <div className="mx-auto w-full max-w-[720px] px-5 pb-6 pt-3">
-        <Link to="/advisor" replace className="-ml-1.5 inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-muted no-underline hover:text-ficium">
-          <ChevronLeft size={18} aria-hidden /> Back
-        </Link>
+      <div className="mx-auto w-full max-w-[720px] px-5 pb-6 pt-5">
         <h1 className="font-display text-[26px] font-bold leading-[1.1] text-ink">Common questions</h1>
         <p className="mt-2 text-[14.5px] text-muted">Ready answers. They use none of your messages.</p>
 
@@ -61,6 +58,7 @@ export function CommonQuestions({ faqs, onAsk }: {
             </ul>
           </section>
         ))}
+        <WhatItSees />
       </div>
     </div>
   )

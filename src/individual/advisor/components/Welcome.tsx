@@ -1,20 +1,18 @@
 /**
  * @component Welcome
- * @description A new chat before the first question: a greeting, a few questions to tap, and what Fixie can and
- *   cannot see. Never a figure: it has not looked at anything yet.
+ * @description A new chat where there are no common questions to show: a greeting, a few questions to tap, and what
+ *   Fixie can and cannot see. Never a figure: it has not looked at anything yet.
  * @owner Ficium Engineering
  */
 
-import { Link } from 'react-router-dom'
-import { ArrowUpRight, MessageCircleQuestionMark } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { AssistantMark } from '@/shared/ui'
-import { ASSISTANT, greetingFor } from '../config/assistant'
+import { greetingFor } from '../config/assistant'
 import { SUGGESTIONS } from '../config/prompts'
+import { WhatItSees } from './WhatItSees'
 
-export function Welcome({ firstName, commonQuestions, onAsk }: {
+export function Welcome({ firstName, onAsk }: {
   firstName?: string
-  /** There are common questions with ready answers. */
-  commonQuestions: boolean
   /** Left out when no messages are left this month: then there is nothing to tap. */
   onAsk?: (question: string) => void
 }) {
@@ -29,7 +27,7 @@ export function Welcome({ firstName, commonQuestions, onAsk }: {
           <>
             <p className="mt-2 text-[16px] text-muted">What would you like to work out?</p>
             <ul className="mt-5 divide-y divide-line border-y border-line">
-              {(commonQuestions ? SUGGESTIONS.slice(0, -1) : SUGGESTIONS).map((question) => (
+              {SUGGESTIONS.map((question) => (
                 <li key={question}>
                   <button type="button" onClick={() => onAsk(question)}
                     className="group flex min-h-11.5 w-full items-center justify-between gap-3 text-left text-[15px] text-ink hover:text-ficium transition-colors">
@@ -42,17 +40,7 @@ export function Welcome({ firstName, commonQuestions, onAsk }: {
           </>
         )}
 
-        {commonQuestions && (
-          <Link to="/advisor?questions" className={`flex min-h-12 items-center gap-2.5 text-[15px] font-semibold text-ficium no-underline ${onAsk ? 'border-b border-line' : 'mt-4'}`}>
-            <MessageCircleQuestionMark size={18} aria-hidden /> Common questions
-            <span className="ml-auto text-[12.5px] font-normal text-muted">uses no message</span>
-          </Link>
-        )}
-
-        <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
-          {ASSISTANT.name} is an AI, {ASSISTANT.poweredBy}. It sees the financial profile you filled in, not your bank
-          accounts, cards or insurance.
-        </p>
+        <WhatItSees />
       </div>
     </div>
   )

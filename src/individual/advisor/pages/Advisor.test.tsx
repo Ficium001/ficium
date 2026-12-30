@@ -66,7 +66,7 @@ beforeEach(() => {
 describe("Fixie before it is asked anything", () => {
   it("is a new chat: no figure, no claim of a review, and what it can't see", async () => {
     open();
-    expect(screen.getByText(/Good (morning|afternoon|evening), Sam/)).toBeInTheDocument();
+    expect(await screen.findByText(/Good (morning|afternoon|evening), Sam/)).toBeInTheDocument();
     const shown = screen.getByRole("main").textContent!.replace(/\d+ left this month/, "");
     expect(shown).not.toMatch(/\d|MUR|%/);
     expect(shown).not.toMatch(/looked across|gone over|reviewed your|watching/i);
@@ -78,7 +78,7 @@ describe("Fixie before it is asked anything", () => {
   it("starts one chat when a question is tapped twice", async () => {
     const answer = held();
     open();
-    const question = within(screen.getByRole("main")).getByRole("button", { name: "How much could I borrow?" });
+    const question = await within(screen.getByRole("main")).findByRole("button", { name: "How much could I borrow?" });
     act(() => { question.click(); question.click(); });
     await answer("Reply");
     await waitFor(() => expect(sent("POST", "/advisor/messages")).toHaveLength(1));
@@ -95,10 +95,24 @@ describe("common questions", () => {
     ];
   });
 
+  it("are the first screen, in place of the questions that ask the chat", async () => {
+    open();
+    expect(await screen.findByRole("heading", { name: "Common questions" })).toBeInTheDocument();
+    const main = within(screen.getByRole("main"));
+    expect(main.queryByRole("button", { name: "How much could I borrow?" })).toBeNull();
+    expect(main.getByText(/not your bank accounts, cards or insurance/)).toBeInTheDocument();
+    expect(main.getByRole("textbox")).toBeInTheDocument();
+  });
+
+  it("give way to the questions for the chat when they can't be loaded", async () => {
+    server.answers["GET /faqs"] = () => { throw new Error("down"); };
+    open();
+    expect(await within(screen.getByRole("main")).findByRole("button", { name: "How much could I borrow?" })).toBeInTheDocument();
+  });
+
   it("answer at once, ask the AI nothing and use no message up", async () => {
     const { router } = open();
-    fireEvent.click(await screen.findByRole("link", { name: /Common questions/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Can I repay a loan early?" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Can I repay a loan early?" }));
     expect(screen.getByText("contract")).toBeInTheDocument();
     expect(screen.getByText("3 left this month")).toBeInTheDocument();
     expect(sent("POST", "/api/chat")).toEqual([]);
@@ -113,7 +127,7 @@ describe("common questions", () => {
 
   it("are offered while typing, and what was typed can still be sent", async () => {
     open();
-    await screen.findByRole("link", { name: /Common questions/ });
+    await screen.findByRole("heading", { name: "Common questions" });
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Should I repay early" } });
     fireEvent.click(within(screen.getByRole("list", { name: "Ready answers" })).getByRole("button", { name: "Can I repay a loan early?" }));
     expect(screen.getByRole("region", { name: "Can I repay a loan early?" })).toHaveTextContent("your contract decides");
@@ -128,7 +142,7 @@ describe("common questions", () => {
     server.answers["POST /api/chat"] = () => ({ reply: "x" });
     const d = new Date();
     localStorage.setItem(`ficium_ai_msgs_${d.getFullYear()}_${d.getMonth()}`, "3");
-    open("/advisor?questions");
+    open();
     fireEvent.click(await screen.findByRole("button", { name: "What is a fixed deposit?" }));
     expect(screen.getByText("Money left for an agreed time.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Ask Fixie/ })).toBeNull();
