@@ -3,6 +3,7 @@ import { apiFetch } from "@/shared/lib/apiClient";
 import { audit } from "@/shared/lib/audit";
 import { confirmSensitiveAction } from "@/shared/platform";
 import { bidKind, rateRange } from "@/individual/requests/bids/lib/bidFacts";
+import type { RequestBanks } from "@/individual/requests/banks/banks";
 import { homeCurrency } from "@/shared/settings/home";
 export { formatProductType } from "@/shared/lib/format";
 
@@ -62,6 +63,8 @@ export type CreateRequestInput = {
   namedBidderFields?: string[];
   /** Items I agreed every provider sees from posting. */
   shareOnPosting?: string[];
+  /** Banks that must not see it. Absent: those on my own list. */
+  excludedBanks?: string[];
 };
 
 export type CreateRequestResult =
@@ -88,6 +91,8 @@ export type RequestDetail = {
   sharedOnPosting: string[];
   /** The offer I accepted, or the last one its bank said no to. */
   acceptance: Acceptance | null;
+  /** Banks I left out. On a joint request, never whom my partner left out. */
+  banks: RequestBanks;
 };
 
 export type Acceptance = {
@@ -267,6 +272,8 @@ export type CreateMultiProductRequestInput = {
   namedBidderFields?: string[];
   /** Items I agreed every provider sees from posting. */
   shareOnPosting?: string[];
+  /** Banks that must not see it. Absent: those on my own list. */
+  excludedBanks?: string[];
 };
 
 export async function createMultiProductRequest({ totalAmount, ...input }: CreateMultiProductRequestInput): Promise<CreateRequestResult> {
@@ -337,6 +344,7 @@ type DetailRow = {
   named_bidder_consent: boolean | null; shared_on_posting: string[] | null;
   allocations: { product_type: ProductType; amount: number | null }[] | null;
   acceptance?: Record<string, unknown> | null;
+  banks?: RequestBanks | null;
 };
 
 function mapAcceptance(a: Record<string, unknown>, requestId: string, currency?: string): Acceptance {
@@ -378,6 +386,7 @@ export async function getRequest(id: string): Promise<RequestDetail | null> {
     namedBidderConsent:  data.named_bidder_consent === true,
     sharedOnPosting:     data.shared_on_posting ?? [],
     acceptance:          data.acceptance ? mapAcceptance(data.acceptance, data.id, data.currency) : null,
+    banks:               data.banks ?? { can_let_in: false, left_out: [] },
   };
 }
 

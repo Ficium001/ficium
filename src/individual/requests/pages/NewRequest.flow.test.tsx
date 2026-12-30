@@ -10,8 +10,10 @@ vi.mock("../api/requests", async (o) => ({ ...(await o<object>()), createRequest
 vi.mock("@/individual/couple/api/couple", () => ({ createInvitation: vi.fn() }));
 const get = vi.hoisted(() => vi.fn()); const post = vi.hoisted(() => vi.fn());
 const income = vi.hoisted(() => ({ value: {} as object }));
+const banks = vi.hoisted(() => ({ value: { on: false, min_left: 3, banks: [] as { id: string; name: string; left_out: boolean }[] } }));
 vi.mock("@/shared/lib/api", async (o) => ({ ...(await o<object>()), api: {
-  get: (path: string) => (path === "/income" ? Promise.resolve({ data: income.value, error: null }) : get(path)), post,
+  get: (path: string) => (path === "/income" ? Promise.resolve({ data: income.value, error: null })
+    : path.startsWith("/bank-choices") ? Promise.resolve({ data: banks.value, error: null }) : get(path)), post,
 } }));
 const told = { work: "employed", income: 45000, income_currency: "MUR", income_amount: 45000, years: 3, confirmed_at: "2026-12-28T08:00:00Z", current: true,
   loans: [{ loan_type: "personal", bank_name: "Blue Bay Bank", outstanding_amount: 90000, monthly_repayment: 5000, remaining_months: 18 }] };
@@ -57,6 +59,7 @@ describe("items visible from posting", () => {
       await tap("20%"); await tap(/Continue/);
       await screen.findByText("Over how many years?"); await tap(/Continue/);
       const post = (await screen.findByText("Post request")).closest("button")!;
+      expect(screen.queryByText("Who can see this request")).toBeNull();   // off: as before
       expect(post.disabled).toBe(true);
       expect(screen.queryByText(/Your identity stays private/)).toBeNull();
       expect(screen.getByText(/I agree that providers see my name and phone on this request/)).toBeTruthy();
@@ -66,6 +69,30 @@ describe("items visible from posting", () => {
       await tap("Post request");
       expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ shareOnPosting: ["full_name", "phone"], namedBidderConsent: false }));
     } finally { settings.value = null; }
+  });
+});
+
+describe("who can see it", () => {
+  it("leaves a bank out of this request, and holds the post while too few would see it", async () => {
+    banks.value = { on: true, min_left: 3, banks: ["Blue Bay Bank", "Harbour Bank", "Lagoon Credit", "Reef Finance"].map((name, i) => ({ id: `b${i}`, name, left_out: i < 2 })) };
+    try {
+      get.mockResolvedValue({ data: null, error: { message: "not there" } });
+      vi.mocked(createRequest).mockReset(); vi.mocked(createRequest).mockResolvedValue({ ok: true, requestId: "r1" });
+      await open("/requests/new?type=mortgage");
+      await tap("Purchase"); await tap("House"); await tap(/Continue/);
+      fireEvent.change(await screen.findByPlaceholderText(/Flic en Flac/), { target: { value: "Moka" } });
+      await tap(/Continue/);
+      fireEvent.change(await screen.findByLabelText("Property price"), { target: { value: "6000000" } });
+      await tap("20%"); await tap(/Continue/);
+      await screen.findByText("Over how many years?"); await tap(/Continue/);
+      const post = (await screen.findByText("Post request")).closest("button")!;
+      expect(screen.getByText("2 of 4 banks. Not Blue Bay Bank and Harbour Bank.")).toBeTruthy();
+      expect(post.disabled).toBe(true);
+      fireEvent.click(screen.getByRole("checkbox", { name: "Harbour Bank" }));
+      expect(post.disabled).toBe(false);
+      await tap("Post request");
+      expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ excludedBanks: ["b0"] }));
+    } finally { banks.value = { on: false, min_left: 3, banks: [] }; }
   });
 });
 

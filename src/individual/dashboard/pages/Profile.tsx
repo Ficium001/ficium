@@ -4,10 +4,11 @@ import {
   LogOut, ShieldCheck, ShieldAlert, MapPin, Briefcase,
   CheckCircle2, Clock, Wallet,
   User, Mail, Globe, Building2, DollarSign,
-  AlertCircle, ChevronRight, Lock, Heart, Bell,
+  AlertCircle, ChevronRight, Lock, Heart, Bell, EyeOff,
 } from "lucide-react";
 import { useAuth }                       from "@/features/auth/context/AuthContext";
 import { useProfile, useBankReadiness }  from "@/individual/dashboard/hooks/useDashboard";
+import { useBankChoices }                from "@/individual/requests/banks/banks";
 import { PageShell, LoadError }          from "@/shared/ui";
 import { cantLoad }                      from "@/shared/lib/loadState";
 import { formatAmount }                  from "@/shared/lib/format";
@@ -84,6 +85,7 @@ export default function Profile() {
   const { signOut }  = useAuth();
   const navigate     = useNavigate();
   const profileQ     = useProfile();
+  const banks        = useBankChoices();
   const profile      = profileQ.data;
   const { score: bankReadiness }     = useBankReadiness();
   const [editing, setEditing]        = useState<EditSection>(null);
@@ -222,6 +224,19 @@ export default function Profile() {
               </div>
               <ChevronRight size={15} className="text-muted/40 group-hover:text-ficium transition-colors" />
             </Link>
+            {!!banks.data?.banks.length && (
+              <Link to="/profile/banks"
+                className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group border-b border-line">
+                <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">
+                  <EyeOff size={16} className="text-muted" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-[14px] font-semibold text-ink">Who sees your requests</p>
+                  <p className="text-[12px] text-muted mt-0.5">Banks you never want to ask</p>
+                </div>
+                <ChevronRight size={15} className="text-muted/40 group-hover:text-ink transition-colors" />
+              </Link>
+            )}
             <Link to="/profile/alerts"
               className="flex items-center gap-4 px-5 py-4 hover:bg-line/30 transition-colors no-underline group">
               <div className="w-9 h-9 rounded-xl bg-ink/5 flex items-center justify-center shrink-0">

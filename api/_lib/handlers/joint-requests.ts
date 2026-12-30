@@ -26,6 +26,7 @@ const SAID: Record<string, [status: number, sentence: string]> = {
   income_required:        [403, "Tell us what you earn first, then accept the invitation."],
   request_closed:         [409, "This request is closed, so nobody can join it."],
   too_many_people:        [409, "This request already has as many people as it can."],
+  no_bank_left:           [409, "Between you, you left out every bank that offers this. Take one off your list under Profile, then accept."],
   request_not_found:      [404, "We couldn't find this request."],
   request_not_waiting:    [409, "This request isn't waiting for anyone any more."],
   offer_accepted:         [409, "An offer was accepted, so you can't leave here any more. Tell the bank if you changed your mind."],

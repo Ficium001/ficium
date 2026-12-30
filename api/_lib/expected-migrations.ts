@@ -59,4 +59,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20270105090000_request_country",
   "20270106090000_joint_to_banks",
   "20270107090000_home_currency",
+  "20270108090000_choose_banks",
 ];
