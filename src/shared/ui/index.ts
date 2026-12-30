@@ -4,7 +4,6 @@ export { Field } from "./Field";
 export { Input } from "./Input";
 export { Select } from "./Select";
 export { BottomNav } from "./BottomNav";
-export { FiciumLogo } from "./FiciumLogo";
 export { AssistantMark } from "./AssistantMark";
 export { PageShell } from "./PageShell";
 export { CardScroller } from "./CardScroller";

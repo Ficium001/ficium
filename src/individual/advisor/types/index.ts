@@ -4,29 +4,27 @@
  * @owner Ficium Engineering
  */
 
-import type { ElementType } from 'react'
-
-/** Accent tones map to the design-token palette in AskRail. */
-export type Tone = 'blue' | 'violet' | 'warn' | 'good'
-
-type MessageRole = 'ai' | 'user'
-
-/** An entry in Fixie's "remit" outline shown in the rail. */
-export interface RemitItem {
-  label: string
-  icon:  ElementType
-  tone:  Tone
-}
-
-/** A quick-ask prompt. */
-export interface QuickAsk {
-  label: string
-}
-
-/** A chat message in the advisor stream. */
 export interface ChatMessage {
-  id:       string
-  role:     MessageRole
-  text?:    string
-  chips?:   string[]
+  id:   string
+  role: 'ai' | 'user'
+  text: string
+  /** When it was said, in milliseconds. */
+  at:   number
+}
+
+/** A chat as this device has it. */
+export interface Chat {
+  messages: ChatMessage[]
+  /** The last question has no answer yet, or got none. */
+  state?:   'waiting' | 'failed'
+  /** Why it got none, in words for the client. */
+  why?:     string
+}
+
+/** A chat in the history. */
+export interface ChatSummary {
+  id:     string
+  /** Its first question. */
+  title:  string
+  lastAt: string
 }

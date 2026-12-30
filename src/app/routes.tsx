@@ -122,7 +122,7 @@ export const router = createBrowserRouter([{ element: <StartAtTop />, children: 
   { path: "/offers",                 element: <ClientOnlyRoute><S><Offers /></S></ClientOnlyRoute> },
   { path: "/alerts",                 element: <ClientOnlyRoute><S><Alerts /></S></ClientOnlyRoute> },
   { path: "/markets",                element: <ClientOnlyRoute><S><Markets /></S></ClientOnlyRoute> },
-  { path: "/advisor",                element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },
+  { path: "/advisor/:chatId?",       element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },
   { path: "/activity",               element: <ClientOnlyRoute><S><ClientAudit /></S></ClientOnlyRoute> },
   { path: "/money",                  element: <ClientOnlyRoute><S><MoneyPage /></S></ClientOnlyRoute> },
   { path: "/vault",                  element: <ClientOnlyRoute><S><Vault /></S></ClientOnlyRoute> },

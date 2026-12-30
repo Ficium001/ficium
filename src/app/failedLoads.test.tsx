@@ -33,6 +33,7 @@ const pages: [url: string, path: string, load: () => Promise<{ default: Componen
   ["/money?tab=assets", "/money", () => import("@/individual/money/pages/Money"), [/MUR 0/, /What you own/]],
   ["/money?tab=health", "/money", () => import("@/individual/money/pages/Money"), [/Needs attention/, /No score yet/]],
   ["/vault", "/vault", () => import("@/individual/vault/pages/Vault"), [/Your vault is empty/]],
+  ["/advisor/7b1d9f5e-0000-4000-8000-000000000001", "/advisor/:chatId?", () => import("@/individual/advisor/pages/Advisor"), [/Your chats will be here/, /isn't here any more/]],
   ["/profile", "/profile", () => import("@/individual/dashboard/pages/Profile"), [/Pending KYC/, /No address on file/, /0%/]],
 ];
 

@@ -1,20 +1,19 @@
 /**
  * @page Advisor
  * @description
- *   Fixie — the AI relationship manager. Thin orchestrator: wires the chat
- *   hook to the hero, the ask-rail, the chat stream and the
- *   composer. All content lives in ../config; all logic in ../hooks.
+ *   Fixie, the AI adviser. /advisor is a new chat, /advisor/:chatId a saved one. The history is at the side, on a
+ *   phone in a panel. Puts components together: what is said is in ../hooks, the wording in ../config.
  * @owner Ficium Engineering
  */
 
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { FiciumLogo, AssistantMark, PageShell } from "@/shared/ui";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { History, SquarePen } from "lucide-react";
+import { AssistantMark, LoadError, PageShell } from "@/shared/ui";
 import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
 import { useAppSettings } from "@/shared/settings/appSettings";
 import { useProfile } from "../../dashboard/hooks/useDashboard";
 import { useAdvisorChat } from "../hooks/useAdvisorChat";
-import { AdvisorHero, AskRail, ChatBubble, ThinkingBubble, Composer } from "../components";
+import { ChatHistory, Composer, Conversation, HistoryPanel, Welcome } from "../components";
 
 export default function Advisor() {
   const assistantOn = useAppSettings()["app.fia_enabled"];
@@ -38,69 +37,57 @@ function AssistantOff() {
   );
 }
 
+const ICON_BUTTON = "flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-[13.5px] font-semibold text-fg-2 no-underline hover:bg-ink/4 transition-colors";
+
 function AdvisorOn() {
+  const { chatId } = useParams();
   const { data: profile } = useProfile();
-  const firstName = profile?.firstName ?? profile?.fullName?.split(" ")[0] ?? "there";
+  const { chat, saved, ready, remaining, send, retry } = useAdvisorChat(chatId);
 
-  const { messages, thinking, remaining, exhausted, send, historyFailed, reloadHistory } = useAdvisorChat(
-    firstName,
-    profile?.userId,
-  );
+  // The panel is a step in the browser's history, so the phone's back button closes it instead of leaving.
+  const { state, pathname } = useLocation();
+  const navigate = useNavigate();
+  const panelOpen = (state as { history?: boolean } | null)?.history === true;
 
-  const [input, setInput] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll the stream as it grows.
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, thinking]);
-
-  const ask = (q: string) => send(q);
-  const submit = () => { send(input); setInput(""); };
+  const gone = (saved.error as { code?: string } | null)?.code === "NOT_FOUND";
 
   return (
-    <PageShell>
+    <>
+      <div inert={panelOpen}>
+        <PageShell fill>
+          <div className="flex h-full">
+            <aside className="hidden w-[280px] shrink-0 border-r border-line lg:block"><ChatHistory openId={chatId} /></aside>
 
-      <div className="mb-[18px]">
-        <FiciumLogo heightPx={24} withWordmark />
-      </div>
+            <main className="flex min-w-0 flex-1 flex-col">
+              <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-1.5 lg:hidden">
+                <button type="button" onClick={() => void navigate(pathname, { state: { history: true } })} className={`${ICON_BUTTON} justify-self-start`}>
+                  <History size={19} aria-hidden /> History
+                </button>
+                <span className="flex items-center gap-2 font-display text-[17px] font-bold text-ink">
+                  <AssistantMark size={24} /> {ASSISTANT_NAME}
+                </span>
+                {chatId && <Link to="/advisor" className={`${ICON_BUTTON} justify-self-end`}><SquarePen size={18} aria-hidden /> New</Link>}
+              </header>
 
-      {/* Hero */}
-      <AdvisorHero firstName={firstName} />
+              {!chatId ? (
+                <Welcome firstName={profile?.firstName ?? profile?.fullName?.split(" ")[0]} onAsk={remaining > 0 ? send : undefined} />
+              ) : chat ? (
+                <Conversation key={chatId} chat={chat} onRetry={retry} />
+              ) : (
+                <div className="mx-auto w-full max-w-[720px] flex-1 px-5 pt-6 text-center text-[14px] text-muted">
+                  {gone ? (
+                    <p>This chat isn&apos;t here any more. <Link to="/advisor" className="font-semibold text-ficium no-underline">Start a new one</Link></p>
+                  ) : <LoadError what="This chat" of={[saved]} />}
+                  {saved.isPending && !saved.isPaused && <p role="status">Opening your chat…</p>}
+                </div>
+              )}
 
-      {/* Body grid: ask rail + chat stream */}
-      <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-5 mt-5 items-start">
-        <div className="order-2 lg:order-1">
-          <AskRail onAsk={ask} />
-        </div>
-
-        <main className="order-1 lg:order-2 flex flex-col gap-[18px]">
-          {historyFailed && (
-            <p role="alert" className="text-[13px] text-muted">
-              Your earlier messages couldn’t load.{" "}
-              <button type="button" onClick={reloadHistory} className="min-h-11 px-1 font-semibold text-ficium">Try again</button>
-            </p>
-          )}
-          {messages.map((m) => (
-            <ChatBubble key={m.id} message={m} onChip={ask} />
-          ))}
-          {thinking && <ThinkingBubble />}
-          <div ref={bottomRef} />
-
-          {/* The strip below fills the gap down to the menu, so replies do not show through it. */}
-          <div className="sticky z-10 bottom-[80px] pt-2 pb-1 bg-paper after:content-[''] after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-paper">
-            <Composer
-              value={input}
-              onChange={setInput}
-              onSubmit={submit}
-              onChip={ask}
-              thinking={thinking}
-              exhausted={exhausted}
-              remaining={remaining}
-            />
+              <Composer onSend={send} ready={ready} remaining={remaining} />
+            </main>
           </div>
-        </main>
+        </PageShell>
       </div>
-    </PageShell>
+      {panelOpen && <HistoryPanel openId={chatId} onClose={() => void navigate(-1)} />}
+    </>
   );
 }

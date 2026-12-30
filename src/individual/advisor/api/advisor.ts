@@ -1,19 +1,20 @@
-import { apiFetch } from "@/shared/lib/apiClient";
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+import { apiFetch, ApiAuthError } from "@/shared/lib/apiClient";
 
+export type WireMessage = { role: "user" | "assistant"; content: string };
+
+const SORRY = "Something went wrong. Please try again.";
 
 /**
- * Profile-aware send: passes `userId` so the serverless function can load
- * the user's finances and ground Fixie's reply in real data. Throws on
- * failure so callers can decide whether to count the message against quota.
+ * Asks Fixie. The server adds the client's financial profile itself, from who is signed in.
+ * Never throws: without an answer it says why, in words for the client.
  */
-export async function askAdvisor(messages: ChatMessage[], userId?: string): Promise<string> {
-  const res = await apiFetch("/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, userId }),
-  });
-  if (!res.ok) throw new Error(`Advisor error: ${res.status}`);
-  const data = await res.json();
-  return data.reply ?? "";
+export async function askAdvisor(messages: WireMessage[]): Promise<{ reply: string } | { why: string }> {
+  try {
+    const res = await apiFetch("/api/chat", { method: "POST", body: JSON.stringify({ messages }) });
+    const said = (await res.json().catch(() => null)) as { reply?: string; error?: string } | null;
+    return res.ok && said?.reply ? { reply: said.reply } : { why: said?.error ?? SORRY };
+  } catch (e) {
+    if (e instanceof ApiAuthError) return { why: e.code === "UNAUTHORIZED" ? SORRY : e.message };
+    return { why: "We couldn't reach Ficium. Check your connection and try again." };
+  }
 }
