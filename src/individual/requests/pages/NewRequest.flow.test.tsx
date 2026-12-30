@@ -154,11 +154,11 @@ describe("home loan flow", () => {
     expect([...ccy.options].map((o) => o.value)).toEqual(["MUR", "USD", "EUR"]);
     await act(async () => { fireEvent.change(ccy, { target: { value: "USD" } }); });
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "10,000" } });
-    await tap(/Continue/); await tap("12 months"); await tap("No — fixed term");
+    await tap(/Continue/); await tap("3 years"); await tap("No — fixed term");
     await screen.findByText("Post request");
     expect(document.body.textContent).toMatch(/10,000/);
     await tap("Post request");
-    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ productType: "fixed_deposit", amount: 10_000, currency: "USD" }));
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ productType: "fixed_deposit", amount: 10_000, currency: "USD", preferredTermMonths: 36 }));
   });
 
   it("a joint request waits for the partner, and is not posted without their email", async () => {
@@ -167,7 +167,7 @@ describe("home loan flow", () => {
     vi.mocked(createInvitation).mockReset().mockResolvedValue({ ok: true, data: { invitationId: "i1" } });
     await open("/requests/new?type=fixed_deposit");
     fireEvent.change(await screen.findByLabelText("Amount"), { target: { value: "10,000" } });
-    await tap(/Continue/); await tap("12 months"); await tap("No — fixed term");
+    await tap(/Continue/); await tap("1 year"); await tap("No — fixed term");
     await screen.findByText("Post request");
     await tap("Make this a joint request");
     await tap("Post request");

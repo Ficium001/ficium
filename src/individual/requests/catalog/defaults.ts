@@ -952,8 +952,13 @@ export const DEFAULT_CATALOG: Catalog = {
           "options": [
             "3 months",
             "6 months",
-            "12 months",
-            "24 months",
+            "9 months",
+            "1 year",
+            "18 months",
+            "2 years",
+            "3 years",
+            "4 years",
+            "5 years",
             "Flexible"
           ],
           "required": true

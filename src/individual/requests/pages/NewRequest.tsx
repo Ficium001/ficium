@@ -28,6 +28,7 @@ import { splitProblem, type Split } from "../lib/financingSplit";
 import {
   currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
 } from "../lib/currency";
+import { askedTerm, TERM_KEY, termsOffered } from "../lib/askedTerm";
 import { AmountField, CurrencySelect } from "../components/AmountField";
 import { PaidIn } from "../components/PaidIn";
 import { formatAmount } from "@/shared/lib/format";
@@ -167,6 +168,10 @@ function QuestionScreen({
   // A loan's other figures, such as a turnover, are in rupees whatever it is asked in.
   const worded = (t: string) => (needsIncome(product.type) && !isAmount(question) ? t : inCurrency(t, currency));
 
+  // Many short answers, such as lengths of time, are quicker to pick side by side.
+  const options = question.key === TERM_KEY ? termsOffered(product, question.options ?? []) : question.options ?? [];
+  const grid = options.length >= 6 && options.every(o => o.length <= 10);
+
   const choicesDone = question.type === "choices" && (question.groups ?? []).every(g => !!answers[g.key]);
 
   const canContinue = question.type === "financing" ? splitError === null
@@ -286,11 +291,12 @@ function QuestionScreen({
 
         {/* Select options as big tap targets */}
         {question.type === "select" && (
-          <div className="space-y-2">
-            {question.options?.map(opt => (
+          <div className={grid ? "grid grid-cols-3 gap-2" : "space-y-2"}>
+            {options.map(opt => (
               <button key={opt} onClick={() => { setLocalVal(opt); onAnswer(question.key, opt); }}
                 className={[
-                  "w-full text-left px-5 py-4 rounded-2xl border text-[14px] font-medium transition-all",
+                  "w-full rounded-2xl border text-[14px] font-medium transition-all",
+                  grid ? "px-2 min-h-14 text-center tabular-nums last:nth-[3n+1]:col-span-3" : "text-left px-5 py-4",
                   localVal === opt
                     ? "border-ficium bg-ficium/5 text-ficium font-semibold"
                     : "border-ink/10 bg-white text-ink hover:border-ink/30",
@@ -445,7 +451,7 @@ export default function NewRequest() {
   const ask: Ask = {
     // Held against pay, which is in rupees.
     productType: product?.type ?? "", amount: amount * rateOf(currency, catalog.fx),
-    termMonths: Number(answers["__term"] || product?.defaultTerm || 0),
+    termMonths: product ? askedTerm(product, answers) : 0,
   };
   const askIncome = credit && !!income.data && (changeIncome || !income.data.current || (!!answers["__paid_in"] && answers["__paid_in"] !== income.data.income_currency));
   const seen = useSeen(ask, credit && !!income.data?.current && !askIncome);
@@ -658,7 +664,6 @@ export default function NewRequest() {
     if (isJoint && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(partner)) {
       setError("Enter your partner's email address, or switch the joint request off."); setSubmitting(false); return;
     }
-    const termMonths  = Number(answers["__term"]   || product.defaultTerm);
     const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
@@ -666,7 +671,7 @@ export default function NewRequest() {
       currency,
       joint: isJoint,
       purpose:             buildPurpose(activeAnswers(product, answers)),
-      preferredTermMonths: termMonths,
+      preferredTermMonths: askedTerm(product, answers),
       decisionDeadline,
       productAnswers:      Object.fromEntries(
         Object.entries(activeAnswers(product, answers)).filter(([k, v]) => v && !k.startsWith("__"))
