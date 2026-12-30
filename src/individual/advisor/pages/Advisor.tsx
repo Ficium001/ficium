@@ -1,12 +1,12 @@
 /**
  * @page Advisor
  * @description
- *   Fixie, the AI adviser. /advisor is a new chat, /advisor/:chatId a saved one, /advisor?questions the common questions. The history is at the side, on a
- *   phone in a panel. Puts components together: what is said is in ../hooks, the wording in ../config.
+ *   Fixie, the AI adviser. /advisor is a new chat, with the common questions; /advisor/:chatId a saved one. The history is at the
+ *   side, on a phone in a panel. Puts components together: what is said is in ../hooks, the wording in ../config.
  * @owner Ficium Engineering
  */
 
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { History, SquarePen } from "lucide-react";
 import { AssistantMark, LoadError, PageShell } from "@/shared/ui";
 import { ASSISTANT_NAME } from "@/shared/lib/assistantName";
@@ -46,11 +46,9 @@ function AdvisorOn() {
   const { chat, saved, ready, remaining, send, retry } = useAdvisorChat(chatId);
 
   const faqs = useFaqs();
-  const [params] = useSearchParams();
-  const questions = !chatId && params.has("questions");
 
   // The panel is a step in the browser's history, so the phone's back button closes it instead of leaving.
-  const { state, pathname, search } = useLocation();
+  const { state, pathname } = useLocation();
   const navigate = useNavigate();
   const panelOpen = (state as { history?: boolean } | null)?.history === true;
 
@@ -65,7 +63,7 @@ function AdvisorOn() {
 
             <main className="flex min-w-0 flex-1 flex-col">
               <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-1.5 lg:hidden">
-                <button type="button" onClick={() => void navigate(pathname + search, { state: { history: true } })} className={`${ICON_BUTTON} justify-self-start`}>
+                <button type="button" onClick={() => void navigate(pathname, { state: { history: true } })} className={`${ICON_BUTTON} justify-self-start`}>
                   <History size={19} aria-hidden /> History
                 </button>
                 <span className="flex items-center gap-2 font-display text-[17px] font-bold text-ink">
@@ -74,12 +72,11 @@ function AdvisorOn() {
                 {chatId && <Link to="/advisor" className={`${ICON_BUTTON} justify-self-end`}><SquarePen size={18} aria-hidden /> New</Link>}
               </header>
 
-              {questions && faqs.data?.length ? (
-                <CommonQuestions faqs={faqs.data} onAsk={remaining > 0 ? send : undefined} />
-              ) : questions && !faqs.data ? (
-                <div className="mx-auto w-full max-w-[720px] flex-1 px-5 pt-6"><LoadError what="The common questions" of={[faqs]} /></div>
-              ) : !chatId ? (
-                <Welcome commonQuestions={!!faqs.data?.length} firstName={profile?.firstName ?? profile?.fullName?.split(" ")[0]} onAsk={remaining > 0 ? send : undefined} />
+              {!chatId ? (
+                faqs.data?.length ? <CommonQuestions faqs={faqs.data} onAsk={remaining > 0 ? send : undefined} />
+                  // Nothing for the moment it takes to load, so one screen doesn't jump to the other.
+                  : faqs.isPending && !faqs.isPaused ? <div className="flex-1" />
+                    : <Welcome firstName={profile?.firstName ?? profile?.fullName?.split(" ")[0]} onAsk={remaining > 0 ? send : undefined} />
               ) : chat ? (
                 <Conversation key={chatId} chat={chat} onRetry={retry} />
               ) : (

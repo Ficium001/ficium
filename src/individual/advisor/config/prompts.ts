@@ -1,8 +1,7 @@
 /**
  * @module advisor/config/prompts
  * @description
- *   Questions a client can tap to start a chat. Few, so they are read. The last one has the same answer for
- *   everybody: it makes room for the common questions once there are any.
+ *   Questions a client can tap to start a chat. Few, so they are read. Only for a country without common questions.
  *
  *   Fixie sees the financial profile the client filled in, and rates offered on Ficium when there
  *   are enough of them (api/chat.ts). These ask only about that: not bank accounts, exchange
