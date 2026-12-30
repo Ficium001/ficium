@@ -286,6 +286,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
    WHERE m.country = coalesce(p_country, m.country) ORDER BY (m.country = 'MU') DESC, m.country LIMIT 1
 $$;
 REVOKE ALL ON FUNCTION admin.market_card(admin.market), public.open_countries(), public.my_home(), public.client_home(uuid), public.product_catalog(text) FROM PUBLIC, anon, authenticated;
+-- By name: a new database gives service_role every new function, live does not.
+REVOKE ALL ON FUNCTION public.open_countries(), public.my_home(), public.product_catalog(text) FROM service_role;
 GRANT EXECUTE ON FUNCTION public.open_countries(), public.product_catalog(text) TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.my_home() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.client_home(uuid) TO service_role;
@@ -390,7 +392,7 @@ END $mig$;
 /** The scores for figures the signed-in client is still typing. */
 CREATE FUNCTION public.preview_my_scores(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$ SELECT public.compute_client_scores(p || jsonb_build_object('unit', finance.score_unit(auth.uid()))) $$;
-REVOKE ALL ON FUNCTION public.preview_my_scores(jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.preview_my_scores(jsonb) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.preview_my_scores(jsonb) TO authenticated;
 
 DROP FUNCTION integration.example_rate(text);
