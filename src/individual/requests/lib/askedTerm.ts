@@ -1,4 +1,4 @@
-/** How long the client asks for: a slider sets "__term"; a deposit asks it as a list of answers ("9 months", "3 years"). */
+/** How long the client asks for: a slider sets "__term"; a deposit asks it as a list of answers ("36 months"). */
 import type { CatalogProduct } from "../catalog/types";
 
 export const TERM_KEY = "term_preference";
@@ -13,6 +13,11 @@ export function monthsIn(answer: string | undefined): number | null {
 export const askedTerm = (p: Pick<CatalogProduct, "defaultTerm">, answers: Record<string, string>): number =>
   monthsIn(answers[TERM_KEY]) ?? (Number(answers["__term"]) || p.defaultTerm);
 
-/** Answers inside the product's limits: the database refuses the rest once the client posts. */
-export const termsOffered = (p: Pick<CatalogProduct, "minTerm" | "maxTerm">, options: string[]): string[] =>
-  options.filter((o) => { const n = monthsIn(o); return n === null || (n >= p.minTerm && n <= p.maxTerm); });
+/** Months between interest payments. "At maturity" has none: it fits any length. */
+const INTEREST_EVERY: Record<string, number> = { Monthly: 1, Quarterly: 3, "Half-yearly": 6, Yearly: 12 };
+
+/** Answers that make sense: inside the product's limits, which the database checks too, and long enough for one interest payment. */
+export function termsOffered(p: Pick<CatalogProduct, "minTerm" | "maxTerm">, options: string[], answers: Record<string, string>): string[] {
+  const least = Math.max(p.minTerm, INTEREST_EVERY[answers["interest_payment"]] ?? 0);
+  return options.filter((o) => { const n = monthsIn(o); return n === null || (n >= least && n <= p.maxTerm); });
+}

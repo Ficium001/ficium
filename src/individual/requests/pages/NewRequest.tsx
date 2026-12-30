@@ -169,7 +169,7 @@ function QuestionScreen({
   const worded = (t: string) => (needsIncome(product.type) && !isAmount(question) ? t : inCurrency(t, currency));
 
   // Many short answers, such as lengths of time, are quicker to pick side by side.
-  const options = question.key === TERM_KEY ? termsOffered(product, question.options ?? []) : question.options ?? [];
+  const options = question.key === TERM_KEY ? termsOffered(product, question.options ?? [], answers) : question.options ?? [];
   const grid = options.length >= 6 && options.every(o => o.length <= 10);
 
   const choicesDone = question.type === "choices" && (question.groups ?? []).every(g => !!answers[g.key]);
@@ -296,7 +296,7 @@ function QuestionScreen({
               <button key={opt} onClick={() => { setLocalVal(opt); onAnswer(question.key, opt); }}
                 className={[
                   "w-full rounded-2xl border text-[14px] font-medium transition-all",
-                  grid ? "px-2 min-h-14 text-center tabular-nums last:nth-[3n+1]:col-span-3" : "text-left px-5 py-4",
+                  grid ? "px-1 min-h-14 text-center tabular-nums last:nth-[3n+1]:col-span-3" : "text-left px-5 py-4",
                   localVal === opt
                     ? "border-ficium bg-ficium/5 text-ficium font-semibold"
                     : "border-ink/10 bg-white text-ink hover:border-ink/30",

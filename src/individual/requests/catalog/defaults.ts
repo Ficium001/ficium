@@ -946,6 +946,18 @@ export const DEFAULT_CATALOG: Catalog = {
           "type": "amount"
         },
         {
+          "key": "interest_payment",
+          "question": "When do you want your interest?",
+          "type": "select",
+          "options": [
+            "Quarterly",
+            "Half-yearly",
+            "Yearly",
+            "At maturity"
+          ],
+          "required": true
+        },
+        {
           "key": "term_preference",
           "question": "For how long?",
           "type": "select",
@@ -953,12 +965,12 @@ export const DEFAULT_CATALOG: Catalog = {
             "3 months",
             "6 months",
             "9 months",
-            "1 year",
+            "12 months",
             "18 months",
-            "2 years",
-            "3 years",
-            "4 years",
-            "5 years",
+            "24 months",
+            "36 months",
+            "48 months",
+            "60 months",
             "Flexible"
           ],
           "required": true

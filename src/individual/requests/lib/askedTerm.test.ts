@@ -16,8 +16,12 @@ describe("how long a client asks for", () => {
     expect(askedTerm(deposit, { __term: "12", [TERM_KEY]: "5 years" }), "after the quiz").toBe(60);
   });
   it("a deposit goes up to 5 years, and every length is one the database accepts", () => {
-    expect(options).toContain("5 years");
-    expect(termsOffered(deposit, options)).toEqual(options);
-    expect(termsOffered({ minTerm: 6, maxTerm: 36 }, options)).toEqual(["6 months", "9 months", "1 year", "18 months", "2 years", "3 years", "Flexible"]);
+    expect(options).toContain("60 months");
+    expect(termsOffered(deposit, options, {})).toEqual(options);
+    expect(termsOffered({ minTerm: 6, maxTerm: 36 }, options, {})).toEqual(["6 months", "9 months", "12 months", "18 months", "24 months", "36 months", "Flexible"]);
+  });
+  it("leaves out lengths too short for the interest asked", () => {
+    const first = (interest_payment: string) => termsOffered(deposit, options, { interest_payment })[0];
+    expect(["Quarterly", "Half-yearly", "Yearly", "At maturity"].map(first)).toEqual(["3 months", "6 months", "12 months", "3 months"]);
   });
 });
