@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { monthlyRepayment, totalInterest, debtServiceRatio } from "./finance";
+import { loanForPayment, monthlyRepayment, totalInterest, debtServiceRatio } from "./finance";
 
 describe("monthlyRepayment — annuity formula", () => {
   it("returns null when any input is zero or missing", () => {
@@ -37,6 +37,25 @@ describe("monthlyRepayment — annuity formula", () => {
     const short = monthlyRepayment(300_000, 0.08, 24)!;
     const long = monthlyRepayment(300_000, 0.08, 72)!;
     expect(long).toBeLessThan(short);
+  });
+});
+
+describe("loanForPayment", () => {
+  it("gives the right loan where Fixie once said 280,000 and 560,000", () => {
+    expect(loanForPayment(10_000, 0.3, 36)!).toBeCloseTo(235_562.5, 0);
+    expect(loanForPayment(20_000, 0.3, 36)!).toBeCloseTo(471_125, 0);
+  });
+
+  it("is the exact reverse of monthlyRepayment", () => {
+    for (const [p, r, n] of [[500_000, 0.09, 36], [3_000_000, 0.065, 240], [50_000, 0.21, 12]])
+      expect(loanForPayment(monthlyRepayment(p, r, n)!, r, n)!).toBeCloseTo(p, 4);
+  });
+
+  it("handles a zero rate, and refuses missing inputs", () => {
+    expect(loanForPayment(1_000, 0, 12)).toBe(12_000);
+    expect(loanForPayment(0, 0.1, 12)).toBeNull();
+    expect(loanForPayment(1_000, 0.1, 0)).toBeNull();
+    expect(loanForPayment(1_000, NaN, 12)).toBeNull();
   });
 });
 

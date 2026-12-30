@@ -26,6 +26,16 @@ export function monthlyRepayment(
 }
 
 /**
+ * The loan a fixed monthly payment repays: monthlyRepayment turned round.
+ * A zero rate is a straight multiplication. null when payment or term is missing.
+ */
+export function loanForPayment(monthly: number, annualRate: number, months: number): number | null {
+  if (!(monthly > 0) || !(months > 0) || !(annualRate >= 0)) return null;
+  const r = annualRate / 12;
+  return r === 0 ? monthly * months : (monthly * (1 - Math.pow(1 + r, -months))) / r;
+}
+
+/**
  * Total cost of credit over the life of a loan.
  * @returns total repaid minus principal, or null if repayment can't be computed.
  */
