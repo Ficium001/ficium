@@ -44,6 +44,12 @@ export const advisor = [
       ]));
     },
   }),
+  // A common question was opened, or Fixie asked about it afterwards. Counted, not written down who.
+  operation({
+    method: "POST", path: "/faqs/:id/use",
+    input: z.object({ asked: z.boolean() }),
+    run: async ({ db, params, input }) => { got(await db.rpc("count_faq", { p_faq: params.id, p_asked: input.asked })); },
+  }),
   // For apps from before chats: everything as one conversation, newest first, and all of it deleted.
   operation({
     method: "GET", path: "/advisor/messages",

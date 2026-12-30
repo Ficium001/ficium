@@ -86,6 +86,55 @@ describe("Fixie before it is asked anything", () => {
   });
 });
 
+describe("common questions", () => {
+  const EARLY = "7b1d9f5e-0000-4000-8000-00000000000f";
+  beforeEach(() => {
+    server.answers["GET /faqs"] = () => [
+      { id: EARLY, topic: "Borrowing", question: "Can I repay a loan early?", answer: "Often yes, but your **contract** decides." },
+      { id: LOAN, topic: "Saving", question: "What is a fixed deposit?", answer: "Money left for an agreed time." },
+    ];
+  });
+
+  it("answer at once, ask the AI nothing and use no message up", async () => {
+    const { router } = open();
+    fireEvent.click(await screen.findByRole("link", { name: /Common questions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Can I repay a loan early?" }));
+    expect(screen.getByText("contract")).toBeInTheDocument();
+    expect(screen.getByText("3 left this month")).toBeInTheDocument();
+    expect(sent("POST", "/api/chat")).toEqual([]);
+    expect(sent("POST", `/faqs/${EARLY}/use`).map((c) => c.body)).toEqual([{ asked: false }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask Fixie about my case" }));
+    expect(await screen.findByText("Reply")).toBeInTheDocument();
+    expect(sent("POST", "/api/chat")[0].body.messages[0].content).toBe("Can I repay a loan early? What does that mean in my case?");
+    expect(sent("POST", `/faqs/${EARLY}/use`).at(-1)?.body).toEqual({ asked: true });
+    expect(router.state.location.pathname).toMatch(/^\/advisor\/.+/);
+  });
+
+  it("are offered while typing, and what was typed can still be sent", async () => {
+    open();
+    await screen.findByRole("link", { name: /Common questions/ });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Should I repay early" } });
+    fireEvent.click(within(screen.getByRole("list", { name: "Ready answers" })).getByRole("button", { name: "Can I repay a loan early?" }));
+    expect(screen.getByRole("region", { name: "Can I repay a loan early?" })).toHaveTextContent("your contract decides");
+    expect(screen.getByRole("textbox")).toHaveValue("Should I repay early");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Reply")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Can I repay a loan early?" })).toBeNull();
+    expect(sent("POST", "/api/chat")[0].body.messages).toEqual([{ role: "user", content: "Should I repay early" }]);
+  });
+
+  it("are still there when the month's messages are used, without a way to ask", async () => {
+    server.answers["POST /api/chat"] = () => ({ reply: "x" });
+    const d = new Date();
+    localStorage.setItem(`ficium_ai_msgs_${d.getFullYear()}_${d.getMonth()}`, "3");
+    open("/advisor?questions");
+    fireEvent.click(await screen.findByRole("button", { name: "What is a fixed deposit?" }));
+    expect(screen.getByText("Money left for an agreed time.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ask Fixie/ })).toBeNull();
+  });
+});
+
 describe("a chat", () => {
   it("opens at its top; after a question the view goes to that question", async () => {
     open(`/advisor/${LOAN}`);

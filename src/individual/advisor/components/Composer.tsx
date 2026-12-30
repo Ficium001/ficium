@@ -8,13 +8,18 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { useAppSettings } from '@/shared/settings/appSettings'
 import { ASSISTANT } from '../config/assistant'
+import type { Faq } from '../types'
+import { ReadyAnswer } from './ReadyAnswer'
 
-export function Composer({ onSend, ready, remaining }: {
+export function Composer({ onSend, ready, remaining, faqs = [] }: {
   onSend:    (question: string) => void
   /** False while an answer is on its way. Typing the next question goes on. */
   ready:     boolean
   remaining: number
+  /** Offered while typing something like them. */
+  faqs?:     readonly Faq[]
 }) {
+  const [sent, setSent] = useState(0)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const freeLimit = useAppSettings()['app.fia_free_messages']
@@ -45,12 +50,14 @@ export function Composer({ onSend, ready, remaining }: {
     if (!canSend) return
     onSend(text)
     setText('')
+    setSent(sent + 1)
     // On a phone, put the keyboard away: the answer needs the room.
     if (window.matchMedia('(pointer: coarse)').matches) box.current?.blur()
   }
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); submit() }} className="mx-auto w-full max-w-[720px] px-4 pb-4 pt-2">
+      <ReadyAnswer key={sent} typed={text} faqs={faqs} />
       <div className="flex items-end gap-2 rounded-[24px] border border-line-strong bg-white p-1 pl-4 transition-shadow
                       focus-within:border-ficium/40 focus-within:ring-4 focus-within:ring-ficium/8">
         {/* 16px: below that an iPhone zooms in on the box. */}

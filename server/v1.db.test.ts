@@ -361,6 +361,18 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(await does("GET", "/advisor/chats")).toEqual([]);
   });
 
+  it("common questions: the same for everybody, counted without a name", async () => {
+    const id = randomUUID();
+    sql(`INSERT INTO admin.faq (country, items) VALUES ('MU', '[{"id": "${id}", "topic": "Borrowing", "question": "Why so?", "answer": "Because it is."}]'), ('KE', '[]')`);
+    expect((await call(null, "GET", "/faqs?country=MU")).data).toEqual([{ id, topic: "Borrowing", question: "Why so?", answer: "Because it is." }]);
+    expect((await call(null, "GET", "/faqs?country=KE")).data).toEqual([]);
+    expect(await call(null, "GET", "/faqs?country=mu")).toMatchObject({ status: 422 });
+    await does("POST", `/faqs/${id}/use`, { asked: false });
+    await does("POST", `/faqs/${id}/use`, { asked: true });
+    await does("POST", `/faqs/${randomUUID()}/use`, { asked: true });
+    expect(sql("SELECT string_agg(faq_id || ' ' || opened || ' ' || asked, ',') FROM admin.faq_use")).toBe(`${id} 1 1`);
+  });
+
   it("offers, preferences, and what the phone app reports", async () => {
     expect(await does("GET", "/offers")).toEqual(expect.any(Array));
     expect(await does("GET", "/market-preferences")).toBeNull();

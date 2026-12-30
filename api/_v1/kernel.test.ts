@@ -66,6 +66,6 @@ describe("the list of operations", () => {
   it("has one operation per method and path, and only public data without signing in", () => {
     const names = OPERATIONS.map((o) => `${o.method} ${o.path}`);
     expect(new Set(names).size).toBe(names.length);
-    expect(OPERATIONS.filter((o) => o.open).map((o) => o.path).sort()).toEqual(["/catalogue", "/countries", "/markets", "/markets/news", "/release-policy", "/settings"]);
+    expect(OPERATIONS.filter((o) => o.open).map((o) => o.path).sort()).toEqual(["/catalogue", "/countries", "/faqs", "/markets", "/markets/news", "/release-policy", "/settings"]);
   });
 });

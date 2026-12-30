@@ -5,6 +5,7 @@
  */
 
 export { ChatHistory } from './ChatHistory'
+export { CommonQuestions } from './CommonQuestions'
 export { Composer } from './Composer'
 export { Conversation } from './Conversation'
 export { HistoryPanel } from './HistoryPanel'
