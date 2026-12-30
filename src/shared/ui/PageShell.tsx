@@ -13,16 +13,18 @@ export function PageShell({
   children,
   max,
   nav,
+  fill,
   className,
 }: {
   children: ReactNode;
   max?: string;
   nav?: boolean;
+  fill?: boolean;
   className?: string;
 }) {
   const { role } = useAuth();
   return (
-    <SharedPageShell role={role} max={max} nav={nav} className={className}>
+    <SharedPageShell role={role} max={max} nav={nav} fill={fill} className={className}>
       {children}
     </SharedPageShell>
   );

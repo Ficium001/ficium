@@ -327,18 +327,38 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(sql(`SELECT count(*) FROM public.client_vault_document WHERE id = '${failed.document.id}'`)).toBe("0");
   });
 
-  it("what was said to the adviser, in order", async () => {
+  it("chats with the adviser: each on its own, in order", async () => {
+    const [loan, savings] = [randomUUID(), randomUUID()];
     const tomorrow = Date.now() + 24 * 3600 * 1000; // a phone whose clock is wrong
-    await does("POST", "/advisor/messages", { question: "Can I afford it?", answer: "Let's look.", askedAt: Date.now() - 1000 });
-    await does("POST", "/advisor/messages", { question: "And a car?", answer: "Yes.", askedAt: tomorrow });
-    expect((await does("GET", "/advisor/messages")).map((m: any) => [m.role, m.content])).toEqual([
-      ["assistant", "Yes."], ["user", "And a car?"], ["assistant", "Let's look."], ["user", "Can I afford it?"],
-    ]);
-    expect((await call(ben, "GET", "/advisor/messages")).data).toEqual([]);
+    const said = async (id: string) => (await does("GET", `/advisor/chats/${id}`)).map((m: any) => [m.role, m.content]);
+    await does("POST", "/advisor/messages", { chatId: loan, question: " Can I  afford it? ", answer: "Let's look.", askedAt: Date.now() - 1000 });
+    await does("POST", "/advisor/messages", { chatId: savings, question: "Where do I start?", answer: "Here.", askedAt: Date.now() });
+    await does("POST", "/advisor/messages", { chatId: loan, question: "And a car?", answer: "Yes.", askedAt: tomorrow });
+    expect(await said(loan)).toEqual([["user", "Can I  afford it?"], ["assistant", "Let's look."], ["user", "And a car?"], ["assistant", "Yes."]]);
+    expect(await does("GET", "/advisor/chats")).toEqual([{ id: loan, title: "Can I afford it?", last_at: expect.any(String) }, expect.objectContaining({ id: savings })]);
+    const [newest] = await does("GET", "/advisor/chats?limit=1");
+    expect(await does("GET", `/advisor/chats?before=${encodeURIComponent(newest.last_at)}`)).toMatchObject([{ id: savings }]);
+    expect(await call(ana, "GET", "/advisor/chats?before=yesterday")).toMatchObject({ status: 422 });
+    expect(await call(ana, "POST", "/advisor/messages", { chatId: "1", question: "a", answer: "b", askedAt: 1 })).toMatchObject({ status: 422 });
+
+    // An installed app from before chats: goes on with the last one, and shows everything as one conversation.
+    await does("POST", "/advisor/messages", { question: "From an old app", answer: "Welcome.", askedAt: Date.now() });
+    expect((await said(loan)).at(-1)).toEqual(["assistant", "Welcome."]);
+    expect((await does("GET", "/advisor/messages?limit=2")).map((m: any) => m.content)).toEqual(["Welcome.", "From an old app"]);
+    expect(await does("GET", "/advisor/messages")).toHaveLength(8);
+
+    // Somebody else, who knows the address.
+    expect((await call(ben, "GET", "/advisor/chats")).data).toEqual([]);
+    expect(await call(ben, "GET", `/advisor/chats/${loan}`)).toMatchObject({ status: 404, error: "We couldn't find this chat." });
+    await call(ben, "DELETE", `/advisor/chats/${loan}`);
     await call(ben, "DELETE", "/advisor/messages");
-    expect(await does("GET", "/advisor/messages?limit=1")).toHaveLength(1);
+    expect(await said(loan)).toHaveLength(6);
+
+    await does("DELETE", `/advisor/chats/${loan}`);
+    expect(await call(ana, "GET", `/advisor/chats/${loan}`)).toMatchObject({ status: 404 });
+    expect(await does("GET", "/advisor/chats")).toMatchObject([{ id: savings }]);
     await does("DELETE", "/advisor/messages");
-    expect(await does("GET", "/advisor/messages")).toEqual([]);
+    expect(await does("GET", "/advisor/chats")).toEqual([]);
   });
 
   it("offers, preferences, and what the phone app reports", async () => {
