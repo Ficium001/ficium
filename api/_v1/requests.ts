@@ -61,6 +61,8 @@ export const requests = [
       joint: z.boolean().default(false),
       /** Where the product is wanted. Not said: the client's own country (the database decides, and refuses one that isn't open). */
       country: z.string().regex(/^[A-Z]{2}$/).optional(),
+      /** The one of Ficium's offers it began from: only for our own count, no bank hears of it. */
+      postId: z.uuid().optional(),
       productAnswers: z.record(z.string().max(80), z.string().max(2000)).refine((a) => Object.keys(a).length <= 80, "too many answers").default({}),
     }),
     run: async ({ db, me, device, input }) => {
@@ -70,6 +72,7 @@ export const requests = [
         product_type: input.productType,
         amount: input.amount,
         ...(input.country && { country: input.country }),
+        ...(input.postId && { post_id: input.postId }),
         currency, // the database refuses one this product is not offered in, and sets the rate
         purpose: input.purpose,
         preferred_term_months: input.preferredTermMonths,

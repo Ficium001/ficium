@@ -373,6 +373,27 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(sql("SELECT string_agg(faq_id || ' ' || opened || ' ' || asked, ',') FROM admin.faq_use")).toBe(`${id} 1 1`);
   });
 
+  it("Ficium's offers: on show for their days, counted without a name, and kept with the request that began from one", async () => {
+    const [car, over] = [randomUUID(), randomUUID()];
+    const post = (id: string, from: string, until: string) => `{"id": "${id}", "category": "vehicle", "product": "leasing", "title": "A car", "text": "Say which car.", "amount": 800000, "term": 60, "from": "${from}", "until": "${until}"}`;
+    sql(`INSERT INTO admin.offer_post (country, categories, posts) VALUES ('MU', '[{"code": "home", "label": "Home"}, {"code": "vehicle", "label": "Vehicle"}]',
+      '[${post(car, "2026-01-01T00:00:00Z", "2099-01-01T00:00:00Z")}, ${post(over, "2026-01-01T00:00:00Z", "2026-01-15T00:00:00Z")}]')`);
+    const shown = (await call(null, "GET", "/offer-posts?country=MU")).data;
+    expect(shown).toMatchObject({ categories: [{ code: "vehicle", label: "Vehicle" }], posts: [{ id: car, product: "leasing", amount: 800000 }] });
+    expect(shown.posts).toHaveLength(1);
+    expect((await call(null, "GET", "/offer-posts?country=KE")).data).toEqual({ categories: [], posts: [] });
+    await does("POST", `/offer-posts/${car}/opened`);
+    await does("POST", `/offer-posts/${over}/opened`);
+
+    const from = async (postId: string) => (await does("POST", "/requests", { productType: "leasing", amount: 800000, purpose: "Purpose: car", preferredTermMonths: 60, postId })).id;
+    const [asked, unknown] = [await from(car), await from(randomUUID())];
+    expect(sql(`SELECT coalesce(post_id::text, '-') FROM public.requests WHERE id = '${asked}'`)).toBe(car);
+    expect(sql(`SELECT coalesce(post_id::text, '-') FROM public.requests WHERE id = '${unknown}'`)).toBe("-");
+    expect(JSON.parse(sql("SELECT public.admin_offer_post_stats()"))).toEqual({ [car]: { opened: 1, asked: 1, answered: 0, accepted: 0, done: 0 } });
+    expect(await call(ana, "POST", "/requests", { productType: "leasing", amount: 800000, purpose: "x", preferredTermMonths: 60, postId: "x" })).toMatchObject({ status: 422 });
+    sql(`DELETE FROM public.requests WHERE id IN ('${asked}', '${unknown}')`);   // the tests below count hers
+  });
+
   it("offers, preferences, and what the phone app reports", async () => {
     expect(await does("GET", "/offers")).toEqual(expect.any(Array));
     expect(await does("GET", "/market-preferences")).toBeNull();

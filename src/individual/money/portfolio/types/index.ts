@@ -29,7 +29,7 @@ export interface Facility {
   bidId:               string;
   status:              FacilityStatus;
   amount:              number | null;
-  /** Annual rate as a percentage, e.g. 7.5 — not a decimal fraction. */
+  /** Yearly rate as a decimal fraction, as banks send it: 0.075 is 7.5%. */
   rate:                number | null;
   termMonths:          number | null;
   currency:            string;

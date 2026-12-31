@@ -120,7 +120,7 @@ serves these two files. Add them under `public/.well-known/`:
 
 - `apple-app-site-association` (no file extension):
   ```json
-  { "applinks": { "details": [ { "appIDs": ["<TEAM_ID>.net.ficium.app"], "components": [ { "/": "/auth/*" }, { "/": "/offers*" }, { "/": "/invite/*" } ] } ] } }
+  { "applinks": { "details": [ { "appIDs": ["<TEAM_ID>.net.ficium.app"], "components": [ { "/": "/auth/*" }, { "/": "/offers*" }, { "/": "/products/*" }, { "/": "/invite/*" } ] } ] } }
   ```
 - `assetlinks.json`, with the **app signing** certificate fingerprint from Play
   Console → Setup → App signing (not the upload key's):

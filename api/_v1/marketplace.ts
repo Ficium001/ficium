@@ -1,11 +1,16 @@
-/** Offers published by Ficium, and what the borrower chose to see on the markets page. */
+/** How often Ficium's offers are opened, and what the borrower chose to see on the markets page. The offers themselves: everyone.ts. */
 import { z } from "zod";
 import { got, operation } from "./kernel.js";
 
 const words = z.array(z.string().max(40)).max(50);
 
 export const marketplace = [
-  // The database shows live offers only.
+  // One of Ficium's offers was opened. Counted, not written down who.
+  operation({
+    method: "POST", path: "/offer-posts/:id/opened",
+    run: async ({ db, params }) => { got(await db.rpc("count_offer_post", { p_post: params.id })); },
+  }),
+  // For apps from before Ficium's own offers: banks' adverts. There are none any more.
   operation({
     method: "GET", path: "/offers",
     run: async ({ db }) => got(await db.from("offer_listing").select([

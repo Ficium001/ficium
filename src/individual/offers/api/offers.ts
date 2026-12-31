@@ -1,59 +1,33 @@
 /**
- * Offers — curated and published by Ficium staff from ficium-admin. Our API
- * gives live ones only (live_until > now()), so expired or unverified offers
- * never reach the client. The borrower app has no write path.
+ * What Ficium posts on the Offers tab, written and approved in its admin site. Our server gives only what is on show now, so
+ * one that has ended or was taken off never reaches the client.
  */
-import { api } from "@/shared/lib/api";
-import type { Offer, OfferCategory, OfferFilter } from "../types";
+import { api, need } from "@/shared/lib/api";
+import { publicUrl } from "@/shared/platform";
+import type { OfferPost, Offers } from "../types";
 
-type Row = {
-  id: string; institution_name: string; category: OfferCategory; product_type: string;
-  caption: string; headline: string; terms: string; image_tag: string | null;
-  image_url: string | null; image_alt: string | null; is_launch: boolean;
-  launch_window_ends: string | null; published_at: string; verified_at: string; live_until: string;
-};
+export const listOffers = async (country: string): Promise<Offers> => need(await api.get<Offers>(`/offer-posts?country=${country}`));
 
-function toOffer(r: Row): Offer {
-  return {
-    id: r.id, institutionName: r.institution_name, category: r.category, productType: r.product_type,
-    caption: r.caption, headline: r.headline, terms: r.terms, imageTag: r.image_tag,
-    imageUrl: r.image_url, imageAlt: r.image_alt, isLaunch: r.is_launch,
-    launchWindowEnds: r.launch_window_ends, publishedAt: r.published_at,
-    verifiedAt: r.verified_at, liveUntil: r.live_until,
-  };
+/** Counts one opened. Totals only, and the client never waits for it. */
+export function countOpened(id: string): void {
+  void api.post(`/offer-posts/${id}/opened`);
 }
 
-/** Listing rule v1: newest first. Launches are badged, never boosted. */
-export async function listOffers(): Promise<Offer[]> {
-  const { data, error } = await api.get<Row[]>("/offers");
-  if (error) throw new Error(error.message);
-  return data.map(toOffer);
-}
+// Pictures only from Ficium's own media host, offers/ path: on top of the img-src rule of the page.
+const IMAGE = /^https:\/\/media(-[a-z]+)?\.ficium\.net\/offers\//i;
+export const safeImage = (url: string | undefined): string | undefined => (url && IMAGE.test(url) ? url : undefined);
 
-/** A launch counts as "new" only while its launch window is open. */
-export function isOpenLaunch(o: Offer, now: number = Date.now()): boolean {
-  return o.isLaunch && !!o.launchWindowEnds && new Date(o.launchWindowEnds).getTime() > now;
-}
+/** The page of its product, with the offer on top. */
+export const pathOf = (o: OfferPost): string => `/products/${o.product}?offer=${o.id}`;
 
-export function filterOffers(offers: Offer[], f: OfferFilter, now: number = Date.now()): Offer[] {
-  if (f === "all") return offers;
-  if (f === "new") return offers.filter((o) => isOpenLaunch(o, now));
-  return offers.filter((o) => o.category === f);
-}
-
-/**
- * Only images served from the approved host render. Anything else falls back
- * to the placeholder: defence in depth on top of the CSP img-src allowlist.
- */
-// Offer images only from Ficium's own R2 media host, offers/ path.
-const IMAGE_HOST = /^https:\/\/media(-[a-z]+)?\.ficium\.net\/offers\//i;
-export function safeImageUrl(url: string | null): string | null {
-  return url && IMAGE_HOST.test(url) ? url : null;
-}
-
-/** The request flow for an offer's product. One we don't offer opens the list of products. */
-export const requestLinkFor = (productType: string): string => `/requests/new?type=${encodeURIComponent(productType)}`;
-
-export function daysLeft(iso: string, now: number = Date.now()): number {
-  return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 86_400_000));
+/** True when a link was copied: a phone's own share sheet needs no word from us. */
+export async function share(o: OfferPost): Promise<boolean> {
+  const url = publicUrl(pathOf(o));
+  try {
+    if (navigator.share) { await navigator.share({ title: o.title, url }); return false; }
+    await navigator.clipboard.writeText(url);
+    return true;
+  } catch {
+    return false; // closed the share sheet
+  }
 }

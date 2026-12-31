@@ -32,6 +32,8 @@ export type RequestDraft = {
   wantsMonthly: boolean;
   /** Banks left out of this one request. Absent or null: as on their list. */
   leftOut?: string[] | null;
+  /** The offer it began from, if any. */
+  postId?: string;
   /** One line for the "unfinished application" banners, e.g. "Vehicle Loan, MUR 500,000". */
   summary?: string;
 };

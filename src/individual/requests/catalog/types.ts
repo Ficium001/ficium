@@ -96,6 +96,8 @@ const productSchema = z.object({
   typicalMaxFinancedPct: z.number().int().min(1).max(100).default(80),
   /** Yearly rate used only to show what a loan might cost each month. The database uses the same one, or 9 when none is set. */
   exampleRatePct: z.number().min(0.1).max(60).optional(),
+  /** The most of a client's pay their loans may take, this one included. Not held against the pay when there is none. */
+  maxPaySharePct: z.number().int().min(10).max(100).optional(),
   /** Words that open this product from a link, e.g. /requests/new?type=vehicle. */
   aliases:       z.array(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)).max(10).default([]),
   /** The admin site wants one before a product is switched on. Optional here, so an older copy still opens. */

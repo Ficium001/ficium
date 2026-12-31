@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, need } from "@/shared/lib/api";
 import { monthlyRepayment } from "@/shared/lib/finance";
+import type { CatalogProduct } from "../catalog/types";
 
 /** Products banks price on an income. The database holds the same list and has the last word (income_first). */
 const INSTALMENTS = ["personal_loan", "mortgage", "leasing", "sme_loan", "business_loan"];
@@ -51,6 +52,25 @@ export function shareWith(ask: Ask, income: number, repayments: number, ratePct:
   if (!INSTALMENTS.includes(ask.productType) || !(income > 0)) return null;
   const monthly = monthlyRepayment(ask.amount, ratePct / 100, ask.termMonths);
   return monthly === null ? null : { monthly: Math.round(monthly), percent: Math.round(((repayments + monthly) / income) * 100) };
+}
+
+/** What the client repays each month, all loans and cards together. */
+export const repaidNow = (loans: Debt[]): number => Math.round(loans.reduce((t, l) => t + Number(l.monthly_repayment ?? 0), 0));
+
+/** The yearly rate the sums use for a product, always shown as an example. */
+export const exampleRate = (p: Pick<CatalogProduct, "exampleRatePct">): number => p.exampleRatePct ?? 9;
+
+export interface PayCheck { monthly: number; percent: number; /** The most of the pay loans may take, in percent. */ limit: number; fits: boolean }
+
+/**
+ * What part of the client's pay their loans would take with this one, against the most the product allows (Products in the
+ * admin site). An example, never a bank's decision. Worked out here on the device, and kept nowhere.
+ * Null: this product isn't held against the pay, or we don't know the pay.
+ */
+export function payCheck(p: CatalogProduct, amount: number, termMonths: number, income: Income | undefined): PayCheck | null {
+  if (!p.maxPaySharePct || !income?.income) return null;
+  const s = shareWith({ productType: p.productType, amount, termMonths }, income.income, repaidNow(income.loans), exampleRate(p));
+  return s && { ...s, limit: p.maxPaySharePct, fits: s.percent <= p.maxPaySharePct };
 }
 
 export const LOANS: Record<string, string> = {

@@ -62,4 +62,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20270108090000_choose_banks",
   "20270109090000_advisor_chats",
   "20270110090000_faqs",
+  "20270112090000_offer_posts",
 ];

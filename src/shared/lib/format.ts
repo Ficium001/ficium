@@ -37,6 +37,12 @@ export function formatAmount(amount: number | null | undefined, currency = homeC
   return `${currency} ${Number(amount).toLocaleString(locale())}`;
 }
 
+/** Months in words: 240 is "20 years", 18 is "18 months". */
+export function formatTerm(months: number): string {
+  const [n, unit] = months % 12 === 0 ? [months / 12, "year"] : [months, "month"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
 /**
  * Return a human-readable relative time string.
  * e.g. "3h ago", "in 2d"

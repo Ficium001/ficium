@@ -6,8 +6,10 @@ const PortfolioQueryKeys = {
   facilities: ["portfolio", "facilities"] as const,
 };
 
-export function usePortfolio() {
+/** `on`: false while there can't be a deal yet, so nothing is asked. */
+export function usePortfolio(on = true) {
   return useQuery({
+    enabled:  on,
     queryKey: PortfolioQueryKeys.facilities,
     queryFn:  getPortfolio,
     // Facilities change on institution action (stage advance), not borrower

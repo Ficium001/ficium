@@ -32,6 +32,7 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 360,
       "defaultTerm": 240,
       "typicalMaxFinancedPct": 80,
+      "maxPaySharePct": 50,
       "exampleRatePct": 6.15,
       "aliases": [],
       "info": {
@@ -145,6 +146,7 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 84,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "maxPaySharePct": 40,
       "aliases": [
         "personal"
       ],
@@ -231,6 +233,7 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 60,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "maxPaySharePct": 40,
       "aliases": [
         "vehicle"
       ],
@@ -325,6 +328,7 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 84,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "maxPaySharePct": 40,
       "aliases": [
         "renovation"
       ],
@@ -418,6 +422,7 @@ export const DEFAULT_CATALOG: Catalog = {
       "maxTerm": 84,
       "defaultTerm": 36,
       "typicalMaxFinancedPct": 80,
+      "maxPaySharePct": 40,
       "aliases": [
         "education"
       ],
