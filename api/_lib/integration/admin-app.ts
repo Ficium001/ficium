@@ -12,7 +12,8 @@
  *   { "action": "marketplace", "days": 7|30|90|365 } -> { marketplace: { funnel, hours_to_first_bid, ... } }
  *     (Marketplace page: the request → bid → acceptance funnel. Totals only, no borrower, request or bank.)
  *   { "action": "faqs" } -> { faqs: { "<id>": { opened, asked } } }   (Common questions page, last 30 days)
- *   { "action": "offers" } -> { offers: { "<id>": { opened, asked, answered, accepted, done } } }   (Offers page, since each was first shown)
+ *   { "action": "offers", "days": 0|7|30|90|365 } -> { offers: { posts: { "<id>": { viewed, people, opened, ... } }, days: [...] } }
+ *     (Offers page: from seen to a finished deal. 0 is since each was first shown, without the days. Totals only, nobody is named.)
  * A pause or resume of an API channel comes back through admin-sync (topic api.channel_policy_changed).
  */
 import { ContractError, verify } from "@ficium/contract";
@@ -25,11 +26,13 @@ export type AdminAppDeps = {
   traffic?: () => Promise<Record<string, unknown>>;
   marketplace?: (days: MarketplaceDays) => Promise<Record<string, unknown>>;
   faqs?: () => Promise<Record<string, unknown>>;
-  offers?: () => Promise<Record<string, unknown>>;
+  offers?: (days: OfferDays) => Promise<Record<string, unknown>>;
 };
 
 export const MARKETPLACE_DAYS = [7, 30, 90, 365] as const;
 export type MarketplaceDays = (typeof MARKETPLACE_DAYS)[number];
+const OFFER_DAYS = [0, ...MARKETPLACE_DAYS] as const;
+type OfferDays = (typeof OFFER_DAYS)[number];
 
 const err = (status: number, error: string): Result => ({ status, body: { error } });
 
@@ -50,7 +53,11 @@ export async function receiveAdminApp(
   if (b?.action === "stats") return { status: 200, body: { stats: await deps.stats() } };
   if (b?.action === "traffic" && deps.traffic) return { status: 200, body: { traffic: await deps.traffic() } };
   if (b?.action === "faqs" && deps.faqs) return { status: 200, body: { faqs: await deps.faqs() } };
-  if (b?.action === "offers" && deps.offers) return { status: 200, body: { offers: await deps.offers() } };
+  if (b?.action === "offers" && deps.offers) {
+    const days = (OFFER_DAYS as readonly unknown[]).includes(b.days) ? (b.days as OfferDays) : null;
+    if (days === null) return err(422, "invalid_days");
+    return { status: 200, body: { offers: await deps.offers(days) } };
+  }
   if (b?.action === "marketplace" && deps.marketplace) {
     const days = (MARKETPLACE_DAYS as readonly unknown[]).includes(b.days) ? (b.days as MarketplaceDays) : null;
     if (days === null) return err(422, "invalid_days");

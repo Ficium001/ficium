@@ -7,6 +7,9 @@ export interface OfferPost {
   title: string;
   text: string;
   image?: string;
+  /** With an image, shown until it plays. */
+  video?: string;
+  /** What the image or the video shows. */
   alt?: string;
   /** A loan's example: how much, over how many months. */
   amount?: number;

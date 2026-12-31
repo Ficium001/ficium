@@ -32,6 +32,7 @@ const NotFound            = lazy(() => import("../shared/pages/NotFound"));
 
 const Dashboard           = lazy(() => import("../individual/dashboard/pages/Dashboard"));
 const Offers              = lazy(() => import("../individual/offers/pages/Offers"));
+const OfferReplies        = lazy(() => import("../individual/offers/pages/Replies"));
 const Profile             = lazy(() => import("../individual/dashboard/pages/Profile"));
 const CloseAccount        = lazy(() => import("../individual/account/pages/CloseAccount"));
 const YourAlerts          = lazy(() => import("../individual/account/pages/YourAlerts"));
@@ -122,6 +123,7 @@ export const router = createBrowserRouter([{ element: <StartAtTop />, children: 
   { path: "/requests/new",           element: <ClientOnlyRoute><S><NewRequest /></S></ClientOnlyRoute> },
   { path: "/requests/:id",           element: <ClientOnlyRoute><S><RequestDetail /></S></ClientOnlyRoute> },
   { path: "/offers",                 element: <ClientOnlyRoute><S><Offers /></S></ClientOnlyRoute> },
+  { path: "/offers/replies",         element: <ClientOnlyRoute><S><OfferReplies /></S></ClientOnlyRoute> },
   { path: "/alerts",                 element: <ClientOnlyRoute><S><Alerts /></S></ClientOnlyRoute> },
   { path: "/markets",                element: <ClientOnlyRoute><S><Markets /></S></ClientOnlyRoute> },
   { path: "/advisor/:chatId?",       element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },

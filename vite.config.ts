@@ -41,6 +41,7 @@ function nativeCsp(env: Record<string, string>): string {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     `img-src 'self' data: blob: ${databases} https://media.ficium.net https://media-uat.ficium.net`,
+    "media-src 'self' https://media.ficium.net https://media-uat.ficium.net",
     `connect-src 'self' ${apis} ${databases}`,
     "object-src 'none'",
     "base-uri 'self'",

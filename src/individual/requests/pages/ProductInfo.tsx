@@ -8,8 +8,11 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2 } from "lucide-react";
 import { useProfile } from "@/individual/dashboard/hooks/useDashboard";
 import type { ProfileSummary } from "@/individual/dashboard/api/profile";
-import { countOpened, safeImage } from "@/individual/offers/api/offers";
+import { safeMedia } from "@/individual/offers/api/offers";
+import { OfferActions } from "@/individual/offers/components/OfferActions";
+import { OfferVideo } from "@/individual/offers/components/OfferVideo";
 import { useOffers } from "@/individual/offers/hooks/useOffers";
+import { count } from "@/individual/offers/lib/count";
 import type { OfferPost } from "@/individual/offers/types";
 import { PageShell } from "@/shared/ui";
 import { COLORS } from "../catalog/colors";
@@ -75,7 +78,7 @@ function Product({ p, post }: { p: CatalogProduct; post?: OfferPost }) {
   const list = (useLocation().state as { list?: string } | null)?.list ?? "";
   // The example of the offer, for the client to change. Otherwise they say it themselves.
   const [wanted, setWanted] = useState<Wanted>({ amount: post?.amount ?? null, termMonths: post?.term ?? p.defaultTerm });
-  useEffect(() => { if (post) countOpened(post.id); }, [post]);
+  useEffect(() => { if (post) count(post.id, "opened"); }, [post]);
 
   const Icon = PRODUCT_ICONS[p.icon];
   const { color, iconBg } = COLORS[p.color];
@@ -83,7 +86,7 @@ function Product({ p, post }: { p: CatalogProduct; post?: OfferPost }) {
   const rows = facts(p);
   const next = nextStep(profile?.kycStatus, p.code);
   const start: Start = { postId: post?.id, ...(wanted.amount && { amount: wanted.amount, termMonths: wanted.termMonths }) };
-  const image = safeImage(post?.image);
+  const image = safeMedia(post?.image), video = safeMedia(post?.video);
   const Name = post ? "h2" : "h1";
 
   return (
@@ -92,9 +95,11 @@ function Product({ p, post }: { p: CatalogProduct; post?: OfferPost }) {
         <ArrowLeft size={16} aria-hidden /> {post ? "Offers" : "Home"}
       </Link>
       {post && <div className="mt-2 mb-7">
-        {image && <img src={image} alt={post.alt ?? ""} className="w-full aspect-[4/3] object-cover rounded-2xl bg-surface mb-4" />}
+        {video ? <div className="mb-4"><OfferVideo post={post.id} src={video} poster={image} about={post.alt ?? post.title} /></div>
+          : image && <img src={image} alt={post.alt ?? ""} className="w-full aspect-[4/3] object-cover rounded-2xl bg-surface mb-4" />}
         <h1 className="font-display text-[28px] font-extrabold text-ink leading-tight">{post.title}</h1>
         <p className="mt-2 text-[16px] text-fg-2 leading-normal whitespace-pre-line">{post.text}</p>
+        <div className="mt-4 border-b border-line"><OfferActions post={post} /></div>
       </div>}
       <div className="flex items-center gap-3 mt-2 mb-3">
         <span aria-hidden className={`w-12 h-12 rounded-2xl grid place-items-center shrink-0 ${iconBg}`}><Icon size={22} className={color} /></span>

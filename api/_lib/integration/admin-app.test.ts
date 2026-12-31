@@ -63,11 +63,15 @@ describe("admin app monitoring over HTTPS", () => {
     expect((await receiveAdminApp(b, signed(b), [KEY], deps())).status).toBe(422);
   });
 
-  it("returns what came of each offer Ficium posted", async () => {
-    const used = { "7b1d9f5e-0000-4000-8000-00000000000f": { opened: 9, asked: 2, answered: 1, accepted: 1, done: 0 } };
-    const b = raw({ action: "offers" });
-    const r = await receiveAdminApp(b, signed(b), [KEY], { ...deps(), offers: async () => used });
-    expect([r.status, (r.body as any).offers]).toEqual([200, used]);
-    expect((await receiveAdminApp(b, signed(b), [KEY], deps())).status).toBe(422);
+  it("returns what came of each offer Ficium posted, for a period it knows", async () => {
+    const totals = { posts: { "7b1d9f5e-0000-4000-8000-00000000000f": { viewed: 90, opened: 9, asked: 2 } }, days: null };
+    const asked: number[] = [], offers = async (days: number) => { asked.push(days); return totals; };
+    const send = (days: unknown, d: object = { offers }) => { const b = raw({ action: "offers", days }); return receiveAdminApp(b, signed(b), [KEY], { ...deps(), ...d }); };
+    const r = await send(0);
+    expect([r.status, (r.body as any).offers]).toEqual([200, totals]);
+    await send(30);
+    for (const bad of [undefined, 5, "30", -1]) expect((await send(bad)).status, String(bad)).toBe(422);
+    expect(asked).toEqual([0, 30]);
+    expect((await send(30, {})).status).toBe(422);
   });
 });

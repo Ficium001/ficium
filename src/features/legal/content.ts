@@ -113,7 +113,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Identity and contact: name, email, phone, date of birth, sex, address and country.",
         "Identity verification: images of your national identity card or passport and a selfie, the details read from them, and a face comparison result.",
-        "Financial: employment and income, existing loans and commitments, accounts, holdings and goals you add, and the requests you post, with the Ficium offer each came from, if any.",
+        "Financial: employment and income, existing loans and commitments, accounts, holdings and goals you add, and the requests you post, with the Ficium offer each came from, if any, and the offers you save.",
         "Documents you upload to your vault or send to an institution, and messages you exchange with institutions.",
         "Technical: sign-in records, device and IP address, and an audit trail of actions on your account.",
       ],

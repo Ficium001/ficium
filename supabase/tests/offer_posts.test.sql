@@ -35,15 +35,27 @@ SELECT pg_temp.is('refused: ' || what, pg_temp.send(3, jsonb_build_array(pg_temp
 SELECT pg_temp.is('a category without a name', pg_temp.send(3, '[]', p_categories => '[{"code": "home"}]'), 'refused: invalid list of categories');
 SELECT pg_temp.is('still there', pg_temp.shown(), 'Home, Vehicle | Post 2, Post 1');
 
--- Opened: totals, by somebody signed in, while it is shown.
+-- What happened: totals, by somebody signed in, while it is shown.
 CREATE FUNCTION pg_temp.id(n int) RETURNS uuid LANGUAGE sql AS $$ SELECT ('00000000-0000-4000-8000-00000000000' || n)::uuid $$;
-SELECT public.count_offer_post(pg_temp.id(1));
-SELECT pg_temp.is('signed out: not counted', public.admin_offer_post_stats(), '{}'::jsonb);
+CREATE FUNCTION pg_temp.happens(what text, VARIADIC n int[]) RETURNS void LANGUAGE sql AS $$
+  SELECT public.count_offer_posts((SELECT jsonb_agg(jsonb_build_object('post', pg_temp.id(x), 'what', what, 'first', o = 1) ORDER BY o) FROM unnest(n) WITH ORDINALITY u(x, o))) $$;
+CREATE FUNCTION pg_temp.of(n int, VARIADIC keys text[]) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(coalesce(public.admin_offer_post_stats() -> 'posts' -> pg_temp.id(n)::text ->> k, '-'), ' ' ORDER BY o) FROM unnest(keys) WITH ORDINALITY u(k, o) $$;
+SELECT pg_temp.happens('opened', 1);
+SELECT pg_temp.is('signed out: not counted', public.admin_offer_post_stats(), '{"posts": {}, "days": null}'::jsonb);
 CREATE TEMP TABLE t ON COMMIT DROP AS SELECT gen_random_uuid() AS me;
 GRANT SELECT ON t TO authenticated;
 SELECT set_config('request.jwt.claims', jsonb_build_object('sub', me, 'role', 'authenticated')::text, true) FROM t;
-SELECT public.count_offer_post(pg_temp.id(n)) FROM unnest(ARRAY[1, 1, 2, 3, 4, 9]) n;
-SELECT pg_temp.is('counted', (SELECT string_agg(right(k, 1) || ':' || (v ->> 'opened'), ' ' ORDER BY k) FROM jsonb_each(public.admin_offer_post_stats()) s(k, v)), '1:2 2:1');
+SELECT pg_temp.happens('viewed', 1, 1, 1, 2), pg_temp.happens('opened', 1, 1, 2, 3, 4, 9), pg_temp.happens('shared', 1), pg_temp.happens('played', 1, 1), pg_temp.happens('finished', 1), pg_temp.happens('bought', 1);
+SELECT pg_temp.is('counted: seen, the first time on a phone, opened, shared, played, to the end', pg_temp.of(1, 'viewed', 'people', 'opened', 'shared', 'played', 'finished'), '3 1 2 1 2 1');
+SELECT pg_temp.is('the other one', pg_temp.of(2, 'viewed', 'people', 'opened'), '1 0 1');
+SELECT pg_temp.is('not started, over, or unknown: not counted', concat(pg_temp.of(3, 'opened'), pg_temp.of(4, 'opened'), pg_temp.of(9, 'opened')), '---');
+SELECT pg_temp.happens('viewed', 2) FROM generate_series(1, 40);
+SELECT pg_temp.is('adds up over its slots', pg_temp.of(2, 'viewed', 'people'), '41 40');
+DO $$ BEGIN
+  PERFORM public.count_offer_posts((SELECT jsonb_agg('{}'::jsonb) FROM generate_series(1, 101)));
+  RAISE EXCEPTION 'too many at once went through';
+EXCEPTION WHEN invalid_parameter_value THEN NULL; END $$;
 
 -- Asked for: by the client's own session, as the app does it.
 SET LOCAL session_replication_role = replica;
@@ -67,7 +79,7 @@ SELECT pg_temp.is('though each did go to the banks', (SELECT count(DISTINCT o.ag
 
 -- What came of it. The first request: two offers, one accepted, the bank says no, posted again, and that one ends in a deal.
 CREATE FUNCTION pg_temp.count(n int) RETURNS text LANGUAGE sql AS $$
-  SELECT concat_ws(' ', s ->> 'opened', s ->> 'asked', s ->> 'answered', s ->> 'accepted', s ->> 'done') FROM (SELECT public.admin_offer_post_stats() -> pg_temp.id(n)::text) x(s) $$;
+  SELECT pg_temp.of(n, 'opened', 'asked', 'answered', 'accepted', 'done') $$;
 SELECT pg_temp.is('asked', pg_temp.count(1), '2 2 0 0 0');
 SELECT pg_temp.is('a post nobody opened, with a request', pg_temp.count(4), '0 1 0 0 0');
 CREATE FUNCTION pg_temp.offer(p_request uuid, p_accept boolean) RETURNS void LANGUAGE plpgsql AS $$
@@ -91,15 +103,47 @@ SELECT pg_temp.is('not finished yet', pg_temp.count(1), '2 2 1 1 0');
 UPDATE integration.deal_progress SET payload = '{"status": "completed"}' WHERE request_id = (SELECT id FROM req WHERE n = 5);
 SELECT pg_temp.is('finished', pg_temp.count(1), '2 2 1 1 1');
 
+-- Saved: each client's own list.
+SET LOCAL session_replication_role = origin;
+SET LOCAL ROLE authenticated;
+SELECT public.save_offer_post(('00000000-0000-4000-8000-00000000000' || n)::uuid) FROM unnest(ARRAY[1, 1, 2, 4, 9]) n;
+CREATE TEMP TABLE mine ON COMMIT DROP AS SELECT right(post_id::text, 1) AS n FROM public.offer_save;
+DELETE FROM public.offer_save WHERE right(post_id::text, 1) = '2';
+RESET ROLE;
+SELECT pg_temp.is('what is shown now, once', (SELECT string_agg(n, ' ' ORDER BY n) FROM mine), '1 2');
+SELECT pg_temp.is('and one taken off the list again', concat_ws(' ', pg_temp.of(1, 'saved'), pg_temp.of(2, 'saved')), '1 0');
+SELECT set_config('request.jwt.claims', jsonb_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT public.save_offer_post('00000000-0000-4000-8000-000000000001');   -- no client: nothing to keep it on
+CREATE TEMP TABLE theirs ON COMMIT DROP AS SELECT * FROM public.offer_save;
+DELETE FROM public.offer_save;
+RESET ROLE;
+SELECT pg_temp.is('nobody else sees or empties it', concat_ws(' ', (SELECT count(*) FROM theirs), (SELECT count(*) FROM public.offer_save)), '0 1');
+SELECT set_config('request.jwt.claims', jsonb_build_object('sub', me, 'role', 'authenticated')::text, true) FROM t;
+
+-- By period: each day, and only what falls in it.
+UPDATE admin.offer_post_use SET day = day - 10 WHERE post_id = pg_temp.id(2);
+SELECT pg_temp.is('a week', (SELECT concat_ws(' ', jsonb_array_length(d -> 'days'), d -> 'days' -> 6 ->> 'viewed', d -> 'days' -> 6 ->> 'asked', d -> 'days' -> 0 ->> 'viewed', d -> 'posts' -> pg_temp.id(2)::text ->> 'viewed')
+  FROM public.admin_offer_post_stats(7) d), '7 3 3 0');
+SELECT pg_temp.is('a month', (SELECT concat_ws(' ', jsonb_array_length(d -> 'days'), d -> 'days' -> 19 ->> 'viewed', d -> 'posts' -> pg_temp.id(2)::text ->> 'viewed') FROM public.admin_offer_post_stats(30) d), '30 41 41');
+
 -- A post taken off: gone from the tab at once, its totals stay.
 SET LOCAL session_replication_role = origin;
 SELECT pg_temp.is('taken off', pg_temp.send(3, p - 0), 'applied') FROM posts;
 SELECT pg_temp.is('no longer shown, nor its category', pg_temp.shown(), 'Home | Post 2');
-SELECT public.count_offer_post(pg_temp.id(1));
+SELECT pg_temp.happens('opened', 1);
 SELECT pg_temp.is('nor counted', pg_temp.count(1), '2 2 1 1 1');
 
+-- Closing the account empties the list.
+UPDATE public.requests SET status = 'closed' WHERE client_id = (SELECT me FROM t);
+SELECT pg_temp.is('closed', public.close_account(me, 7) ->> 'status', 'closed') FROM t;
+SELECT pg_temp.is('no list left', (SELECT count(*)::int FROM public.offer_save), 0);
+
 SELECT pg_temp.is('who may', concat_ws(',', has_function_privilege('anon', 'public.offer_posts(text)', 'EXECUTE'), has_function_privilege('authenticated', 'public.offer_posts(text)', 'EXECUTE'),
-  has_function_privilege('authenticated', 'public.count_offer_post(uuid)', 'EXECUTE'), has_function_privilege('service_role', 'public.admin_offer_post_stats()', 'EXECUTE')), 't,t,t,t');
-SELECT pg_temp.is('who may not', concat_ws(',', has_function_privilege('anon', 'public.count_offer_post(uuid)', 'EXECUTE'), has_function_privilege('authenticated', 'public.admin_offer_post_stats()', 'EXECUTE'),
-  has_table_privilege('authenticated', 'admin.offer_post', 'SELECT'), has_table_privilege('authenticated', 'admin.offer_post_use', 'SELECT'), has_table_privilege('service_role', 'admin.offer_post', 'INSERT')), 'f,f,f,f,f');
+  has_function_privilege('authenticated', 'public.count_offer_posts(jsonb)', 'EXECUTE'), has_function_privilege('authenticated', 'public.save_offer_post(uuid)', 'EXECUTE'),
+  has_function_privilege('service_role', 'public.admin_offer_post_stats(integer)', 'EXECUTE')), 't,t,t,t,t');
+SELECT pg_temp.is('who may not', concat_ws(',', has_function_privilege('anon', 'public.count_offer_posts(jsonb)', 'EXECUTE'), has_function_privilege('anon', 'public.save_offer_post(uuid)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'public.admin_offer_post_stats(integer)', 'EXECUTE'), has_function_privilege('authenticated', 'admin._offer_post_on(uuid)', 'EXECUTE'),
+  has_table_privilege('authenticated', 'admin.offer_post', 'SELECT'), has_table_privilege('authenticated', 'admin.offer_post_use', 'SELECT'), has_table_privilege('authenticated', 'public.offer_save', 'INSERT'),
+  has_table_privilege('service_role', 'public.offer_save', 'SELECT'), has_table_privilege('service_role', 'admin.offer_post', 'INSERT')), 'f,f,f,f,f,f,f,f,f');
 ROLLBACK;

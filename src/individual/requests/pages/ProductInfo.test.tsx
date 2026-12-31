@@ -7,7 +7,8 @@ import type { Catalog } from "../catalog/types";
 const mock = vi.hoisted(() => ({ catalog: null as unknown, kyc: "verified" as string | undefined, income: {} as { data?: object }, offers: {} as { data?: object; isLoading?: boolean }, opened: vi.fn() }));
 vi.mock("../income/income", async (o) => ({ ...(await o<object>()), useIncome: () => mock.income }));
 vi.mock("@/individual/offers/hooks/useOffers", () => ({ useOffers: (on: boolean) => (on ? mock.offers : {}) }));
-vi.mock("@/individual/offers/api/offers", async (o) => ({ ...(await o<object>()), countOpened: mock.opened }));
+vi.mock("@/individual/offers/hooks/useSaved", () => ({ useSaved: () => ({ query: { data: [] }, ids: [], save: () => {} }) }));
+vi.mock("@/individual/offers/lib/count", () => ({ count: mock.opened }));
 vi.mock("../catalog/useCatalog", async (o) => ({ ...(await o<object>()), useCatalog: () => ({ catalog: mock.catalog, loading: false }) }));
 vi.mock("@/individual/dashboard/hooks/useDashboard", () => ({ useProfile: () => ({ data: mock.kyc && { kycStatus: mock.kyc } }) }));
 vi.mock("@/shared/ui", () => ({ LoadError: () => null, PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
@@ -86,7 +87,8 @@ describe("a loan compared with the pay", () => {
     expect(page.textContent).toContain("Say how much, and see what part of your pay it takes.");
     fireEvent.change(amount(), { target: { value: "2 000 000" } });
     expect(page.textContent).toContain("Share of your pay for loans 36%Within 50% of your pay");
-    expect(page.textContent).toContain("Rs 4,000 now and about Rs 14,502 for this loan, out of Rs 52,000. We used 6.15% as an example rate.");
+    expect(page.textContent).toContain("About Rs 14,502 a month for this loan, on top of what you repay now. We used 6.15% as an example rate.");
+    expect(page.textContent).not.toMatch(/52,000|4,000/);   // what they earn and repay isn't written out
     fireEvent.change(screen.getByLabelText(/^Over/), { target: { value: "120" } });
     expect(page.textContent).toContain("Share of your pay for loans 51%More than 50% of your pay");
     expect(page.textContent).toContain("A longer loan costs more in total.");
@@ -110,10 +112,17 @@ describe("opened from an offer", () => {
     const page = open(`leasing?offer=${CAR.id}`);
     expect(page.querySelector("h1")!.textContent).toBe("A car, new or used");
     expect(page.textContent).toContain("Share of your pay for loans 40%Within 40% of your pay");
-    expect(mock.opened.mock.calls).toEqual([[CAR.id]]);
+    expect(mock.opened.mock.calls).toEqual([[CAR.id, "opened"]]);
     expect(screen.getByRole("link", { name: "Offers" }).getAttribute("href")).toBe("/offers");
     fireEvent.click(start());
     expect(page.went().state).toEqual({ postId: CAR.id, amount: 800_000, termMonths: 60 });
+  });
+
+  it("plays its video with the phone's own controls", () => {
+    const media = "https://media.ficium.net/offers/x";
+    mock.offers = { data: { categories: [], posts: [{ ...CAR, image: `${media}.webp`, video: `${media}.mp4`, alt: "A red car on a coast road" }] } };
+    const video = open(`leasing?offer=${CAR.id}`).querySelector("video")!;
+    expect([video.controls, video.src, video.poster, video.getAttribute("aria-label")]).toEqual([true, `${media}.mp4`, `${media}.webp`, "A red car on a coast road"]);
   });
 
   it("one that has ended, or of another product, leaves the product to ask for", () => {

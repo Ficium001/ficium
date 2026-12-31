@@ -10,6 +10,9 @@ import { whereItIs } from "@/shared/ui/StepsBar";
 /** Offers the client can accept now. */
 export const toChoose = (requests: RequestSummary[]): number => requests.reduce((n, r) => n + (r.status === "open" ? r.bidCount : 0), 0);
 
+/** Not over: out with the banks, or accepted. */
+export const isGoing = (r: RequestSummary): boolean => r.status === "open" || r.status === "awaiting_consent" || r.status === "accepted";
+
 /** In words, and the page that shows it. `now`: there is something to read or do. */
 function standing(r: RequestSummary, deal?: Facility): { text: string; to: string; now?: true } {
   const page = `/requests/${r.id}`, bank = deal?.institutionName ?? "The bank";
@@ -26,7 +29,7 @@ function standing(r: RequestSummary, deal?: Facility): { text: string; to: strin
 }
 
 export function FromBanks({ requests }: { requests: RequestSummary[] }) {
-  const going = requests.filter((r) => r.status === "open" || r.status === "awaiting_consent" || r.status === "accepted");
+  const going = requests.filter(isGoing);
   const deals = usePortfolio(going.some((r) => r.status === "accepted"));
   const all = requests.length > 0 && <Link to="/requests" className="self-center min-h-11 inline-flex items-center text-[14px] font-semibold text-ficium no-underline hover:underline">All my requests</Link>;
 
