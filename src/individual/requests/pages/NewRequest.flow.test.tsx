@@ -31,10 +31,12 @@ vi.mock("@/shared/settings/appSettings", async (o) => {
 vi.mock("@/individual/couple/api/couple", async (o) => ({ ...(await o<object>()), createInvitation: vi.fn() }));
 import NewRequest from "./NewRequest";
 import { createRequest } from "../api/requests";
+import type { Start } from "../lib/start";
 import { createInvitation } from "@/individual/couple/api/couple";
 
-async function open(path: string) {
-  const router = createMemoryRouter([{ path: "/requests/new", element: <NewRequest /> }], { initialEntries: [path] });
+async function open(path: string, state?: Start) {
+  const [pathname, search] = path.split("?");
+  const router = createMemoryRouter([{ path: "/requests/new", element: <NewRequest /> }], { initialEntries: [{ pathname, search: search && `?${search}`, state }] });
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
   await act(async () => { await new Promise(r => setTimeout(r, 50)); });
 }
@@ -93,6 +95,27 @@ describe("who can see it", () => {
       await tap("Post request");
       expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ excludedBanks: ["b0"] }));
     } finally { banks.value = { on: false, min_left: 3, banks: [] }; }
+  });
+});
+
+describe("from one of Ficium's offers", () => {
+  it("starts with the amount and time chosen there, and the request says which offer it was", async () => {
+    get.mockResolvedValue({ data: null, error: { message: "not there" } });
+    vi.mocked(createRequest).mockReset().mockResolvedValue({ ok: true, requestId: "r1" });
+    const postId = "7b1d9f5e-0000-4000-8000-000000000001";
+    await open("/requests/new?type=mortgage", { postId, amount: 2_000_000, termMonths: 180 });
+    await tap("Purchase"); await tap("House"); await tap(/Continue/);
+    fireEvent.change(await screen.findByPlaceholderText(/Flic en Flac/), { target: { value: "Moka" } });
+    await tap(/Continue/);
+    fireEvent.change(await screen.findByLabelText("Property price"), { target: { value: "2500000" } });
+    expect((screen.getByLabelText("Your own contribution", { selector: "input[type=text]" }) as HTMLInputElement).value).toBe("500,000");
+    await tap(/Continue/);
+    await screen.findByText("15y"); await tap(/Continue/);
+    await tap("Post request");
+    expect(createRequest).toHaveBeenCalledWith(expect.objectContaining({ postId, amount: 2_000_000, currency: "MUR", preferredTermMonths: 180, productType: "mortgage" }));
+    // Nothing banks read says so.
+    const { postId: _own, ...rest } = vi.mocked(createRequest).mock.calls[0][0];
+    expect(JSON.stringify(rest)).not.toContain(postId);
   });
 });
 

@@ -13,7 +13,7 @@
  */
 import { counterReason, type Bid, type ProductType } from "@/individual/requests/api/requests";
 import { bidCost, comparableApr } from "@/individual/requests/lib/bidCost";
-import { formatAmount, formatRate } from "@/shared/lib/format";
+import { formatAmount, formatRate, formatTerm } from "@/shared/lib/format";
 import { locale } from "@/shared/settings/home";
 
 /** What the rate means to the client: something they pay, something they earn, or only a quote. */
@@ -93,12 +93,6 @@ const sameAprMethod = (bids: Bid[]) => new Set(bids.map((b) => b.terms.quote?.ap
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-
-function termText(months: number): string {
-  if (months % 12 !== 0) return `${months} month${months === 1 ? "" : "s"}`;
-  const years = months / 12;
-  return `${years} year${years === 1 ? "" : "s"}`;
-}
 
 // ── Rows ──────────────────────────────────────────────────────
 
@@ -193,8 +187,8 @@ export function bidRows(bids: Bid[], kind: BidKind, asked: { amount: number; ter
     const diff = b.amountOffered - asked.amount;
     return cell(money(b.amountOffered), [diff !== 0 && `${money(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than you asked`, diff < 0 && counterReason(b.conditions)]);
   }));
-  add("term", "Term", bids.map((b) => !(b.termMonths > 0) ? blank("Not given") : cell(termText(b.termMonths), [
-    asked.termMonths > 0 && b.termMonths !== asked.termMonths && `You asked for ${termText(asked.termMonths)}`,
+  add("term", "Term", bids.map((b) => !(b.termMonths > 0) ? blank("Not given") : cell(formatTerm(b.termMonths), [
+    asked.termMonths > 0 && b.termMonths !== asked.termMonths && `You asked for ${formatTerm(asked.termMonths)}`,
   ])));
 
   /** Words rather than figures: shown when at least one bank gave some. */
@@ -204,7 +198,7 @@ export function bidRows(bids: Bid[], kind: BidKind, asked: { amount: number; ter
   };
   wordsRow("late", "Late payment", (b) => b.terms.late_charges ? [b.terms.late_charges] : [], "Not given");
   wordsRow("split", "Split", (b) => b.allocations.map((a) =>
-    [`${a.productLabel}: ${money(a.amountOffered)}`, a.rate !== null && `at ${formatRate(a.rate)}`, a.termMonths && `for ${termText(a.termMonths)}`]
+    [`${a.productLabel}: ${money(a.amountOffered)}`, a.rate !== null && `at ${formatRate(a.rate)}`, a.termMonths && `for ${formatTerm(a.termMonths)}`]
       .filter(Boolean).join(" ")), "Not given");
   wordsRow("extras", "Extras", (b) => b.benefits.map((x) =>
     `${x.title}${x.value_display ? `: ${x.value_display}` : ""}${x.is_guaranteed ? "" : " (not guaranteed)"}`), "None");

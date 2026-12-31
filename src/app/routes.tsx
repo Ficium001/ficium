@@ -32,6 +32,7 @@ const NotFound            = lazy(() => import("../shared/pages/NotFound"));
 
 const Dashboard           = lazy(() => import("../individual/dashboard/pages/Dashboard"));
 const Offers              = lazy(() => import("../individual/offers/pages/Offers"));
+const OfferReplies        = lazy(() => import("../individual/offers/pages/Replies"));
 const Profile             = lazy(() => import("../individual/dashboard/pages/Profile"));
 const CloseAccount        = lazy(() => import("../individual/account/pages/CloseAccount"));
 const YourAlerts          = lazy(() => import("../individual/account/pages/YourAlerts"));
@@ -43,6 +44,7 @@ const Dossier             = lazy(() => import("../individual/onboarding/pages/Do
 const Requests            = lazy(() => import("../individual/requests/pages/Requests"));
 const NewRequest          = lazy(() => import("../individual/requests/pages/NewRequest"));
 const ProductInfo         = lazy(() => import("../individual/requests/pages/ProductInfo"));
+const YourPay             = lazy(() => import("../individual/requests/pages/YourPay"));
 const RequestDetail       = lazy(() => import("../individual/requests/pages/RequestDetail"));
 const Alerts              = lazy(() => import("../individual/alerts/pages/Alerts"));
 const Markets             = lazy(() => import("../individual/markets/pages/Markets"));
@@ -110,6 +112,7 @@ export const router = createBrowserRouter([{ element: <StartAtTop />, children: 
   { path: "/profile/close",          element: <ClientOnlyRoute><S><CloseAccount /></S></ClientOnlyRoute> },
   { path: "/profile/alerts",         element: <ClientOnlyRoute><S><YourAlerts /></S></ClientOnlyRoute> },
   { path: "/profile/banks",          element: <ClientOnlyRoute><S><YourBanks /></S></ClientOnlyRoute> },
+  { path: "/profile/pay",            element: <ClientOnlyRoute><S><YourPay /></S></ClientOnlyRoute> },
   { path: "/security",               element: <ClientOnlyRoute><S><Security /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc",         element: <ClientOnlyRoute><S><Kyc /></S></ClientOnlyRoute> },
   { path: "/onboarding/kyc-pending", element: <ClientOnlyRoute><S><KycPending /></S></ClientOnlyRoute> },
@@ -120,6 +123,7 @@ export const router = createBrowserRouter([{ element: <StartAtTop />, children: 
   { path: "/requests/new",           element: <ClientOnlyRoute><S><NewRequest /></S></ClientOnlyRoute> },
   { path: "/requests/:id",           element: <ClientOnlyRoute><S><RequestDetail /></S></ClientOnlyRoute> },
   { path: "/offers",                 element: <ClientOnlyRoute><S><Offers /></S></ClientOnlyRoute> },
+  { path: "/offers/replies",         element: <ClientOnlyRoute><S><OfferReplies /></S></ClientOnlyRoute> },
   { path: "/alerts",                 element: <ClientOnlyRoute><S><Alerts /></S></ClientOnlyRoute> },
   { path: "/markets",                element: <ClientOnlyRoute><S><Markets /></S></ClientOnlyRoute> },
   { path: "/advisor/:chatId?",       element: <ClientOnlyRoute><S><Advisor /></S></ClientOnlyRoute> },

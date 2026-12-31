@@ -14,8 +14,10 @@ import { homeCurrency, locale } from "@/shared/settings/home";
 const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n);
 const QUICK_SHARES = [0, 10, 20, 30];
 
-export function FinancingSplit({ costLabel, split, limits, currency, onChange, typicalMaxPct = 80 }: {
+export function FinancingSplit({ costLabel, split, limits, currency, onChange, typicalMaxPct = 80, wanted }: {
   costLabel: string;               // e.g. "Vehicle price"
+  /** What they already said they want to borrow, before there is a price. */
+  wanted?: number;
   /** Above this share financed, suggest a bigger contribution (set per product in the admin site). */
   typicalMaxPct?: number;
   split: Split | null;
@@ -27,10 +29,14 @@ export function FinancingSplit({ costLabel, split, limits, currency, onChange, t
   // What the borrower last chose to put in. Kept while they retype the price, so
   // typing "8", "80", "800 000" doesn't wear their contribution down on the way.
   const wantOwn = useRef(split?.contribution ?? 0);
+  // Or, coming from the page of the product, what they want to borrow: then the rest of the price is theirs.
+  const wantLoan = useRef(split ? undefined : wanted);
   const set = (next: Split, chosen: boolean) => {
-    if (chosen) wantOwn.current = next.contribution;
+    if (chosen) { wantOwn.current = next.contribution; wantLoan.current = undefined; }
     onChange(next);
   };
+  const priced = (cost: number) => (wantLoan.current ? withFinancing(wantLoan.current, { cost, financing: 0, contribution: 0 }, limits)
+    : withCost(cost, split && { ...split, contribution: wantOwn.current }, limits));
   useEffect(() => { if (!split) setTimeout(() => costRef.current?.focus(), 100); }, [split]);
 
   const pct = split ? financedPct(split) : 0;
@@ -41,7 +47,8 @@ export function FinancingSplit({ costLabel, split, limits, currency, onChange, t
     <div className="space-y-5">
       <MoneyField id="fs-cost" label={costLabel} inputRef={costRef} currency={currency}
         value={split?.cost ?? null} placeholder={currency === homeCurrency() ? "e.g. 800,000" : "e.g. 80,000"}
-        onValue={(v) => set(withCost(v, split && { ...split, contribution: wantOwn.current }, limits), false)} />
+        onValue={(v) => set(priced(v), false)} />
+      {!split && wanted && <p className="text-[13px] text-muted -mt-3">You want to borrow {currency} {fmt(wanted)}. You can change it next.</p>}
 
       {split && split.cost > 0 && (
         <>

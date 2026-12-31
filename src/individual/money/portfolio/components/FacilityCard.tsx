@@ -1,7 +1,7 @@
 // src/individual/money/portfolio/components/FacilityCard.tsx
 // A facility the borrower obtained through Ficium, with its progress stages.
 import { Building2, Check, Clock } from "lucide-react";
-import { formatAmount } from "@/shared/lib/format";
+import { formatAmount, formatRate } from "@/shared/lib/format";
 import { StepsBar } from "@/shared/ui/StepsBar";
 import type { Facility, FacilityStage } from "@/individual/money/portfolio/types";
 
@@ -45,9 +45,9 @@ export default function FacilityCard({ facility: f }: { facility: Facility }) {
         </span>
       </div>
 
-      <div className="grid grid-cols-3 divide-x divide-ink/5 border-b border-ink/5">
+      <div className="grid grid-cols-[1.4fr_1fr_1fr] divide-x divide-ink/5 border-b border-ink/5">
         <Stat label="Amount" value={f.amount != null ? formatAmount(f.amount, f.currency) : "—"} />
-        <Stat label="Rate"   value={f.rate != null ? `${f.rate}%` : "—"} />
+        <Stat label="Rate"   value={formatRate(f.rate)} />
         <Stat label="Term"   value={f.termMonths != null ? `${f.termMonths} mo` : "—"} />
       </div>
 

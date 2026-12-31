@@ -30,6 +30,11 @@ export const everyone = [
     run: ({ input }) => kept(`faqs:${input.country ?? ""}`, async (db) => got(await db.rpc("faqs", { p_country: input.country ?? null }))),
   }),
   operation({
+    // What Ficium posts on the Offers tab, with the categories in use. Never a bank's advert.
+    method: "GET", path: "/offer-posts", open: true, input: z.object({ country: z.string().regex(/^[A-Z]{2}$/).optional() }),
+    run: ({ input }) => kept(`offer-posts:${input.country ?? ""}`, async (db) => got(await db.rpc("offer_posts", { p_country: input.country ?? null }))),
+  }),
+  operation({
     method: "GET", path: "/release-policy", open: true,
     run: () => kept("release-policy", async (db) =>
       got(await db.from("app_release_policy").select("platform, min_version, store_url"))),

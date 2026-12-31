@@ -42,6 +42,8 @@ export const statusLabel = (s: RequestStatus): string =>
 
 export type CreateRequestInput = {
   productType: ProductType;
+  /** The offer it began from: for Ficium's own count, no bank is told. */
+  postId?: string;
   amount: number;
   /** What amount is in. Rupees when absent. */
   currency?: string;

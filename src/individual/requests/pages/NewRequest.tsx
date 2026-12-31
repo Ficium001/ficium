@@ -3,7 +3,7 @@
 // One question at a time, full-screen step per field
 // =============================================================
 import { useState, useEffect, useRef, useMemo } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Lock, CheckCircle2,
   Loader2, AlertCircle, CalendarDays, Sparkles, UserCheck,
@@ -22,13 +22,14 @@ import { clientItems, itemWords } from "@/shared/lib/clientInfo";
 import { useAppSettings } from "@/shared/settings/appSettings";
 import { IncomeStep } from "../income/IncomeStep";
 import { WhatBanksSee } from "../income/WhatBanksSee";
-import { needsIncome, useIncome, useSeen, type Ask } from "../income/income";
+import { exampleRate, needsIncome, useIncome, useSeen, type Ask } from "../income/income";
 import { FinancingSplit } from "../components/FinancingSplit";
 import { splitProblem, type Split } from "../lib/financingSplit";
 import {
   currenciesFor, currenciesPaidIn, currencyOf, exchangeNote, inCurrency, limitsIn, moved, movedSplit, payCurrencies, rateOf, type Rates,
 } from "../lib/currency";
 import { askedTerm, TERM_KEY, termsOffered } from "../lib/askedTerm";
+import type { Start } from "../lib/start";
 import { AmountField, CurrencySelect } from "../components/AmountField";
 import { PaidIn } from "../components/PaidIn";
 import { formatAmount } from "@/shared/lib/format";
@@ -265,6 +266,7 @@ function QuestionScreen({
               </div>
             )}
             <FinancingSplit costLabel={costLabelFor(question, answers)} split={split} limits={limits} currency={currency}
+              wanted={Number(answers["__amount"]) || undefined}
               typicalMaxPct={product.typicalMaxFinancedPct}
               onChange={(s) => { for (const [k, v] of Object.entries({ ...splitAnswers(question, s), __currency: currency })) onAnswer(k, v); }} />
             {split && splitError && <p role="alert" className="text-[12px] text-danger-strong mt-3">{splitError}</p>}
@@ -371,6 +373,7 @@ function withSummary(d: RequestDraft, products: Product[]): RequestDraft { retur
 export default function NewRequest() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const start = useLocation().state as Start | null;
   const profileQ = useProfile();
   const { data: profile, isLoading: profileLoading } = profileQ;
 
@@ -405,6 +408,7 @@ export default function NewRequest() {
   const [isJoint,      setIsJoint]      = useState(false);
   const [partnerEmail, setPartnerEmail] = useState("");
   const [inviteNote,   setInviteNote]   = useState<string | null>(null);
+  const [postId,       setPostId]       = useState<string>();
   const [deadlineDays, setDeadlineDays] = useState(14);
   const [namedConsent, setNamedConsent] = useState(false);
   const { posted, bid } = clientItems(useAppSettings());
@@ -482,10 +486,10 @@ export default function NewRequest() {
   const snapshot = useMemo<RequestDraft>(() => withSummary({
     v: DRAFT_VERSION, stage, productType: product?.code ?? null, qIndex, answers, isJoint, partnerEmail,
     deadlineDays, namedConsent, monthlyAmount, quizStep, quizScores: quizScores as Record<string, number>,
-    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly, leftOut,
+    quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose, multiTermMonths, wantsMonthly, leftOut, postId,
   }, PRODUCTS), [PRODUCTS, stage, product, qIndex, answers, isJoint, partnerEmail, deadlineDays, namedConsent, monthlyAmount,
        quizStep, quizScores, quizAmount, bucket, selectedTypes, allocationMode, lineAmounts, multiPurpose,
-       multiTermMonths, wantsMonthly, leftOut]);
+       multiTermMonths, wantsMonthly, leftOut, postId]);
   const draft = useRequestDraft(snapshot, stage !== "product" && !submitted && !submitting);
 
   const restoreDraft = (d: RequestDraft) => {
@@ -502,7 +506,7 @@ export default function NewRequest() {
     setQuizAmount(d.quizAmount); setBucket(d.bucket as RiskBucket | null);
     setSelectedTypes(d.selectedTypes as ProductType[]); setAllocationMode(d.allocationMode as AllocationMode);
     setLineAmounts(d.lineAmounts); setMultiPurpose(d.multiPurpose); setMultiTermMonths(d.multiTermMonths);
-    setWantsMonthly(d.wantsMonthly); setLeftOut(d.leftOut ?? null);
+    setWantsMonthly(d.wantsMonthly); setLeftOut(d.leftOut ?? null); setPostId(d.postId);
     setStage(d.stage as typeof stage);
     draft.resumed();
   };
@@ -635,7 +639,8 @@ export default function NewRequest() {
     const matched = found ? toProduct(found) : null;
     if (matched) {
       setProduct(matched);
-      setAnswers({ __term: String(matched.defaultTerm) });
+      setPostId(start?.postId);
+      setAnswers({ __term: String(start?.termMonths ?? matched.defaultTerm), ...(start?.amount && { __amount: String(start.amount), __currency: home }) });
       setQIndex(0);
       setStage("questions");
     }
@@ -667,6 +672,7 @@ export default function NewRequest() {
     const decisionDeadline = inDays(deadlineDays);
     const result = await createRequest({
       productType:         product.type,
+      postId,
       amount,
       currency,
       joint: isJoint,
@@ -1160,7 +1166,7 @@ export default function NewRequest() {
               <button type="button" onClick={() => void income.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></div>
           : <div className="flex justify-center py-10"><Loader2 size={24} className="text-ficium animate-spin" /></div>)}
         {askIncome && product && income.data && (
-          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={product.exampleRatePct ?? 9} fx={catalog.fx}
+          <IncomeStep key={String(changeIncome)} saved={income.data} ask={ask} ratePct={exampleRate(product)} fx={catalog.fx}
             paidIn={answers["__paid_in"] || income.data.income_currency} editing={changeIncome}
             onDone={() => { setChangeIncome(false); setAnswers(({ __paid_in: _saved, ...rest }) => rest); }} />
         )}

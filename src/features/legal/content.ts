@@ -113,7 +113,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "Identity and contact: name, email, phone, date of birth, sex, address and country.",
         "Identity verification: images of your national identity card or passport and a selfie, the details read from them, and a face comparison result.",
-        "Financial: employment and income, existing loans and commitments, accounts, holdings and goals you add, and the requests you post.",
+        "Financial: employment and income, existing loans and commitments, accounts, holdings and goals you add, and the requests you post, with the Ficium offer each came from, if any, and the offers you save.",
         "Documents you upload to your vault or send to an institution, and messages you exchange with institutions.",
         "Technical: sign-in records, device and IP address, and an audit trail of actions on your account.",
       ],
@@ -124,6 +124,7 @@ export const PRIVACY: LegalDoc = {
         "To run the marketplace you asked to use (performance of our contract with you).",
         "To verify your identity and prevent fraud and money laundering (legal obligation).",
         "To pass your details to the one institution whose offer you accept (your consent, given at acceptance).",
+        "To show you which loan offers fit your pay (legitimate interest). The app adds the monthly cost of a loan, at an example rate, to what you repay now, and compares it with the pay you told us. It does this on your device and keeps no result. It decides nothing: you can ask for any loan, and each bank makes its own decision.",
         "To secure and improve the service (legitimate interest).",
         "Face data is biometric, special category data. We process it only to verify that you are the person on your document and to stop duplicate or fraudulent accounts.",
       ],

@@ -7,10 +7,10 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/shared/ui";
 import { formatAmount, formatHome } from "@/shared/lib/format";
 import { payCurrencies, rateOf, type Rates } from "../lib/currency";
-import { LOANS, shareWith, useSaveIncome, WORK, type Ask, type Debt, type Income } from "./income";
+import { LOANS, repaidNow, useSaveIncome, WORK, type Ask, type Debt, type Income } from "./income";
+import { PayShare } from "./PayShare";
 import { homeCurrency, homeSign, locale } from "@/shared/settings/home";
 
-const sum = (loans: Debt[]) => Math.round(loans.reduce((t, l) => t + Number(l.monthly_repayment ?? 0), 0));
 const digits = (s: string) => s.replace(/[^\d]/g, "").slice(0, 9);
 const shown = (s: string) => (s ? Number(s).toLocaleString(locale()) : "");
 const field = "w-full min-h-12 rounded-xl border border-ink/15 bg-white text-[16px] font-semibold text-ink outline-hidden focus:border-ficium focus:ring-2 focus:ring-ficium/15";
@@ -41,22 +41,6 @@ function Rupees({ id, label, hint, value, onChange, pay }: {
           aria-describedby={hint ? `${id}-hint` : undefined} className={`${field} ${choose ? "min-w-0 px-4" : "pl-11 pr-4"}`} />
       </div>
       {hint && <p id={`${id}-hint`} className="text-[13px] text-muted mt-1.5">{hint}</p>}
-    </div>
-  );
-}
-
-function Share({ ask, income, repayments, ratePct }: { ask: Ask; income: number; repayments: number; ratePct: number }) {
-  const s = shareWith(ask, income, repayments, ratePct);
-  if (!s) return null;
-  return (
-    <div className="rounded-2xl bg-white border border-line p-4" aria-live="polite">
-      <p className="flex items-baseline justify-between gap-3 text-[14px] text-ink">
-        Share of your pay for loans <strong className="font-display text-[22px]">{s.percent}%</strong>
-      </p>
-      <div aria-hidden className="h-2 rounded-full bg-ink/8 mt-2 overflow-hidden"><div className="h-full rounded-full bg-ficium" style={{ width: `${Math.min(s.percent, 100)}%` }} /></div>
-      <p className="text-[13px] text-muted mt-2 leading-relaxed">
-        {repayments > 0 ? `${formatHome(repayments)} now and about ${formatHome(s.monthly)} for this loan` : `About ${formatHome(s.monthly)} a month for this loan`}, out of {formatHome(income)}. We used {ratePct}% as an example rate.
-      </p>
     </div>
   );
 }
@@ -159,7 +143,7 @@ function Form({ saved, ask, ratePct, fx, paidIn, onDone }: { saved: Income; ask:
           </button>
         )}
       </fieldset>
-      <Share ask={ask} income={currency === homeCurrency() || fx?.[currency] ? Math.round(Number(income) * rateOf(currency, fx)) : 0} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
+      <PayShare ask={ask} income={currency === homeCurrency() || fx?.[currency] ? Math.round(Number(income) * rateOf(currency, fx)) : 0} repayments={listed.reduce((t, d) => t + Number(d.monthly), 0)} ratePct={ratePct} />
       {save.isError && <p role="alert" className="text-[14px] text-danger-strong">{save.error.message}</p>}
       <Button type="submit" className="w-full" disabled={!ready || save.isPending}>{save.isPending ? "Saving…" : "Continue"}</Button>
     </form>
@@ -183,7 +167,7 @@ export function IncomeStep({ saved, ask, ratePct, fx, paidIn = saved.income_curr
 }) {
   const save = useSaveIncome();
   const known = !!saved.work && !!saved.income;
-  const monthly = sum(saved.loans);
+  const monthly = repaidNow(saved.loans);
   const [form, setForm] = useState(editing || !known || paidIn !== saved.income_currency);
   if (form) return <Form saved={saved} ask={ask} ratePct={ratePct} fx={fx} paidIn={paidIn} onDone={onDone} />;
   return (
