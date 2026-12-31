@@ -127,6 +127,9 @@ SELECT pg_temp.is('a week', (SELECT concat_ws(' ', jsonb_array_length(d -> 'days
   FROM public.admin_offer_post_stats(7) d), '7 3 3 0');
 SELECT pg_temp.is('a month', (SELECT concat_ws(' ', jsonb_array_length(d -> 'days'), d -> 'days' -> 19 ->> 'viewed', d -> 'posts' -> pg_temp.id(2)::text ->> 'viewed') FROM public.admin_offer_post_stats(30) d), '30 41 41');
 
+SELECT pg_temp.is('one post alone', (SELECT concat_ws(' ', (SELECT count(*) FROM jsonb_object_keys(d -> 'posts')), d -> 'days' -> 29 ->> 'viewed', d -> 'days' -> 29 ->> 'saved', d -> 'days' -> 29 ->> 'asked', d -> 'days' -> 19 ->> 'viewed')
+  FROM public.admin_offer_post_stats(30, pg_temp.id(1)) d), '1 3 1 2 0');
+
 -- A post taken off: gone from the tab at once, its totals stay.
 SET LOCAL session_replication_role = origin;
 SELECT pg_temp.is('taken off', pg_temp.send(3, p - 0), 'applied') FROM posts;
@@ -141,9 +144,9 @@ SELECT pg_temp.is('no list left', (SELECT count(*)::int FROM public.offer_save),
 
 SELECT pg_temp.is('who may', concat_ws(',', has_function_privilege('anon', 'public.offer_posts(text)', 'EXECUTE'), has_function_privilege('authenticated', 'public.offer_posts(text)', 'EXECUTE'),
   has_function_privilege('authenticated', 'public.count_offer_posts(jsonb)', 'EXECUTE'), has_function_privilege('authenticated', 'public.save_offer_post(uuid)', 'EXECUTE'),
-  has_function_privilege('service_role', 'public.admin_offer_post_stats(integer)', 'EXECUTE')), 't,t,t,t,t');
+  has_function_privilege('service_role', 'public.admin_offer_post_stats(integer,uuid)', 'EXECUTE')), 't,t,t,t,t');
 SELECT pg_temp.is('who may not', concat_ws(',', has_function_privilege('anon', 'public.count_offer_posts(jsonb)', 'EXECUTE'), has_function_privilege('anon', 'public.save_offer_post(uuid)', 'EXECUTE'),
-  has_function_privilege('authenticated', 'public.admin_offer_post_stats(integer)', 'EXECUTE'), has_function_privilege('authenticated', 'admin._offer_post_on(uuid)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'public.admin_offer_post_stats(integer,uuid)', 'EXECUTE'), has_function_privilege('authenticated', 'admin._offer_post_on(uuid)', 'EXECUTE'),
   has_table_privilege('authenticated', 'admin.offer_post', 'SELECT'), has_table_privilege('authenticated', 'admin.offer_post_use', 'SELECT'), has_table_privilege('authenticated', 'public.offer_save', 'INSERT'),
   has_table_privilege('service_role', 'public.offer_save', 'SELECT'), has_table_privilege('service_role', 'admin.offer_post', 'INSERT')), 'f,f,f,f,f,f,f,f,f');
 ROLLBACK;

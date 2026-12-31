@@ -158,16 +158,16 @@ CREATE TRIGGER requests_the_post BEFORE INSERT ON public.requests
 
 /**
  * For the app admin site, from seen to a finished deal: each post, and each day. p_days: the last so many days, today with them
- * (UTC); 0 is all of it, without the days. A request counts on the day it was made, with whatever came of it since.
+ * (UTC); 0 is all of it, without the days. p_post: that one alone. A request counts on the day it was made, with whatever came of it since.
  * Totals: no client, request or bank.
  */
-CREATE FUNCTION public.admin_offer_post_stats(p_days integer DEFAULT 0) RETURNS jsonb
+CREATE FUNCTION public.admin_offer_post_stats(p_days integer DEFAULT 0, p_post uuid DEFAULT NULL) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   WITH RECURSIVE since AS (SELECT CASE WHEN p_days > 0 THEN (now() AT TIME ZONE 'utc')::date - least(p_days, 366) + 1 ELSE '-infinity'::date END AS d),
   -- A request posted again after a bank said no is still the same one: the first is counted, with whatever came of the rest.
   asks (post_id, ask, day, id) AS (
     SELECT r.post_id, r.id, (r.created_at AT TIME ZONE 'utc')::date, r.id FROM public.requests r, since
-     WHERE r.post_id IS NOT NULL AND (r.created_at AT TIME ZONE 'utc')::date >= since.d
+     WHERE r.post_id IS NOT NULL AND (p_post IS NULL OR r.post_id = p_post) AND (r.created_at AT TIME ZONE 'utc')::date >= since.d
     UNION ALL SELECT a.post_id, a.ask, a.day, r.id FROM asks a JOIN public.requests r ON r.relisted_from = a.id),
   asked AS (SELECT a.post_id, a.ask, a.day,
       bool_or(EXISTS (SELECT 1 FROM integration.bid_shadow b WHERE b.request_id = a.id)) AS answered,
@@ -175,8 +175,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
       bool_or(EXISTS (SELECT 1 FROM integration.deal_progress d WHERE d.request_id = a.id AND d.payload ->> 'status' = 'completed')) AS done
     FROM asks a GROUP BY 1, 2, 3),
   each (post_id, day, viewed, people, opened, saved, shared, played, finished, asked, answered, accepted, done) AS (
-    SELECT u.post_id, u.day, u.viewed, u.people, u.opened, 0, u.shared, u.played, u.finished, 0, 0, 0, 0 FROM admin.offer_post_use u, since WHERE u.day >= since.d
-    UNION ALL SELECT s.post_id, (s.saved_at AT TIME ZONE 'utc')::date, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 FROM public.offer_save s, since WHERE (s.saved_at AT TIME ZONE 'utc')::date >= since.d
+    SELECT u.post_id, u.day, u.viewed, u.people, u.opened, 0, u.shared, u.played, u.finished, 0, 0, 0, 0 FROM admin.offer_post_use u, since WHERE u.day >= since.d AND (p_post IS NULL OR u.post_id = p_post)
+    UNION ALL SELECT s.post_id, (s.saved_at AT TIME ZONE 'utc')::date, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 FROM public.offer_save s, since WHERE (s.saved_at AT TIME ZONE 'utc')::date >= since.d AND (p_post IS NULL OR s.post_id = p_post)
     UNION ALL SELECT a.post_id, a.day, 0, 0, 0, 0, 0, 0, 0, 1, a.answered::int, a.accepted::int, a.done::int FROM asked a)
   SELECT jsonb_build_object(
     'posts', (SELECT coalesce(jsonb_object_agg(t.post_id, to_jsonb(t) - 'post_id'), '{}') FROM (
@@ -192,10 +192,10 @@ ALTER TABLE admin.offer_post     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin.offer_post_use ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON admin.offer_post, admin.offer_post_use FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin._sync_offer_posts(jsonb), public.guard_request_post(), public.offer_posts(text), public.count_offer_posts(jsonb),
-  public.save_offer_post(uuid), admin._offer_post_on(uuid), public.admin_offer_post_stats(integer) FROM PUBLIC, anon, authenticated, service_role;
+  public.save_offer_post(uuid), admin._offer_post_on(uuid), public.admin_offer_post_stats(integer, uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.offer_posts(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.count_offer_posts(jsonb), public.save_offer_post(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_offer_post_stats(integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_offer_post_stats(integer, uuid) TO service_role;
 
 SELECT admin.migration_applied('20270112090000_offer_posts');
 COMMIT;
