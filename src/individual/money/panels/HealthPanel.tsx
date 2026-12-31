@@ -40,8 +40,8 @@ export default function HealthPanel({ onGo }: { onGo: (t: MoneyTab) => void }) {
             <p className="text-[13px] text-muted mt-1">
               {score == null
                 ? "Add your income, what you own and what you owe to get a score."
-                : score >= 70 ? "Banks see a profile like this as low risk."
-                : score >= 50 ? "A few changes would get you better offers."
+                : score >= 70 ? "What you earn, own and owe is in good balance."
+                : score >= 50 ? "A few changes below would lift your score."
                 : "Reducing debt and building savings will lift this fastest."}
             </p>
           </div>

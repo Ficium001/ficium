@@ -48,7 +48,7 @@ export function presentScore(score: number | null) {
   if (score >= 60) return { score, colour: "var(--color-brand-2)", label: "Strong",    insight: "A good profile. Less debt or more savings would lift it." };
   if (score >= 40) return { score, colour: "var(--color-warning-bright)", label: "Good",      insight: "A fair profile. Less debt or more savings would lift it." };
   if (score >= 20) return { score, colour: "var(--color-warning-orange)", label: "Fair",      insight: "Reducing debt will lift this fastest." };
-  return              { score, colour: "var(--color-danger-bright)", label: "Weak",      insight: "Banks will see this as high risk." };
+  return              { score, colour: "var(--color-danger-bright)", label: "Weak",      insight: "Paying down debt and saving a little each month will lift this." };
 }
 
 export function calcHealth(data: Partial<DossierInput>, score: number | null, rate = 1): HealthResult {

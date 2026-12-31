@@ -54,7 +54,7 @@ export function computeHealthMetrics(s: FinancialSnapshot, healthScore: number |
       value:       `${dti.toFixed(1)}%`,
       score:       dti <= 20 ? 100 : dti <= 30 ? 80 : dti <= 40 ? 60 : dti <= 50 ? 40 : 20,
       status:      dti <= 30 ? "good" : dti <= 45 ? "fair" : "poor",
-      description: `Your total debt is ${dti.toFixed(1)}% of your annual income. Banks prefer below 40%.`,
+      description: `Your total debt is ${dti.toFixed(1)}% of your annual income. We count up to 30% as good.`,
       action:      dti > 40 ? "Focus on reducing high-interest debt first." : null,
     },
     {

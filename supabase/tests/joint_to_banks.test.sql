@@ -126,5 +126,8 @@ SELECT pg_temp.is('account closed', public.close_account(partner, 7) ->> 'status
 SELECT pg_temp.is('request too', (SELECT status::text FROM public.requests WHERE id = pg_temp.id('bye')), 'closed');
 
 SELECT pg_temp.is('nothing failed to send', (SELECT count(*) FROM integration.emit_error e JOIN req ON req.id = e.request_id), 0::bigint);
+-- The server names the two people, and reads nothing else about them.
+SELECT pg_temp.is('what the server reads about a client', (SELECT string_agg(attname::text, ' ' ORDER BY attname) FROM pg_attribute WHERE attrelid = 'public.clients'::regclass AND attnum > 0 AND NOT attisdropped
+  AND has_column_privilege('service_role', attrelid, attnum, 'SELECT')), 'email first_name full_name id');
 SELECT 'joint_to_banks: all good' AS result;
 ROLLBACK;

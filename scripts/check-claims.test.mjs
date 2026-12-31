@@ -21,6 +21,10 @@ describe("check-claims", () => {
     'desc: "Best rates for your dream car"',
     'desc: "High interest savings account"',
     'title="Deposits with real yield"',
+    "Banks see a profile like this as low risk.",
+    "Banks will see this as high risk.",
+    "A few changes would get you better offers.",
+    "Banks prefer below 40%.",
   ])("refuses %s", (line) => expect(findClaims(line)).not.toHaveLength(0));
 
   it.each([
@@ -32,6 +36,7 @@ describe("check-claims", () => {
     "The link expires in 1 hour.",
     '{ key: "rate", label: "Lowest rate" }',
     "A chance of a higher return always comes with more risk.",
+    "Banks see both incomes and what you both repay.",
     '// it once said "14+ institutions"',
   ])("allows %s", (line) => expect(findClaims(line)).toEqual([]));
 });

@@ -11,6 +11,7 @@ const RULES = [
   { re: new RegExp(`\\b(?:bids?|offers?|respond|arrive|answer|approval|processing|${WHO})\\b[^.{}<]{0,60}\\b(?:with)?in\\b[^.{}<]{0,24}\\d+\\s*(?:h|hours?|days?)\\b`, "i"), why: "how fast offers come" },
   { re: /\b(?:usually|typically|on average)\b[^.{}<]{0,40}(?:\d+\s*(?:[–-]\s*\d+\s*)?(?:h|hours?|(?:business |working )?days?|bids?|offers?)\b)/i, why: "a typical time or number nobody measured" },
   { re: /\b(?:expect|qualify for|likely to (?:attract|receive|get))\b[^.{}<]{0,30}\b(?:offers?|bids?)\b/i, why: "the client's chances" },
+  { re: new RegExp(`\\b(?:${WHO})\\b[^.{}<]{0,40}\\b(?:low|high|lower|higher)[- ]risk\\b|\\b(?:get|gets|bring|brings) you better (?:offers?|rates?|bids?)\\b|\\bbanks? (?:prefer|like)s?\\b`, "i"), why: "how banks see the client" },
   { re: /★|\buser satisfaction\b/i, why: "a rating nobody gave" },
   { re: /\bMUR\s*[\d.,]+\s*(?:B|bn|billion)\b/i, why: "a volume of business" },
   { re: /\b(?:guaranteed|enhanced|real) (?:returns?|yields?)\b|\b(?:best|lowest) (?:mortgage |loan |interest )?rates\b|\bhigh[- ]interest savings\b/i, why: "a rate or return nobody promised" },

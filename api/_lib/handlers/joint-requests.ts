@@ -57,10 +57,11 @@ export async function invitationPreview(req: { query?: Record<string, unknown> }
   if (error) return failed(res, "preview", error);
   if (!invitation) return Response.error(res, SAID.invitation_not_found[1], 404, "NOT_FOUND");
 
-  const [{ data: request }, { data: inviter }] = await Promise.all([
+  const [{ data: request, error: e1 }, { data: inviter, error: e2 }] = await Promise.all([
     db().from("requests").select("product_type, amount, currency, purpose, preferred_term_months").eq("id", invitation.request_id).single(),
     db().from("clients").select("first_name, full_name").eq("id", invitation.inviter_client_id).single(),
   ]);
+  if (e1 || e2) return failed(res, "preview: who and what", e1 ?? e2);
 
   return Response.ok(res, {
     status: invitation.status,
@@ -107,7 +108,8 @@ export async function invitationCreate(body: unknown, userId: string, res: Res, 
     return Response.error(res, "You've sent several invitations today. Try again tomorrow.", 429, "TOO_MANY_INVITATIONS");
   }
 
-  const { data: inviter } = await db().from("clients").select("full_name").eq("id", userId).single();
+  const { data: inviter, error: nameless } = await db().from("clients").select("full_name").eq("id", userId).single();
+  if (nameless) return failed(res, "create: inviter", nameless);
   const rawToken = generateToken();
   const ttlDays = await setting("app.invitation_ttl_days");
   const { data: invitationId, error: refused } = await db().rpc("create_request_invitation", {
@@ -203,31 +205,35 @@ export async function getCouple(userId: string, res: Res): Promise<void> {
   if (error) return failed(res, "couple", error); // never "no couple yet" because we couldn't look
 
   if (!couple) {
-    const { data: me } = await db().from("clients").select("email").eq("id", userId).single();
+    const { data: me, error: e1 } = await db().from("clients").select("email").eq("id", userId).single();
+    if (e1) return failed(res, "couple: me", e1);
     const pending = (columns: string) => db().from("request_invitation").select(columns).eq("status", "pending");
-    const [{ data: sent }, { data: received }] = await Promise.all([
+    const [{ data: sent, error: e2 }, { data: received, error: e3 }] = await Promise.all([
       pending("id, request_id, invited_email, status, expires_at").eq("inviter_client_id", userId),
       me?.email
         ? pending("id, request_id, inviter_client_id, status, expires_at").eq("invited_email", me.email.toLowerCase())
-        : { data: [] },
+        : { data: [], error: null },
     ]);
+    if (e2 || e3) return failed(res, "couple: invitations", e2 ?? e3);
     return Response.ok(res, { couple: null, pendingInvitationsSent: sent ?? [], pendingInvitationsReceived: received ?? [] });
   }
 
   const partnerId = couple.client_a_id === userId ? couple.client_b_id : couple.client_a_id;
-  const [{ data: partner }, { data: relDoc }, { data: participantRows }] = await Promise.all([
+  const [{ data: partner, error: e1 }, { data: relDoc, error: e2 }, { data: participantRows, error: e3 }] = await Promise.all([
     db().from("clients").select("id, full_name, first_name").eq("id", partnerId).single(),
     db().from("couple_relationship_document").select("verification_status, reject_reason, created_at")
       .eq("couple_link_id", couple.id).maybeSingle(),
     db().from("request_participant").select("request_id").eq("consent_state", "consented").in("client_id", [couple.client_a_id, couple.client_b_id]),
   ]);
+  if (e1 || e2 || e3) return failed(res, "couple: partner", e1 ?? e2 ?? e3);
 
   const partners = new Map<string, number>();
   for (const row of participantRows ?? []) partners.set(row.request_id, (partners.get(row.request_id) ?? 0) + 1);
   const shared = [...partners.entries()].filter(([, n]) => n === 2).map(([id]) => id);
-  const { data: jointRequests } = shared.length
+  const { data: jointRequests, error: e4 } = shared.length
     ? await db().from("requests").select("id, client_id, product_type, amount, currency, status, created_at").in("id", shared).order("created_at", { ascending: false })
-    : { data: [] };
+    : { data: [], error: null };
+  if (e4) return failed(res, "couple: requests", e4);
 
   return Response.ok(res, {
     couple: {
