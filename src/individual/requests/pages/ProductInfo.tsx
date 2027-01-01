@@ -8,9 +8,8 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2 } from "lucide-react";
 import { useProfile } from "@/individual/dashboard/hooks/useDashboard";
 import type { ProfileSummary } from "@/individual/dashboard/api/profile";
-import { safeMedia } from "@/individual/offers/api/offers";
 import { OfferActions } from "@/individual/offers/components/OfferActions";
-import { OfferVideo } from "@/individual/offers/components/OfferVideo";
+import { OfferMedia } from "@/individual/offers/components/OfferMedia";
 import { useOffers } from "@/individual/offers/hooks/useOffers";
 import { count } from "@/individual/offers/lib/count";
 import type { OfferPost } from "@/individual/offers/types";
@@ -86,7 +85,6 @@ function Product({ p, post }: { p: CatalogProduct; post?: OfferPost }) {
   const rows = facts(p);
   const next = nextStep(profile?.kycStatus, p.code);
   const start: Start = { postId: post?.id, ...(wanted.amount && { amount: wanted.amount, termMonths: wanted.termMonths }) };
-  const image = safeMedia(post?.image), video = safeMedia(post?.video);
   const Name = post ? "h2" : "h1";
 
   return (
@@ -95,8 +93,7 @@ function Product({ p, post }: { p: CatalogProduct; post?: OfferPost }) {
         <ArrowLeft size={16} aria-hidden /> {post ? "Offers" : "Home"}
       </Link>
       {post && <div className="mt-2 mb-7">
-        {video ? <div className="mb-4"><OfferVideo post={post.id} src={video} poster={image} about={post.alt ?? post.title} /></div>
-          : image && <img src={image} alt={post.alt ?? ""} className="w-full aspect-[4/3] object-cover rounded-2xl bg-surface mb-4" />}
+        {post.image && <div className="mb-4 rounded-2xl overflow-hidden"><OfferMedia post={post} /></div>}
         <h1 className="font-display text-[28px] font-extrabold text-ink leading-tight">{post.title}</h1>
         <p className="mt-2 text-[16px] text-fg-2 leading-normal whitespace-pre-line">{post.text}</p>
         <div className="mt-4 border-b border-line"><OfferActions post={post} /></div>
