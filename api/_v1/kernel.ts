@@ -12,6 +12,8 @@
  *
  * Answers: { ok: true, data } or { ok: false, error, code }. `error` is for the borrower to read.
  */
+import type { IncomingHttpHeaders } from "node:http";
+import { isIP } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 import { bearerToken } from "../_lib/auth.js";
@@ -48,6 +50,12 @@ interface Call<I> {
   params: Record<string, string>;
   input: I;
   device: "mobile" | "tablet" | "desktop";
+  /**
+   * The caller's IP address for the activity log, or null. Taken only from Cloudflare's
+   * CF-Connecting-IP and only when TRUST_CF_CONNECTING_IP=true (public networking off, so only
+   * Cloudflare can reach us); any other header can be written by the caller.
+   */
+  ip: string | null;
 }
 
 export interface Operation {
@@ -158,6 +166,12 @@ export function subjectOf(token: string | null): string | null {
   }
 }
 
+export function ipOf(headers: IncomingHttpHeaders): string | null {
+  if (process.env.TRUST_CF_CONNECTING_IP !== "true") return null;
+  const cf = headers["cf-connecting-ip"];
+  return typeof cf === "string" && isIP(cf) ? cf : null;
+}
+
 function deviceOf(userAgent: unknown): Call<unknown>["device"] {
   const ua = String(userAgent ?? "");
   if (/tablet|ipad|playbook|silk/i.test(ua)) return "tablet";
@@ -203,6 +217,7 @@ export function createHandler(operations: readonly Operation[]) {
         params: { ...op.pattern.exec(path)!.groups },
         input,
         device: deviceOf(req.headers["user-agent"]),
+        ip: ipOf(req.headers),
       });
       return Response.ok(res, data ?? null);
     } catch (e) {

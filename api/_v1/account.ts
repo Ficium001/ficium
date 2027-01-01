@@ -63,8 +63,8 @@ export const account = [
       z.object({ event: z.literal("kyc_submitted") }),
       z.object({ event: z.literal("bid_accepted"), bidId: z.uuid(), requestId: z.uuid() }),
     ]),
-    run: async ({ db, me, device, input }) => {
-      const who = { db, me, device };
+    run: async ({ db, me, device, ip, input }) => {
+      const who = { db, me, device, ip };
       if (input.event === "bid_accepted") {
         await writeDown(who, { event: input.event, resource: { type: "bid_acceptances", id: input.bidId }, after: { requestId: input.requestId } });
       } else if (input.event === "kyc_submitted") {
