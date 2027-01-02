@@ -65,4 +65,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   "20270112090000_offer_posts",
   "20270113090000_joint_names",
   "20270114090000_revoke_contact_trigger_rpc",
+  "20270115090000_vault_figures",
 ];

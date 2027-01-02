@@ -296,7 +296,7 @@ function InsightsTab({ bids, request, profile }: {
               dsr <= 30 ? "bg-success-soft border-success-tint" : dsr <= 50 ? "bg-warning-soft border-warning-tint" : "bg-danger-soft border-danger-tint"].join(" ")}>
               <span className="text-[13px] font-medium text-ink">
                 Estimated DSR: <strong>{dsr}%</strong>
-                {dsr <= 30 ? " · Healthy — lenders prefer below 35%" : dsr <= 50 ? " · Moderate — may affect rates" : " · High — consider smaller amount"}
+                {dsr <= 30 ? " · Up to 30% counts as good here" : dsr <= 50 ? " · Above the 30% we count as good" : " · High. A smaller amount would lower it"}
               </span>
             </div>
           )}

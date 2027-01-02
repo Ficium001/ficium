@@ -40,11 +40,11 @@ export function ExtractionBanner({ state, onDismiss }: Props) {
         ? <AlertCircle size={16} className="text-white" />
         : <AlertTriangle size={16} className="text-white" />,
       title: state.phase === "done" && state.status === "attested"
-        ? "Verified — your profile has been updated"
+        ? "We've read your document"
         : state.phase === "done" && state.status === "manual_review"
         ? "Needs review — we'll check this manually"
         : state.phase === "done" && state.status === "failed"
-        ? "Extraction failed — try a clearer image"
+        ? "We couldn't read this document. Try again with a clearer picture"
         : "Still reading your document",
       sub:   state.phase === "done" && !["attested", "manual_review", "failed"].includes(state.status)
         ? "It's saved. Its status here updates when we're done." : null,

@@ -25,6 +25,9 @@ describe("check-claims", () => {
     "Banks will see this as high risk.",
     "A few changes would get you better offers.",
     "Banks prefer below 40%.",
+    "Healthy — lenders prefer below 35%",
+    "Putting in more of your own usually brings better offers.",
+    "Banks are about to compete for you.",
   ])("refuses %s", (line) => expect(findClaims(line)).not.toHaveLength(0));
 
   it.each([
