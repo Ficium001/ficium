@@ -11,6 +11,8 @@ export interface OfferPost {
   video?: string;
   /** What the image or the video shows. */
   alt?: string;
+  /** The photos after the first one (image), in order. */
+  more?: { image: string; alt?: string }[];
   /** A loan's example: how much, over how many months. */
   amount?: number;
   term?: number;

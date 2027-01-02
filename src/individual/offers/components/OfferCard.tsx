@@ -3,15 +3,14 @@ import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Check } from "lucide-react";
 import { formatHome, formatTerm } from "@/shared/lib/format";
-import { pathOf, safeMedia } from "../api/offers";
+import { pathOf } from "../api/offers";
 import { useInView } from "../hooks/useInView";
 import { count } from "../lib/count";
 import type { Listed } from "../lib/listed";
 import { OfferActions } from "./OfferActions";
-import { OfferVideo } from "./OfferVideo";
+import { OfferMedia } from "./OfferMedia";
 
 export function OfferCard({ offer: { post, product, pay }, category }: { offer: Listed; category?: string }) {
-  const image = safeMedia(post.image), video = safeMedia(post.video);
   const list = useLocation().search;   // to come back to the same category and filters
   const card = useRef<HTMLElement>(null), inView = useInView(card);
   useEffect(() => {
@@ -21,8 +20,7 @@ export function OfferCard({ offer: { post, product, pay }, category }: { offer: 
   }, [inView, post.id]);
   return (
     <article ref={card} className="relative bg-white border border-line rounded-2xl overflow-hidden hover:border-line-strong transition-colors">
-      {video ? <OfferVideo post={post.id} src={video} poster={image} about={post.alt ?? post.title} inList />
-        : image && <img src={image} alt={post.alt ?? ""} loading="lazy" decoding="async" className="w-full aspect-[4/3] object-cover bg-surface" />}
+      <OfferMedia post={post} to={pathOf(post)} state={{ list }} />
       <div className="p-4">
         <p className="text-[13px] text-muted">{category && !product.label.includes(category) && `${category} · `}{product.label}</p>
         <h2 className="mt-0.5 font-display text-[20px] font-bold text-ink leading-tight">
