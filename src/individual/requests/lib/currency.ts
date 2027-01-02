@@ -66,5 +66,5 @@ export function movedSplit(s: Split, from: string, to: string, p: Limits, fx?: R
   return withContribution(s.cost > 0 ? (cost * s.contribution) / s.cost : 0, { cost, financing: cost, contribution: 0 }, { minFinancing: l.minAmount, maxFinancing: l.maxAmount });
 }
 
-/** Wording written with one currency in it: "Amount in MUR". */
-export const inCurrency = (text: string, currency: string): string => text.replace(/\bMUR\b/g, currency);
+/** Wording written with the home currency in it: "Amount in MUR", or "Amount in KES" in Kenya's products. */
+export const inCurrency = (text: string, currency: string): string => text.replace(new RegExp(`\\b${homeCurrency()}\\b`, "g"), currency);

@@ -27,6 +27,7 @@ import {
 }                             from "@/individual/markets/components";
 import type { TickerId, StoryMode } from "@/individual/markets/types";
 import { locale } from "@/shared/settings/home";
+import { RatesCredit } from "@/shared/components/RatesCredit";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Markets page — thin orchestrator. 2026 revamp: storytelling Hero header
@@ -169,6 +170,8 @@ export default function Markets() {
 
         {/* CTA */}
         <FiciumCTA />
+
+        <RatesCredit className="text-center" />
 
       </div>
 

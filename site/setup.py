@@ -51,7 +51,7 @@ for name, value in {
     "borrower_anon_key": env["ANON_KEY"],
 }.items():
     write("SELECT vault.update_secret(id, %s) FROM vault.secrets WHERE name = %s", value, name)
-# These call services a country site doesn't have: market news, exchange rates, the central admin's queue.
+# These call services a country site doesn't have: market news, the quotes of banks in Mauritius, the central admin's queue.
 write("SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname IN ('market-refresh-4h', 'bom-fx-weekdays', 'admin-outbox-sweep')")
 
 address = f"https://{env['SITE_DOMAIN']}"
