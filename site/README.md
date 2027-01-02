@@ -42,5 +42,6 @@ The machine is the quick part. These stop a country today, on the main site as m
 - **The bank side** (`ficium-portal-api`, `ficium-portal`, sign-in for staff) isn't in this kit: the country's banks need
   theirs in the country too. `INTEGRATION_*` in `/srv/ke/api.env` connects the two.
 - **The central admin can't reach it.** Settings are those of a new database.
-- No market news or exchange rates. The pages use the phone's own fonts, since Ficium's come from Google.
+- No market news, and no banks' own exchange rates: other currencies go by the daily market rate, which this site fetches from `open.er-api.com`
+  (one plain request a day, nothing about a client). If that address is blocked, products work in the country's own currency only. The pages use the phone's own fonts, since Ficium's come from Google.
 - Identity checks need AWS regions the country accepts. Without them they stop, and `/api/keepalive` says 503.

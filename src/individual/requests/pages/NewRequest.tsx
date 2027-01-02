@@ -32,6 +32,7 @@ import { askedTerm, TERM_KEY, termsOffered } from "../lib/askedTerm";
 import type { Start } from "../lib/start";
 import { AmountField, CurrencySelect } from "../components/AmountField";
 import { PaidIn } from "../components/PaidIn";
+import { RatesCredit } from "@/shared/components/RatesCredit";
 import { formatAmount } from "@/shared/lib/format";
 import { LeaveApplicationDialog, ResumeDraftCard } from "../components/DraftPrompts";
 import { useRequestDraft } from "../hooks/useRequestDraft";
@@ -451,6 +452,8 @@ export default function NewRequest() {
     setStage("questions");
   }, [lost, product, currency, home, catalog.fx]);
   const exchange = payMatters && product ? exchangeNote(product, currency, paidIn) : null;
+  /** In Mauritius the rate is what its banks quote. Elsewhere it is the market's, and its source asks for a link. */
+  const marketRate = currency !== home && home !== "MUR";
   const amount = Number(answers["__amount"] || (product ? limitsIn(product, currency, catalog.fx).defaultAmount : 0));
   const ask: Ask = {
     // Held against pay, which is in rupees.
@@ -1155,6 +1158,7 @@ export default function NewRequest() {
                 hint={product.currencyRule === "pay" ? "You borrow in that one." : product.currencyRule === "pay_or_mur" ? "You can borrow in it." : ""}
                 onChange={(to) => changeCurrency(offeredIn.includes(to) ? to : home, { __paid_in: to })} />}
               {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
+              {marketRate && <RatesCredit className="mt-4" />}
               {notice && <p role="status" className="mt-4 text-[14px] text-warning-strong">{notice}</p>}
             </>}
           />
@@ -1196,6 +1200,7 @@ export default function NewRequest() {
                         <button type="button" onClick={() => void seen.refetch()} className="min-h-11 px-2 font-semibold text-ficium">Try again</button></p>
                       : <Loader2 size={20} className="text-ficium animate-spin" />}
                   {exchange && <ExchangeNote>{exchange}</ExchangeNote>}
+              {marketRate && <RatesCredit className="mt-4" />}
                 </div>
               )}
 
