@@ -38,6 +38,11 @@ function supabase(): Promise<Server> {
       res.writeHead(r.status, Object.fromEntries([...r.headers].filter(([k]) => !["content-encoding", "transfer-encoding", "content-length", "connection"].includes(k))));
       return res.end(Buffer.from(await r.arrayBuffer()));
     }
+    if (url === "/auth/v1/user") {
+      const { sub } = JSON.parse(Buffer.from((req.headers.authorization ?? "..").split(".")[1] ?? "", "base64url").toString() || "{}") as { sub?: string };
+      res.writeHead(sub ? 200 : 401, { "content-type": "application/json" });
+      return res.end(JSON.stringify(sub ? { id: sub, email: `${sub}@example.test`, role: "authenticated" } : {}));
+    }
     const link = /^\/storage\/v1\/object\/(upload\/sign|sign)\/([^/]+)\/([^/]+)\/(.+)$/.exec(url);
     const claims = JSON.parse(Buffer.from((req.headers.authorization ?? "..").split(".")[1], "base64url").toString() || "{}") as { sub?: string };
     res.setHeader("content-type", "application/json");
@@ -399,6 +404,27 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(JSON.parse(sql("SELECT public.admin_offer_post_stats()")).posts).toEqual({ [car]: { viewed: 2, people: 1, opened: 1, saved: 1, shared: 0, played: 0, finished: 0, asked: 1, answered: 0, accepted: 0, done: 0 } });
     expect(await call(ana, "POST", "/requests", { productType: "leasing", amount: 800000, purpose: "x", preferredTermMonths: 60, postId: "x" })).toMatchObject({ status: 422 });
     sql(`DELETE FROM public.requests WHERE id IN ('${asked}', '${unknown}')`);   // the tests below count hers
+  });
+
+  it("a joint request: who it waits for, and the partner sees it, by name", async () => {
+    // Not an operation of /api/v1: the server reads these itself, so it needs its own rights to the tables.
+    const ask = async (who: string | null, query: string) => {
+      const r = await fetch(`${base}/api/request-actions?${query}`, { headers: who ? { Authorization: `Bearer ${token(who)}` } : {} });
+      return { status: r.status, ...((await r.json()) as { data?: any }) };
+    };
+    const id = (await does("POST", "/requests", { productType: "leasing", amount: 800000, purpose: "Purpose: car", preferredTermMonths: 60, joint: true })).id;
+    const invited = `SELECT public.create_request_invitation('${id}', '${ana}', '${ben}@example.test', sha256('a-link'::bytea), NULL, 'email', 'co_applicant', NULL, NULL, 7)`;
+    sql(invited);
+    expect(await ask(ana, `action=joint&requestId=${id}`)).toMatchObject({ status: 200, data: { invitation: { email: `${ben}@example.test`, status: "pending" }, people: [] } });
+    expect(await ask(ben, `action=joint&requestId=${id}`)).toMatchObject({ status: 404 });
+    expect(await ask(ben, "action=couple")).toMatchObject({ status: 200, data: { couple: null, pendingInvitationsReceived: [{ request_id: id }] } });
+    expect(await ask(null, "action=invitation-preview&token=a-link")).toMatchObject({ status: 200, data: { inviterFirstName: "Anna", request: { amount: 800000 } } });
+
+    sql(`SET session_replication_role = replica; INSERT INTO public.request_participant (request_id, client_id, role, is_initiator, consent_state, consented_at)
+         VALUES ('${id}', '${ben}', 'co_applicant', false, 'consented', now()) ON CONFLICT DO NOTHING`);
+    expect((await ask(ana, `action=joint&requestId=${id}`)).data.people).toEqual([{ role: "co_applicant", name: "Ben Other" }]);
+    expect(sql("SELECT has_table_privilege('service_role', 'public.clients', 'SELECT')")).toBe("f");   // names and email, not the whole person
+    sql(`SET session_replication_role = replica; DELETE FROM public.request_participant WHERE request_id = '${id}'; DELETE FROM public.request_invitation WHERE request_id = '${id}'; DELETE FROM public.requests WHERE id = '${id}'`);
   });
 
   it("offers, preferences, and what the phone app reports", async () => {
