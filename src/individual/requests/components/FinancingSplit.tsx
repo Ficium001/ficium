@@ -102,7 +102,7 @@ export function FinancingSplit({ costLabel, split, limits, currency, onChange, t
           )}
           {!capped && pct > typicalMaxPct && (
             <p className="text-[12px] text-muted">
-              Many banks finance up to {typicalMaxPct}% of the price. Putting in more of your own usually brings better offers.
+              Financing is often up to {typicalMaxPct}% of the price. Putting in more of your own means you borrow less.
             </p>
           )}
         </>

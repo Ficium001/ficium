@@ -332,6 +332,19 @@ describe.skipIf(!V1_DB)("/api/v1 on a real database", () => {
     expect(sql(`SELECT count(*) FROM public.client_vault_document WHERE id = '${failed.document.id}'`)).toBe("0");
   });
 
+  it("the vault: what is read from a document reaches the profile, and only the server saves it", async () => {
+    const report = (await does("POST", "/vault/documents", { docType: "valuation_report", fileName: "house.pdf", type: "application/pdf", size: 1234 })).document.id;
+    const save = async (who: string) => (await fetch(`${V1_REST}/rpc/save_vault_figures`, {
+      method: "POST", headers: { Authorization: `Bearer ${who}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_document: report, p_read: { address: "1 Royal Road", market_value: 3_000_000 } }),
+    })).text();
+    expect(await save(token(ana))).toContain("PT403");
+    expect(await save(token(randomUUID(), { role: "service_role" }))).toBe("");
+    expect((await does("GET", `/vault/documents/${report}`)).extract_status).toBe("attested");
+    expect((await does("GET", "/dossier")).assets.property_value).toBe(3_000_000);
+    await does("DELETE", `/vault/documents/${report}`);
+  });
+
   it("chats with the adviser: each on its own, in order", async () => {
     const [loan, savings] = [randomUUID(), randomUUID()];
     const tomorrow = Date.now() + 24 * 3600 * 1000; // a phone whose clock is wrong

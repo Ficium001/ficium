@@ -33,7 +33,7 @@ export function DoneScreen({ h, isUpdate }: { h: HealthResult; isUpdate?: boolea
           {isUpdate ? "Your financial profile is updated." : "Your financial passport is ready."}
         </h1>
         <p className="text-white/50 mt-2 text-lg">
-          {isUpdate ? "Banks will see the new figures on your next request." : "Banks are about to compete for you."}
+          {isUpdate ? "Banks will see the new figures on your next request." : "You can now ask banks for an offer."}
         </p>
       </div>
       <div className="flex gap-6 mt-2">

@@ -5,7 +5,7 @@
  * Triggered by vault_extract.dispatch() via pg_net immediately after a
  * client_vault_document INSERT. Downloads the file from Supabase Storage,
  * sends it to Claude Vision for structured data extraction, writes results
- * back into the DB, and attests verified fields into client_financial_snapshot.
+ * back into the DB, and saves the figures in the borrower's profile.
  *
  * ┌─────────────────────────────────────────────────────────────────┐
  * │  FLOW                                                           │
@@ -13,10 +13,10 @@
  * │    1. Download file from Storage                                │
  * │    2. Claude Vision → structured JSON (doc-type-aware prompt)   │
  * │    3. Score confidence                                          │
- * │    4. Attest → update snapshot / property / loan tables         │
- * │       (marriage_certificate → couple_relationship_document RPC) │
+ * │    4. Append access log entry                                   │
  * │    5. Write extraction result back to client_vault_document     │
- * │    6. Append audit log entry                                    │
+ * │    6. save_vault_figures(): profile and "attested" in one go    │
+ * │       (marriage_certificate → couple_relationship_document RPC) │
  * └─────────────────────────────────────────────────────────────────┘
  *
  * Auth: X-Service-Secret (shared secret, same as marketplace sync).
@@ -250,145 +250,58 @@ async function extractWithClaude(
   return { raw: data, confidence };
 }
 
-// ── Attestation modules — one per document category ────────────────────────
+// ── What goes to the borrower's profile ────────────────────────────────────
 
-async function attestIncome(
-  db: ServiceDb,
-  clientId: string,
-  docType: VaultDocType,
-  data: Record<string, unknown>,
-  now: string,
-): Promise<void> {
-  const income = Number(data.gross_monthly ?? data.gross_income) || null;
-  if (!income) return;
-
-  // Priority order: payslip > employment_letter > tax_return > bank_statement
-  const PRIORITY: VaultDocType[] = ["payslip", "employment_letter", "tax_return", "bank_statement"];
-  const newPriority = PRIORITY.indexOf(docType);
-
-  const { data: snap } = await (db as any)
-    .from("client_financial_snapshot")
-    .select("income_verified, income_verified_source")
-    .eq("client_id", clientId)
-    .single() as { data: { income_verified: boolean; income_verified_source: string } | null };
-
-  const existingPriority = snap?.income_verified
-    ? PRIORITY.indexOf((snap.income_verified_source ?? "") as VaultDocType)
-    : 999;
-
-  if (newPriority > existingPriority) return; // existing source is higher priority
-
-  // Income's home is the dossier; the snapshot copy is derived from it by the
-  // database (trg_snapshot_derive), so only the verification is recorded there.
-  await (db as any).from("client_dossier")
-    .update({ monthly_income: income, updated_at: now })
-    .eq("client_id", clientId)
-    // What the borrower confirmed stays: they saw that figure as the one banks get.
-    .is("income_confirmed_at", null);
-
-  await (db as any).from("client_financial_snapshot")
-    .update({
-      income_verified:        true,
-      income_verified_at:     now,
-      income_verified_source: docType,
-      updated_at:              now,
-    })
-    .eq("client_id", clientId);
+/** An amount as read: "45,000.00" or 45000. Anything else, nothing. */
+function amount(v: unknown): number | null {
+  const n = typeof v === "string" ? Number(v.replace(/[,\s]/g, "")) : typeof v === "number" ? v : NaN;
+  return n > 0 && n <= 1e11 ? Math.round(n * 100) / 100 : null;
 }
-
-async function attestLiabilities(
-  db: ServiceDb,
-  clientId: string,
-  docType: VaultDocType,
-  data: Record<string, unknown>,
-  now: string,
-): Promise<void> {
-  const outstanding = Number(data.outstanding_balance) || null;
-  const monthly     = Number(data.monthly_repayment ?? data.minimum_payment) || null;
-  const loanType    = (data.loan_type as string)
-    ?? (docType === "credit_card_statement" ? "credit_card" : "other");
-
-  if (!outstanding) return;
-
-  await (db as any).from("client_loan_details").upsert(
-    {
-      client_id:          clientId,
-      loan_type:          loanType,
-      outstanding_amount: outstanding,
-      monthly_repayment:  monthly,
-      bank_name:          (data.lender_name as string) ?? null,
-      created_at:         now,
-    },
-    { onConflict: "client_id,loan_type" },
-  );
-
-  // The snapshot's liability totals and monthly payments are derived from the
-  // loan rows by the database; only the verification is recorded here.
-  await (db as any).from("client_financial_snapshot")
-    .update({
-      liabilities_verified:     true,
-      liabilities_verified_at:  now,
-      updated_at:               now,
-    })
-    .eq("client_id", clientId);
+const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, 500) : null);
+/** A day that exists, as YYYY-MM-DD: one that doesn't would make the database refuse everything read with it. */
+function day(v: unknown): string | null {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) ? v : null;
 }
+/** The profile's own names for loans (api/_v1/dossier.ts). */
+const LOAN_TYPE: Record<string, string> = { personal_loan: "personal", mortgage: "mortgage", vehicle_loan: "vehicle", credit_card: "credit_card" };
 
-async function attestProperty(
-  db: ServiceDb,
-  clientId: string,
-  docType: "valuation_report" | "title_deed",
-  data: Record<string, unknown>,
-  documentId: string,
-  now: string,
-): Promise<void> {
-  const address = (data.property_address as string) ?? null;
-
-  const propertyRow = {
-    client_id:        clientId,
-    address,
-    land_area_sqm:    Number(data.land_area_sqm) || null,
-    property_type:    (data.property_type as string) ?? null,
-    updated_at:       now,
-    ...(docType === "valuation_report" ? {
-      valuation_doc_id: documentId,
-      market_value:     Number(data.market_value) || null,
-      valuation_date:   (data.valuation_date as string) ?? null,
-      valuer_name:      (data.valuer_name as string) ?? null,
-      verified:         true,
-    } : {
-      deed_document_id: documentId,
-      registered_owner: (data.registered_owner as string) ?? null,
-      deed_date:        (data.deed_date as string) ?? null,
-      deed_ref:         (data.deed_ref as string) ?? null,
-      is_mortgaged:     Boolean(data.is_mortgaged),
-      mortgage_lender:  (data.mortgage_lender as string) ?? null,
-    }),
+/** What save_vault_figures() takes (migration vault_figures). Nothing not read: null keys are left out. */
+export function figures(docType: VaultDocType, data: Record<string, unknown>): Record<string, unknown> {
+  const all = (): Record<string, unknown> => {
+    switch (docType) {
+      case "payslip":
+      case "employment_letter":
+        return { income: amount(data.gross_monthly) };
+      case "tax_return": { // a year's income
+        const year = amount(data.gross_income);
+        return { income: year && Math.round((year / 12) * 100) / 100 };
+      }
+      case "loan_statement":
+      case "credit_card_statement": {
+        const months = amount(data.remaining_months);
+        return {
+          outstanding: amount(data.outstanding_balance),
+          monthly:     amount(data.monthly_repayment ?? data.minimum_payment),
+          loan_type:   docType === "credit_card_statement" ? "credit_card" : LOAN_TYPE[String(data.loan_type)] ?? "other",
+          lender:      text(data.lender_name),
+          months:      months && months <= 1200 ? Math.round(months) : null,
+        };
+      }
+      case "title_deed":
+      case "valuation_report":
+        return {
+          address: text(data.property_address), land_area_sqm: amount(data.land_area_sqm), property_type: text(data.property_type),
+          market_value: amount(data.market_value), valuation_date: day(data.valuation_date), valuer: text(data.valuer_name),
+          owner: text(data.registered_owner), deed_date: day(data.deed_date), deed_ref: text(data.deed_ref),
+          is_mortgaged: data.is_mortgaged === true || null, mortgage_lender: text(data.mortgage_lender),
+        };
+      default: // kept for the record: nothing goes to the profile
+        return {};
+    }
   };
-
-  await (db as any).from("client_vault_property")
-    .upsert(propertyRow, { onConflict: "client_id,address" });
-
-  // Only update snapshot total if we have a verified value (valuation report)
-  if (docType !== "valuation_report") return;
-
-  const { data: props } = await (db as any)
-    .from("client_vault_property")
-    .select("market_value")
-    .eq("client_id", clientId)
-    .eq("verified", true) as { data: Array<{ market_value: string }> | null };
-
-  if (!props?.length) return;
-
-  const totalPropertyValue = props.reduce((s, p) => s + (Number(p.market_value) || 0), 0);
-
-  await (db as any).from("client_financial_snapshot")
-    .update({
-      property_value:       totalPropertyValue,
-      property_verified:    true,
-      property_verified_at: now,
-      updated_at:            now,
-    })
-    .eq("client_id", clientId);
+  return Object.fromEntries(Object.entries(all()).filter(([, v]) => v != null));
 }
 
 /**
@@ -407,7 +320,7 @@ async function attestCoupleRelationship(
   documentId: string,
   data: Record<string, unknown>,
 ): Promise<void> {
-  const { data: pendingCouple } = await (db as any)
+  const { data: pendingCouple, error: coupleError } = await (db as any)
     .from("couple_link")
     .select("id")
     .or(`client_a_id.eq.${clientId},client_b_id.eq.${clientId}`)
@@ -416,6 +329,7 @@ async function attestCoupleRelationship(
     .limit(1)
     .maybeSingle();
 
+  if (coupleError) throw new Error(`couple_link: ${coupleError.message}`);
   if (!pendingCouple?.id) {
     console.warn(`[vault-extract] marriage_certificate uploaded by ${clientId} but no pending couple_link found`);
     return;
@@ -434,45 +348,7 @@ async function attestCoupleRelationship(
     p_extracted_text: nameText || "",
   });
 
-  if (error) console.error("[vault-extract] submit_couple_relationship_document error:", error);
-}
-
-// ── Routing: which attestation path for each doc type ────────────────────
-
-async function attest(
-  db: ServiceDb,
-  doc: VaultDocument,
-  data: Record<string, unknown>,
-  now: string,
-): Promise<void> {
-  const { client_id: clientId, doc_type: docType, id: documentId } = doc;
-
-  switch (docType) {
-    case "payslip":
-    case "employment_letter":
-    case "tax_return":
-    case "bank_statement":
-      await attestIncome(db, clientId, docType, data, now);
-      break;
-
-    case "loan_statement":
-    case "credit_card_statement":
-      await attestLiabilities(db, clientId, docType, data, now);
-      break;
-
-    case "valuation_report":
-    case "title_deed":
-      await attestProperty(db, clientId, docType as "valuation_report" | "title_deed", data, documentId, now);
-      break;
-
-    case "marriage_certificate":
-      await attestCoupleRelationship(db, clientId, documentId, data);
-      break;
-
-    // Identity docs and others: extracted for record, no snapshot attestation needed
-    default:
-      break;
-  }
+  if (error) throw new Error(`submit_couple_relationship_document: ${error.message}`);
 }
 
 // ── Helper: pluck doc_date / doc_ref / expires_at from extracted data ───────
@@ -483,10 +359,10 @@ function pluckMeta(data: Record<string, unknown>): {
   expires_at: string | null;
 } {
   return {
-    doc_date:   (data.pay_date ?? data.deed_date ?? data.valuation_date
-                  ?? data.statement_date ?? data.letter_date ?? data.marriage_date ?? null) as string | null,
-    doc_ref:    (data.deed_ref ?? data.policy_number ?? data.registration_number ?? null) as string | null,
-    expires_at: (data.policy_expiry ?? data.expiry_date ?? null) as string | null,
+    doc_date:   day(data.pay_date ?? data.deed_date ?? data.valuation_date
+                  ?? data.statement_date ?? data.letter_date ?? data.marriage_date),
+    doc_ref:    text(data.deed_ref ?? data.policy_number ?? data.registration_number),
+    expires_at: day(data.policy_expiry ?? data.expiry_date),
   };
 }
 
@@ -540,7 +416,16 @@ export async function handle(body: unknown, res: any): Promise<void> {
 
     const meta = pluckMeta(raw);
 
-    await (db as any).from("client_vault_document").update({
+    // Read: that goes in the access log whatever comes of it. A gap there is reported, as in api/_v1/vault.ts.
+    const { error: logError } = await (db as any).from("client_vault_access_log").insert({
+      document_id,
+      client_id: doc.client_id,
+      action:    "extract",
+      actor_id:  null,
+    });
+    if (logError) console.error(JSON.stringify({ level: "error", msg: "vault_access_not_logged", action: "extract", documentId: document_id, code: logError.code }));
+
+    const { error: readError } = await (db as any).from("client_vault_document").update({
       extract_status: status,
       extract_raw:    raw,
       confidence,
@@ -551,23 +436,14 @@ export async function handle(body: unknown, res: any): Promise<void> {
       extract_error:  hasError ? String(raw.error) : null,
       updated_at:     now,
     }).eq("id", document_id);
+    if (readError) throw new Error(`client_vault_document: ${readError.message}`);
 
     if (!hasError && !lowConfidence) {
-      await attest(db, doc, raw, now);
-
-      await (db as any).from("client_vault_document").update({
-        extract_status: "attested" as ExtractStatus,
-        attested_at:    now,
-        updated_at:     now,
-      }).eq("id", document_id);
+      if (doc.doc_type === "marriage_certificate") await attestCoupleRelationship(db, doc.client_id, document_id, raw);
+      // The figures and the "attested" status in one go: all of it, or nothing.
+      const { error: saveError } = await (db as any).rpc("save_vault_figures", { p_document: document_id, p_read: figures(doc.doc_type, raw) });
+      if (saveError) throw new Error(`save_vault_figures: ${saveError.message}`);
     }
-
-    await (db as any).from("client_vault_access_log").insert({
-      document_id,
-      client_id: doc.client_id,
-      action:    "extract",
-      actor_id:  null,
-    });
 
     return res.status(200).json({
       ok:         true,
@@ -579,11 +455,12 @@ export async function handle(body: unknown, res: any): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[vault-extract]", message);
 
-    await (db as any).from("client_vault_document").update({
+    const { error: failError } = await (db as any).from("client_vault_document").update({
       extract_status: "failed" as ExtractStatus,
       extract_error:  message,
       updated_at:     now,
     }).eq("id", document_id);
+    if (failError) console.error("[vault-extract] status not saved:", failError.message);
 
     return res.status(500).json({ ok: false, error: message });
   }
