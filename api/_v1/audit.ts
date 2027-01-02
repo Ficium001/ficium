@@ -25,7 +25,7 @@ interface Entry {
 }
 
 /** Never fails what the borrower was doing. A lost entry is reported in our own log. */
-export async function writeDown(who: { db: Db; me: string; device: string }, entry: Entry): Promise<void> {
+export async function writeDown(who: { db: Db; me: string; device: string; ip: string | null }, entry: Entry): Promise<void> {
   const { error } = await who.db.rpc("write_client_audit", {
     p_client_id: who.me,
     p_action_category: CATEGORY[entry.event],
@@ -36,6 +36,7 @@ export async function writeDown(who: { db: Db; me: string; device: string }, ent
     p_outcome: entry.rejected ? "rejected" : "success",
     p_outcome_note: entry.note ?? null,
     p_actor_device: who.device,
+    p_actor_ip: who.ip,
   });
   if (error) console.error(JSON.stringify({ level: "error", msg: "activity_lost", event: entry.event, code: error.code }));
 }

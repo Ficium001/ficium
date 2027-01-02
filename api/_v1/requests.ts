@@ -65,7 +65,7 @@ export const requests = [
       postId: z.uuid().optional(),
       productAnswers: z.record(z.string().max(80), z.string().max(2000)).refine((a) => Object.keys(a).length <= 80, "too many answers").default({}),
     }),
-    run: async ({ db, me, device, input }) => {
+    run: async ({ db, me, device, ip, input }) => {
       const home = await homeOf(db), currency = input.currency ?? home.currency;
       const { id } = got(await db.from("requests").insert({
         client_id: me,
@@ -87,7 +87,7 @@ export const requests = [
         ...(input.excludedBanks && { excluded_institutions: input.excludedBanks }),
         status: input.joint ? "awaiting_consent" : "open",
       }).select("id").single());
-      await writeDown({ db, me, device }, {
+      await writeDown({ db, me, device, ip }, {
         event: "request_created", resource: { type: "requests", id }, after: { amount: input.amount, currency, productType: input.productType },
       });
       return { id };
@@ -99,7 +99,7 @@ export const requests = [
       allocationMode: z.enum(["client_specified", "institution_decides"]),
       allocations: z.array(z.object({ productType: product, amount: amount.nullable() })).min(2, "needs at least 2 products").max(20),
     }),
-    run: async ({ db, me, device, input }) => {
+    run: async ({ db, me, device, ip, input }) => {
       const id: string = got(await db.rpc("create_multi_product_request", {
         p_amount: input.amount,
         p_purpose: input.purpose,
@@ -118,7 +118,7 @@ export const requests = [
       } catch (e) {
         console.error(JSON.stringify({ level: "error", msg: "sharing_not_set", requestId: id, error: (e as Error).name }));
       }
-      await writeDown({ db, me, device }, {
+      await writeDown({ db, me, device, ip }, {
         event: "request_created", resource: { type: "requests", id }, after: { amount: input.amount, productType: "mixed_portfolio" },
       });
       return { id };

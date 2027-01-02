@@ -79,7 +79,7 @@ export const dossier = [
 
   operation({
     method: "PATCH", path: "/dossier", input: profile,
-    run: async ({ db, me, device, input }) => {
+    run: async ({ db, me, device, ip, input }) => {
       const before = got(await db.from("client_dossier").select("client_id").eq("client_id", me).maybeSingle());
 
       const inHome = !input.incomeCurrency || input.monthlyIncome <= 0;
@@ -124,7 +124,7 @@ export const dossier = [
       }, { onConflict: "client_id" }));
 
       const scores = got(await db.from("client_dossier").select("health_score, risk_score, affordability_score").eq("client_id", me).maybeSingle());
-      await writeDown({ db, me, device }, {
+      await writeDown({ db, me, device, ip }, {
         event: before ? "financial_profile_updated" : "financial_profile_created", resource: { type: "client_dossier", id: me },
       });
       return scores;
@@ -136,11 +136,11 @@ export const dossier = [
   operation({
     method: "POST", path: "/income",
     input: z.object({ work: words, income: money, currency: currency.optional(), years: money.nullable(), loans: debts.optional() }),
-    run: async ({ db, me, device, input }) => {
+    run: async ({ db, me, device, ip, input }) => {
       const saved = got(await db.rpc("save_my_income", {
         p_work: input.work, p_income: input.income, p_years: input.years, p_loans: input.loans ? debtRows(input.loans) : null, p_currency: input.currency ?? null,
       }));
-      await writeDown({ db, me, device }, { event: "financial_profile_updated", resource: { type: "client_dossier", id: me } });
+      await writeDown({ db, me, device, ip }, { event: "financial_profile_updated", resource: { type: "client_dossier", id: me } });
       return saved;
     },
   }),
